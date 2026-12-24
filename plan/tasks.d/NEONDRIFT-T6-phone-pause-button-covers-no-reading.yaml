@@ -3,6 +3,7 @@
   repo: neon-drift
   type: implement
   status: queued
+  dispatch_hold: true
   attempts: 0
   origin: operator
   verify: auto
@@ -42,3 +43,6 @@
     Settled by lookup: do these values fit? -> yes; tried in Chromium at 320, 360 and 390 px wide, with the long values, and
     nothing overlapped the button or left the screen.
     Settled by lookup: who runs the browser test? -> the Playwright smoke in e2e.yml runs every spec in e2e/ on a fleet pull request.
+  note: |
+    HELD on 2026-12-24: a Claude session builds this task by hand, so the fleet must not build it as well.
+    Release it only if that session gives the task back.

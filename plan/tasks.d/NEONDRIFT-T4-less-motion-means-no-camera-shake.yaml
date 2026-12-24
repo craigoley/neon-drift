@@ -3,6 +3,7 @@
   repo: neon-drift
   type: implement
   status: queued
+  dispatch_hold: true
   attempts: 0
   origin: operator
   verify: auto
@@ -37,3 +38,6 @@
     Roadmap goal 5 (proposed): players who ask their device for less motion get less camera shake.
     Settled by lookup: is the setting read anywhere? -> no; neither prefers-reduced-motion nor reduced-motion appears in src/ or index.html.
     Settled by lookup: does this touch the simulation? -> no; the jitter uses Math.random in the rendering layer only.
+  note: |
+    HELD on 2026-12-24: a Claude session builds this task by hand, so the fleet must not build it as well.
+    Release it only if that session gives the task back.

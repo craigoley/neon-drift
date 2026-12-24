@@ -3,6 +3,7 @@
   repo: neon-drift
   type: implement
   status: queued
+  dispatch_hold: true
   attempts: 0
   origin: operator
   verify: auto
@@ -29,3 +30,6 @@
     Roadmap goal 1 (decided): every hint names the control that the player really has.
     Settled by lookup: does the crash hint depend on the device? -> no; buildCrash writes one fixed string (src/ui/Shell.ts).
     Settled by lookup: do the other screens? -> yes; buildStart and buildPause both branch on this.opts.isTouch.
+  note: |
+    HELD on 2026-12-24: a Claude session builds this task by hand, so the fleet must not build it as well.
+    Release it only if that session gives the task back.

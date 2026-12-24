@@ -30,8 +30,9 @@
       proof: "unit test: NEONDRIFT-T8 rematch starts a new race with the same tier and a new seed"
     - claim: "The second race shows its own result and reports it once."
       proof: "unit test: NEONDRIFT-T8 the second race shows and reports its own result"
-    - claim: "The game still opens a computer race through the same function."
-      proof: "grep: mountBotRaceUI( in src/main.ts"
+    - claim: "The computer race still uses the shared race HUD."
+      kind: guard
+      proof: "grep: new RaceHud( in src/net/BotRaceUI.ts"
     - claim: "invariant:two-player-card-kept without onRematch the card has only MENU."
       proof: "unit test: NEONDRIFT-T8 a result card without a rematch shows only MENU"
   rationale: |

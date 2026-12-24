@@ -45,9 +45,7 @@ export class SceneManager {
     this.camera.lookAt(0, CAMERA.lookAtUp, -CAMERA.lookAhead);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: !isTouch, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(
-      Math.min(window.devicePixelRatio, isTouch ? RENDER.maxPixelRatioTouch : RENDER.maxPixelRatio),
-    );
+    this.setSharpness(1);
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     // Read by OutputPass to apply tone mapping at the end of the bloom chain.
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -86,6 +84,13 @@ export class SceneManager {
     }
 
     this.camera.lookAt(targetX + this.shake.x, CAMERA.lookAtUp + this.shake.y, -CAMERA.lookAhead);
+  }
+
+  /** Draw at this share of the device's full pixel ratio (1 = as sharp as we allow). The
+   *  post-processing must be re-sized after a change. */
+  setSharpness(scale: number): void {
+    const cap = this.isTouch ? RENDER.maxPixelRatioTouch : RENDER.maxPixelRatio;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, cap) * scale);
   }
 
   resize(width: number, height: number): void {

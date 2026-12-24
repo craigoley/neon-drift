@@ -117,7 +117,8 @@ async function session(page: Page, name: string, play: (recorder: PlayRecorder, 
   let outcome = 'could not start';
   let finished = false;
   try {
-    await page.goto('/?debug=1');
+    // Full sharpness: GitHub draws in software, so slow frames would blur the pictures.
+    await page.goto('/?debug=1&sharpness=full');
     await page.waitForFunction(() => (window as unknown as { __READY__?: boolean }).__READY__ === true);
     // The debug panel lies over the game, and a player doesn't have it. Its own key would also start a run.
     await page.addStyleTag({ content: 'pre { visibility: hidden }' });

@@ -155,7 +155,8 @@ for (const player of [
         await page.waitForFunction(() => document.body.classList.contains('playing'));
         recorder.saw('the run began');
         const steer = await player.hands(page);
-        facts['course'] = (await look(page))?.seed ?? 'unknown';
+        // Told and not kept as a fact: each run and each day has another course, so it can't be compared
+        recorder.saw(`the course is ${(await look(page))?.seed ?? 'unknown'}`);
         facts['seconds the run lasted'] = await drive(page, recorder, steer, player.mode, LONGEST_RUN_MS);
 
         await page.locator('.shell-crash').waitFor();

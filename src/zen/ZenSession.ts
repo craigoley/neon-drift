@@ -170,6 +170,17 @@ export class ZenSession {
   /** Throttle held state (keyboard + touch). throttle = forward − back ∈ {-1,0,1}. */
   private fwd = false;
   private back = false;
+  /** A key let go in another window or a backgrounded tab sends no keyup here, so the
+   *  throttle would stay held. blur covers losing focus; visibilitychange covers a tab
+   *  that goes hidden without a blur. (Steering rides the shared Controls, which release
+   *  the same way.) */
+  private readonly releaseThrottle = (): void => {
+    this.fwd = false;
+    this.back = false;
+  };
+  private readonly onVisibility = (): void => {
+    if (document.hidden) this.releaseThrottle();
+  };
 
   /** Reused scratch for the debug-snapshot biome sample (no per-call alloc). */
   private readonly _dbgBiome = createZenBiomeState();
@@ -274,6 +285,8 @@ export class ZenSession {
     };
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKey);
+    window.addEventListener('blur', this.releaseThrottle);
+    document.addEventListener('visibilitychange', this.onVisibility);
   }
 
   /** Advance one frame: drive the movement model with the shared `steer` + the Zen
@@ -630,6 +643,8 @@ export class ZenSession {
   dispose(): void {
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('keyup', this.onKey);
+    window.removeEventListener('blur', this.releaseThrottle);
+    document.removeEventListener('visibilitychange', this.onVisibility);
     this.minimap.dispose();
     this.overlay.remove();
     this.renderer.dispose();

@@ -13,6 +13,7 @@ import { type GameState, Phase } from '../game/GameState';
 import { normalizedSpeed } from '../game/Vehicle';
 import { smoothFollow } from '../utils/math';
 import { BLOOM, CAMERA, FOG, JUICE, PALETTE, RENDER } from '../utils/constants';
+import { cameraJitter } from './cameraJitter';
 
 export class SceneManager {
   readonly scene: THREE.Scene;
@@ -23,6 +24,8 @@ export class SceneManager {
   /** Current shake magnitude (decays each frame); jitter is derived per frame. */
   private shakeAmount = 0;
   private readonly shake = new THREE.Vector3();
+  /** The player's "reduce motion" setting. Live: `matches` follows a change at once. */
+  readonly lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   constructor(parent: HTMLElement, isTouch: boolean) {
     this.isTouch = isTouch;
@@ -63,15 +66,11 @@ export class SceneManager {
    * ahead are rendered at negative z (see the renderers).
    */
   updateCamera(game: GameState, dt: number): void {
-    // Decay the (transient, large) crash shake, then layer a subtle CONTINUOUS
-    // top-speed rumble under it: jitter amplitude = max(shake, speed rumble).
+    // The transient shake decays; cameraJitter layers the top-speed rumble under it and
+    // drops both for players who ask for less motion.
     this.shakeAmount = Math.max(0, this.shakeAmount - JUICE.shakeDecay * dt * this.shakeAmount);
     const norm = game.phase === Phase.Playing ? normalizedSpeed(game.vehicle.speed) : 0;
-    const rumble =
-      norm > JUICE.rumbleThreshold
-        ? ((norm - JUICE.rumbleThreshold) / (1 - JUICE.rumbleThreshold)) * JUICE.rumbleMagnitude
-        : 0;
-    const jitter = Math.max(this.shakeAmount, rumble);
+    const jitter = cameraJitter(this.shakeAmount, norm, this.lessMotion.matches);
     this.shake.set((Math.random() - 0.5) * 2 * jitter, (Math.random() - 0.5) * 2 * jitter, 0);
 
     const follow = smoothFollow(CAMERA.followLerp, dt);

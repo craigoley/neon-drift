@@ -955,7 +955,8 @@ function frame(now: number): void {
   // props never slide onto the road when the player is at an edge. (Bug fix.)
   scenery.update(game.distance, roadCenterAt(game.seed, game.distance)); // bounded roadside parallax props
   biomeView.apply(game.biome); // environment palette + stars + traffic tint follow the active biome (self-throttled)
-  road.sync(game.road, game.distance);
+  road.setBands(!scene.lessMotion.matches);
+  road.sync(game.seed, game.distance);
   vehicle.sync(game.vehicle);
   // RIVAL GHOST: place the phantom on the SAME course offset by how far apart the
   // two runs are (ahead = -z, same mapping as traffic). Visible only while playing.

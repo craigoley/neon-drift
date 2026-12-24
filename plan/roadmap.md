@@ -1,9 +1,15 @@
 # Neon Drift roadmap
 
-A goal under **Decided** comes from a ruling or from this repository's own documents. A goal under **Proposed** is a
-suggestion: it comes after every decided goal and the owner may strike it. Goals are in order. Check what is already live
-before you plan, because this page says where the product is going and not what is built. Each task should change something
-a player can see, do or rely on. If nothing here is worth building next, plan nothing.
+A goal under **Decided** comes from a ruling or from this repository's own documents. Goals are in order. A goal added
+later under **Proposed** comes after them, and the owner may strike it. Check what is already live before you plan,
+because this page says where the product is going and not what is built. Each task should change something a player can
+see, do or rely on.
+
+**How far to go:** on 2026-12-24 the owner asked for better graphics, look, feel, interface and gameplay, and left the
+choices to whoever plans and builds. So a better-looking or more enjoyable round is reason enough for a task. Judge
+from the round as a player sees it: is it clear what to do, does it look good, is it fun, where would I stop? A play
+report, where there is one, has pictures of it. Plan one or two tasks at a time, the ones a player gains most from,
+and leave a goal alone once it is reached. If every goal here is reached, plan nothing.
 
 **Who it is for:** someone with a phone and two minutes who wants one more run.
 
@@ -18,20 +24,36 @@ a player can see, do or rely on. If nothing here is worth building next, plan no
 4. **The same seed gives the same run.** The daily course, the rival ghost and the two-player race depend on it. A change
    to the simulation in `src/game/` must keep recorded runs valid or say plainly why it cannot.
 
-Always: `src/game/` never imports three, tuning values live in `src/utils/constants.ts`, and shapes and sounds are made in
-code.
+5. **Comfortable to look at.** Players who ask their device for less motion get less camera shake and flashing. Built in
+   December 2026; a new effect must follow the same setting.
+6. **A clear next goal.** The screen after a run shows the one mission or rank the player is closest to and how much is
+   left. Today that is only on the missions page.
+7. **Another race is one tap away.** After a race against the computer, the player can race again without the menu. Built
+   in December 2026.
+8. **Every moment feels like something.** A close pass, a pickup, a milestone, a new best and a wipeout each have their own
+   look and sound, and a rare one feels bigger than a common one. No message covers the car or the traffic ahead, and
+   distances use one unit everywhere. Players who asked for less motion or no sound still see everything that happened.
+9. **Every world is a place.** A player can tell each world from a picture without its colors: its own roadside shapes and
+   horizon. Entering one names it, where the game now says only "NEW BIOME".
+10. **A run that tells a story.** The road asks for something different as a run goes on, such as a dense stretch, a calm one
+    or a gap to thread, and the player can see it coming. The daily course stays the same for everyone.
 
-## Proposed
+The road, the ground grid, the palms, the soundtrack and the picture that gets less sharp on a weak phone were redone in
+December 2026; do not redo those.
 
-5. **Comfortable to look at.** Players who ask their device for less motion get less camera shake and flashing.
-6. **A clear next goal.** After a run, the player can see the mission or rank they are closest to.
-7. **Another race is one tap away.** After a race against the computer, the player can race again without the menu.
+## Always true
+
+- `src/game/` never imports three, tuning values live in `src/utils/constants.ts`, and shapes and sounds are made in code.
+- Orange and red mean danger, and cyan is the player's car. Scenery stays quieter than both.
+- The car has no headlight beams on the road. They were tried twice and looked wrong.
+- What a player did is saved on the device only.
 
 ## Not now
 
 - Accounts, names, chat, an online leaderboard or racing against strangers. The game keeps player data on the device.
 - Ads, purchases with real money, or any paid service.
-- A change to handling, difficulty, scoring or saved progress. How the game feels is judged by the owner on a phone.
+- A change to scoring, to what credits buy or to saved progress. Those stay with the owner.
+- A change to how the car handles. The owner judges that on a phone.
 
 ## For whoever builds a task
 

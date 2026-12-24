@@ -16,12 +16,17 @@ permissions:
   contents: read
   actions: read
 
+concurrency:
+  # A newer push makes the older scan of the same pull request pointless. Scans of main always finish.
+  group: osv-scanner-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # PR scan: diff-aware. Compares the PR branch against the base and fails only
   # when the PR introduces NEW vulnerabilities — pre-existing ones don't block.
   scan-pr:
     if: github.event_name == 'pull_request' && github.actor != 'dependabot[bot]'
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@v2.8.0
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
     permissions:
       security-events: write
       contents: read
@@ -35,7 +40,7 @@ jobs:
   # Security > Code Scanning so findings sit alongside any other code scanners.
   scan-full:
     if: github.event_name != 'pull_request'
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@v2.8.0
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
     permissions:
       security-events: write
       contents: read

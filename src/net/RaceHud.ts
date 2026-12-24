@@ -56,6 +56,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style: string, text?:
 export interface RaceHudOptions {
   /** Dismiss the result card (MENU / Esc) → leave the race. */
   onLeave: () => void;
+  /** Race again from the result card. Without it the card shows only MENU. */
+  onRematch?: () => void;
   /** Subtitle on a WIN card (e.g. "first to 10000m" or "you beat the HARD bot"). */
   winSubtitle?: (v: RaceView) => string;
 }
@@ -128,7 +130,18 @@ export class RaceHud {
     this.cardTitle = el('h1', 'margin:0;font:900 clamp(34px,11vw,76px) system-ui,sans-serif;letter-spacing:0.06em;text-shadow:0 0 24px currentColor;', '');
     this.cardSub = el('p', 'margin:0;opacity:0.85;font-size:17px;', '');
     const menuBtn = el('button', BTN, 'MENU');
-    this.card.append(this.cardTitle, this.cardSub, menuBtn);
+    this.card.append(this.cardTitle, this.cardSub);
+    const { onRematch } = opts;
+    if (onRematch) {
+      const rematchBtn = el('button', BTN, 'REMATCH');
+      rematchBtn.addEventListener('click', () => {
+        this.card.style.display = 'none';
+        this.raceOver = false;
+        onRematch();
+      });
+      this.card.append(rematchBtn);
+    }
+    this.card.append(menuBtn);
     parent.append(this.card);
     menuBtn.addEventListener('click', () => this.opts.onLeave());
 

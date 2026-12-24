@@ -53,7 +53,12 @@ const BTN = "font:800 clamp(15px,4.2vw,18px) 'Segoe UI',system-ui,sans-serif;let
 // phrase never breaks mid-word + the separators read. HONEST about rubber-banding now that EASY has
 // catch-up: EASY signals it helps you ("stumbles when ahead"); MEDIUM/HARD state they DON'T ("no
 // catch-up" / "no mercy") — the no-rubber-banding promise now lives where it's actually true.
-const TIERS: ReadonlyArray<{ id: BotDifficulty; label: string; phrases: readonly string[] }> = [
+interface BotTier {
+  id: BotDifficulty;
+  label: string;
+  phrases: readonly string[];
+}
+const TIERS: ReadonlyArray<BotTier> = [
   { id: 'easy', label: 'EASY', phrases: ['sees late', 'stumbles when ahead', 'a beginner can win'] },
   { id: 'medium', label: 'MEDIUM', phrases: ['a steady, fair opponent', 'no catch-up'] },
   { id: 'hard', label: 'HARD', phrases: ['sees far', 'clean dodges', 'no mercy'] },
@@ -85,13 +90,18 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): voi
   };
   const raceHud = new RaceHud(parent, {
     onLeave: leaveRace,
-    winSubtitle: () => `you beat the ${started ?? ''} bot`,
+    onRematch: () => {
+      race?.close();
+      resultFired = false;
+      if (raced) startRace(raced);
+    },
+    winSubtitle: () => `you beat the ${raced?.label ?? ''} bot`,
   });
 
-  let started: string | null = null;
+  let raced: BotTier | null = null;
   let resultFired = false; // one-shot guard so the win credit awards exactly once
-  const pick = (tier: { id: BotDifficulty; label: string }) => {
-    started = tier.label;
+  const startRace = (tier: BotTier) => {
+    raced = tier;
     race = new BotRace(BOT_DIFFICULTY[tier.id], {
       onRaceState: (v) => {
         raceHud.render(v);
@@ -103,11 +113,14 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): voi
       onLeadChange: (localLeads) => raceHud.flashLead(localLeads),
       onLocalCrash: () => opts.onLocalCrash?.(),
     });
-    root.remove(); // hide the picker; the race is on
     strip.textContent = `RACING · vs COMPUTER · ${tier.label}`;
     strip.style.display = 'block';
     race.begin(opts.game, opts.makeSeed(), opts.localCarId, opts.botCarId);
     opts.onRacing(race);
+  };
+  const pick = (tier: BotTier) => {
+    root.remove(); // hide the picker; the race is on
+    startRace(tier);
   };
 
   for (const tier of TIERS) {

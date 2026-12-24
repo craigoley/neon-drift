@@ -26,7 +26,7 @@
     - claim: "The file names the one server route."
       proof: "grep: api/signal\\.ts in CLAUDE.md"
     - claim: "The file names a test folder outside src/game."
-      proof: "grep: src/zen in CLAUDE.md"
+      proof: "grep: src/state in CLAUDE.md"
     - claim: "invariant:hard-rules-kept the rule that keeps three out of the game layer is still there."
       kind: guard
       proof: "grep: NEVER import 'three' anywhere under src/game/ in CLAUDE.md"

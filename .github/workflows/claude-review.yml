@@ -110,16 +110,25 @@ jobs:
     # through workflow_dispatch instead (dependabot-auto-merge.yml, after every
     # check including the Playwright smoke is green; or pr-sweeper.yml).
     # github-actions[bot] is skipped to prevent self-loops on Claude's push-backs.
+    #
+    # remudero-fleet[bot] PRs are skipped on EVERY trigger: the Remudero fleet
+    # reviews and merges its own work, and while it runs here on trial (shadow
+    # mode) nothing may merge that work for it. This job would. The two
+    # conditions below cover the pull_request and issue_comment triggers; a
+    # workflow_dispatch payload does not name the PR's author, so "Resolve PR
+    # context" checks it from the API and stops the run there.
     if: |
       (github.event_name == 'pull_request' &&
        github.event.pull_request.draft == false &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        github.event.pull_request.user.login != 'dependabot[bot]' &&
        github.event.pull_request.user.login != 'github-actions[bot]' &&
+       github.event.pull_request.user.login != 'remudero-fleet[bot]' &&
        !contains(github.event.pull_request.head.ref, 'claude-fix'))
       ||
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request &&
+       github.event.issue.user.login != 'remudero-fleet[bot]' &&
        (github.event.comment.author_association == 'OWNER' || github.event.comment.author_association == 'MEMBER') &&
        contains(github.event.comment.body, '@claude'))
       ||
@@ -146,6 +155,15 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
         run: |
           set -euo pipefail
+          # The fleet's PRs are never reviewed or merged here (see the job's
+          # `if:`). REST spells the login `remudero-fleet[bot]`; `gh pr view`
+          # would say `app/remudero-fleet`.
+          PR_AUTHOR=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .user.login)
+          if [[ "$PR_AUTHOR" == "remudero-fleet[bot]" ]]; then
+            echo "PR #$PR_NUMBER belongs to the Remudero fleet, which reviews and merges its own work. Stopping."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           PR_JSON=$(gh pr view "$PR_NUMBER" --repo "$REPO" --json headRefOid,headRefName)
           SHA=$(echo "$PR_JSON" | jq -r .headRefOid)
           BRANCH=$(echo "$PR_JSON" | jq -r .headRefName)

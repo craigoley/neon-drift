@@ -732,18 +732,33 @@ export const GRID = {
   opacity: 0.4,
 } as const;
 
-/** Road visual tuning (rendering only — geometry is reused per pool slot). */
+/** Road visual tuning (rendering only; one ribbon, drawn by one shader). */
 export const ROAD_VIS = {
-  /** Half-width of the glowing edge strip. */
+  /** Distance between the ribbon's rows. The road bends over ~3000 units, so this is
+   *  far finer than the eye can see. Must divide ROAD.segmentLength. */
+  rowSpacing: 10,
+  /** The asphalt: darker than the ground, so the road reads as a road. */
+  surfaceColor: 0x0a0014,
+  /** Every other band of asphalt is this much lighter: it streams past the car, which
+   *  shows speed without adding anything to dodge. */
+  bandColor: 0x190728,
+  /** Length over which one band melts into the next, so no hard bar slides under the car. */
+  bandFade: 7,
+  /** Edge lines and centre dashes. */
+  lineColor: PALETTE.magenta,
+  /** Half-width of the edge line. */
   edgeHalfWidth: 0.18,
-  /** Height of edge/stripe geometry above the ground. */
-  edgeHeight: 0.06,
-  /** Centre lane stripes per segment. */
-  stripesPerSegment: 2,
-  /** Stripe length (world units) along the segment. */
-  stripeLength: 6,
-  /** Stripe half-width. */
+  /** Half-width of a centre dash. */
   stripeHalfWidth: 0.12,
+  /** Length of a centre dash. */
+  stripeLength: 6,
+  /** Distance from one dash (and one pair of bands) to the next. */
+  stripePeriod: 20,
+  /** How far the edge light falls on the road, and past it. */
+  glowInside: 2.6,
+  glowOutside: 1.6,
+  /** Brightness of that light where it meets the line (0..1). */
+  glowStrength: 0.22,
 } as const;
 
 /** Player car visual tuning. */
@@ -819,16 +834,17 @@ export const CAR_GEO = {
   },
   /** Ground glow: a flat additive blob under the car so it feels grounded. */
   groundGlow: {
-    /** Radius as a multiple of CAR_VIS.width. */
-    radiusMul: 1.35,
+    /** Radius as a multiple of CAR_VIS.width (the light fades out before it). */
+    radiusMul: 1.8,
     /** Length stretch (z) vs width so the pool elongates with the car. */
     lengthMul: 1.5,
     /** Height above the road (just clear of z-fighting). */
     y: 0.03,
-    /** Base opacity (additive; subtle). */
-    opacity: 0.32,
-    /** Circle geometry segments for the glow disc. */
+    /** Base opacity (additive; at the middle, fading to nothing at the rim). */
+    opacity: 0.36,
+    /** Segments around the glow disc, and rings from its middle to its rim. */
     segments: 24,
+    rings: 6,
   },
   /** Emissive accent strips along the body sides. */
   sideStrips: {
@@ -2878,9 +2894,9 @@ export const ZEN = {
   //     the car rises but the shadow STAYS on the ground → a visible GAP = the "in the air"
   //     cue. It shrinks + dims with height (a classic platformer shadow). ---
   /** Shadow radius (world units) — a touch wider than the car so it reads as a soft spot. */
-  shadowRadius: 2.4,
+  shadowRadius: 3.4,
   /** Base opacity (grounded). */
-  shadowOpacity: 0.45,
+  shadowOpacity: 0.8,
   /** Air height (world units) over which the shadow shrinks/dims to its minimum — about
    *  the max arc, so at the apex the shadow is its smallest/dimmest. */
   shadowFadeHeight: 9,

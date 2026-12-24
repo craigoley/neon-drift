@@ -87,6 +87,23 @@ describe('CarMesh — construction', () => {
     car.dispose();
   });
 
+  it('lights the ground softly: nothing at the rim, stretched along the road', () => {
+    const car = new CarMesh();
+    const glow = car.group.children.find((o) => (o as THREE.Mesh).geometry?.type === 'RingGeometry') as THREE.Mesh;
+    const pos = glow.geometry.getAttribute('position');
+    const colour = glow.geometry.getAttribute('color');
+    const radius = (i: number): number => Math.hypot(pos.getX(i), pos.getY(i));
+    const rim = Math.max(...Array.from({ length: pos.count }, (_, i) => radius(i)));
+    for (let i = 0; i < pos.count; i++) {
+      if (radius(i) > rim * 0.999) expect(colour.getX(i)).toBeCloseTo(0, 4);
+      if (radius(i) === 0) expect(colour.getX(i)).toBe(1);
+    }
+    car.group.updateMatrixWorld(true);
+    const size = new THREE.Box3().setFromObject(glow).getSize(new THREE.Vector3());
+    expect(size.z).toBeGreaterThan(size.x);
+    car.dispose();
+  });
+
   it('disposes all geometries + materials without throwing', () => {
     const car = new CarMesh();
     expect(() => car.dispose()).not.toThrow();

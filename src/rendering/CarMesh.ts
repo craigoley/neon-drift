@@ -34,6 +34,7 @@
  */
 
 import * as THREE from 'three';
+import { softDisc } from './softDisc';
 import { BASE_CAR_SHAPE, CAR_GEO, CAR_VIS, GHOST, PALETTE, carShape, type CarDef, type CarDetail, type CarShape } from '../utils/constants';
 
 /** A tapered hexahedron (lofted box): rear face wider than front, top inset. */
@@ -169,17 +170,15 @@ export class CarMesh {
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       fog: false,
+      vertexColors: true, // the soft falloff (see softDisc)
     });
 
     // Ground glow: built once (shape-independent), a sibling of the chassis so a
     // reshape never touches it and body roll never tilts it.
-    this.groundGlowGeo = new THREE.CircleGeometry(
-      CAR_VIS.width * CAR_GEO.groundGlow.radiusMul,
-      CAR_GEO.groundGlow.segments,
-    );
+    this.groundGlowGeo = softDisc(CAR_VIS.width * CAR_GEO.groundGlow.radiusMul, CAR_GEO.groundGlow.segments, CAR_GEO.groundGlow.rings);
     const groundGlow = new THREE.Mesh(this.groundGlowGeo, this.groundGlowMat);
     groundGlow.rotation.x = -Math.PI / 2;
-    groundGlow.scale.z = CAR_GEO.groundGlow.lengthMul;
+    groundGlow.scale.y = CAR_GEO.groundGlow.lengthMul; // the disc lies flat: its y is the road's length
     groundGlow.position.y = CAR_GEO.groundGlow.y;
     this.group.add(groundGlow, this.chassis);
 

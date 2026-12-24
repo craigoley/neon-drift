@@ -9,16 +9,17 @@
  */
 
 import * as THREE from 'three';
-import { ZEN } from '../utils/constants';
+import { softDisc } from '../rendering/softDisc';
+import { CAR_GEO, ZEN } from '../utils/constants';
 import { clamp, lerp } from '../utils/math';
 
 export class ZenShadow {
-  private readonly geo: THREE.CircleGeometry;
+  private readonly geo: THREE.BufferGeometry;
   private readonly mat: THREE.MeshBasicMaterial;
   private readonly mesh: THREE.Mesh;
 
   constructor(scene: THREE.Scene) {
-    this.geo = new THREE.CircleGeometry(ZEN.shadowRadius, 24);
+    this.geo = softDisc(ZEN.shadowRadius, CAR_GEO.groundGlow.segments, CAR_GEO.groundGlow.rings);
     this.mat = new THREE.MeshBasicMaterial({
       color: ZEN.shadowColor,
       transparent: true,
@@ -26,6 +27,7 @@ export class ZenShadow {
       blending: THREE.AdditiveBlending, // a glow spot on the neon floor, on-aesthetic
       depthWrite: false,
       fog: true,
+      vertexColors: true, // the soft falloff (see softDisc)
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.rotation.x = -Math.PI / 2; // lie flat on the ground (XZ plane)

@@ -32,9 +32,9 @@
     - claim: "A key held when the page is hidden stops steering."
       proof: "unit test: NEONDRIFT-T5 a hidden page lets go of a held steering key"
     - claim: "Zen lets go of forward and back when the window loses focus."
-      proof: "grep: addEventListener('blur', this\.onBlur) in src/zen/ZenSession.ts"
+      proof: "grep: addEventListener('blur', this\\.onBlur) in src/zen/ZenSession.ts"
     - claim: "Leaving Zen removes its blur handler."
-      proof: "grep: removeEventListener('blur', this\.onBlur) in src/zen/ZenSession.ts"
+      proof: "grep: removeEventListener('blur', this\\.onBlur) in src/zen/ZenSession.ts"
     - claim: "invariant:keys-still-steer a held key steers until it is let go."
       proof: "unit test: NEONDRIFT-T5 a held key steers until its keyup"
   rationale: |

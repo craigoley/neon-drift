@@ -1,0 +1,41 @@
+- id: NEONDRIFT-T8
+  title: "VS Computer: a REMATCH button on the result card"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  priority: 2
+  files:
+    - src/net/RaceHud.ts
+    - src/net/BotRaceUI.ts
+    - src/net/__tests__/bot_rematch.test.ts
+  design: |
+    After a VS Computer race the only button is MENU, so another race takes three more taps.
+    1. In src/net/RaceHud.ts add an optional `onRematch?: () => void` to RaceHudOptions. When it is given, the result card
+       has a REMATCH button before MENU that hides the card, sets raceOver to false and then calls onRematch. When it is not
+       given, the card is exactly as today, so 2P RACE does not change.
+    2. In src/net/BotRaceUI.ts move the part of pick() that makes and begins the race into a function that takes the tier.
+       pick() calls it after removing the picker. onRematch calls race?.close(), sets resultFired to false and calls it
+       again with the same tier, so the new race gets a new seed from opts.makeSeed() and reaches the game through
+       opts.onRacing, as the first one did.
+    3. src/net/__tests__/bot_rematch.test.ts runs under jsdom and mounts mountBotRaceUI with a real GameState. To end a race,
+       set the player's game.distance to MP_RACE.finishDistance and call race.tick.
+    Enter and Esc still leave the race. Do not change src/main.ts, the bot, the credits or the 2P race.
+    INVARIANT two-player-card-kept: a RaceHud made without onRematch shows only MENU.
+  acceptance:
+    - claim: "REMATCH starts a new race at the same difficulty with a new seed."
+      proof: "unit test: NEONDRIFT-T8 rematch starts a new race with the same tier and a new seed"
+    - claim: "The second race shows its own result and reports it once."
+      proof: "unit test: NEONDRIFT-T8 the second race shows and reports its own result"
+    - claim: "The computer race still uses the shared race HUD."
+      kind: guard
+      proof: "grep: new RaceHud( in src/net/BotRaceUI.ts"
+    - claim: "invariant:two-player-card-kept without onRematch the card has only MENU."
+      proof: "unit test: NEONDRIFT-T8 a result card without a rematch shows only MENU"
+  rationale: |
+    Roadmap goal 7 (proposed): another race is one tap away. Suggested after playing the game on 2026-12-24.
+    Settled by lookup: can the race start again without src/main.ts? -> yes; onRacing there replaces botRace and shows the
+    rival car, and BotRace.begin calls startRun for both cars.

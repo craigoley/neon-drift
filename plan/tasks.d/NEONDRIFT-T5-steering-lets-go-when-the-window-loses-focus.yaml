@@ -1,0 +1,43 @@
+- id: NEONDRIFT-T5
+  title: "controls: a held key is let go when the window loses focus"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  priority: 1
+  files:
+    - src/input/Controls.ts
+    - src/zen/ZenSession.ts
+    - src/ui/__tests__/controls_release.test.ts
+  design: |
+    Hold an arrow key, switch to another window and let go there. The keyup event never arrives, so the car keeps steering
+    into the wall. Zen has the same fault with its forward and back keys.
+    1. In src/input/Controls.ts add a public method `releaseKeys(): void`. It sets leftHeld, rightHeld and deployHeld to
+       false, sets intent.deploySlowMo to false and calls resolveSteer(). It leaves touch steering alone, because the
+       browser sends touchcancel for a lost touch.
+    2. attachKeyboard(target) also calls releaseKeys() on the target's `blur` event, and on `visibilitychange` of
+       target.document when document.hidden is true.
+    3. In src/zen/ZenSession.ts add a private readonly handler `onBlur` that sets fwd and back to false. Add it to window
+       for `blur` next to the key listeners, and remove it in dispose() next to them.
+    4. src/ui/__tests__/controls_release.test.ts runs under jsdom (`// @vitest-environment jsdom`, as shell.test.ts does)
+       and drives Controls with real KeyboardEvent, blur and visibilitychange events.
+    Do not pause the game on blur: the pause on a hidden page in src/main.ts stays as it is.
+    INVARIANT keys-still-steer: without a blur, a held key steers until its own keyup.
+  acceptance:
+    - claim: "A key held when the window loses focus stops steering."
+      proof: "unit test: NEONDRIFT-T5 a blur lets go of a held steering key"
+    - claim: "A key held when the page is hidden stops steering."
+      proof: "unit test: NEONDRIFT-T5 a hidden page lets go of a held steering key"
+    - claim: "Zen lets go of forward and back when the window loses focus."
+      proof: "grep: addEventListener('blur', this\\.onBlur) in src/zen/ZenSession.ts"
+    - claim: "Leaving Zen removes its blur handler."
+      proof: "grep: removeEventListener('blur', this\\.onBlur) in src/zen/ZenSession.ts"
+    - claim: "invariant:keys-still-steer a held key steers until it is let go."
+      proof: "unit test: NEONDRIFT-T5 a held key steers until its keyup"
+  rationale: |
+    Roadmap goal 1 (decided): the game plays well on a keyboard. Found by playing the game on 2026-12-24.
+    Settled by lookup: does anything clear held keys today? -> no; there is no blur listener anywhere in src/.
+    Settled by lookup: does a hidden page pause the run? -> yes (src/main.ts), but a window that only loses focus does not.

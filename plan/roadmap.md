@@ -25,6 +25,7 @@ code.
 
 5. **Comfortable to look at.** Players who ask their device for less motion get less camera shake and flashing.
 6. **A clear next goal.** After a run, the player can see the mission or rank they are closest to.
+7. **Another race is one tap away.** After a race against the computer, the player can race again without the menu.
 
 ## Not now
 

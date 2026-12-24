@@ -1,0 +1,44 @@
+- id: NEONDRIFT-T6
+  title: "phone HUD: the pause button covers neither the speed nor the lives"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  priority: 1
+  files:
+    - src/style.css
+    - e2e/hud_phone.spec.ts
+  design: |
+    On a phone the pause button (.shell-pause-btn, 44 by 44 at 10,10) covers the start of the speed in every mode and the
+    Daily lives row. Measured on main 5e96a35 at 360 by 640: button 10-54 across and 10-54 down, speed from 38, lives 11-53
+    across and 44-54 down.
+    1. In src/style.css, inside `@media (max-width: 700px)`, give `body.playing .hud-stats` a left padding of
+       `calc(64px + env(safe-area-inset-left))`, `flex-wrap: wrap` and `row-gap: 2px`. A long score then moves to a second
+       line instead of running under the button. In the same block set the top of `.hud-powerups` to
+       `calc(52px + env(safe-area-inset-top))`, so its chips stay below that second line.
+    2. At every width, set the top of `.hud-lives` to `calc(max(10px, env(safe-area-inset-top)) + 52px)`, which is 8 px
+       below the button.
+    3. e2e/hud_phone.spec.ts uses a `{ hasTouch: true, isMobile: true }` context at 320 by 568, 360 by 640 and 390 by 844.
+       It starts a Daily run and checks that the boxes of .shell-pause-btn and of each .hud-stats child, and of
+       .shell-pause-btn and .hud-lives, do not overlap. It then writes long values into the five readings ("186 MPH",
+       "12.34 mi", "123456 PTS", "x10.0", "best 123456") and checks again, and checks that each one ends inside the
+       screen. Read the boxes in the same page.evaluate call that writes the text, because the game rewrites it each frame.
+    Do not move or resize the pause button, and change no text. Wide screens keep today's stats bar.
+    INVARIANT pause-stays-tappable: the pause button keeps its 44 by 44 size and its place.
+  acceptance:
+    - claim: "A browser test compares the pause button with the speed and the lives at three phone sizes."
+      proof: "grep: NEONDRIFT-T6 the pause button covers no reading in e2e/hud_phone.spec.ts"
+    - claim: "The stats bar leaves room for the button on a phone."
+      proof: "grep: calc(64px + env(safe-area-inset-left)) in src/style.css"
+    - claim: "The lives row sits below the button."
+      proof: "grep: calc(max(10px, env(safe-area-inset-top)) + 52px) in src/style.css"
+    - claim: "invariant:pause-stays-tappable the button keeps its place."
+      kind: guard
+      proof: "grep: left: max(10px, env(safe-area-inset-left)); in src/style.css"
+  rationale: |
+    Roadmap goal 1 (decided): it plays on a phone as well as on a keyboard. Found by playing the game on 2026-12-24.
+    Settled by lookup: do these values fit? -> yes; tried in Chromium at 320, 360 and 390 px wide, with the long values, and
+    nothing overlapped the button or left the screen.
+    Settled by lookup: who runs the browser test? -> the Playwright smoke in e2e.yml runs every spec in e2e/ on a fleet pull request.

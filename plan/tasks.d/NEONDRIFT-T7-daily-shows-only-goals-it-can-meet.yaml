@@ -1,0 +1,39 @@
+- id: NEONDRIFT-T7
+  title: "Daily HUD: show only the goals a Daily run can meet"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  priority: 1
+  files:
+    - src/utils/constants.ts
+    - src/rendering/HUD.ts
+    - src/rendering/__tests__/hud_objectives.test.ts
+  design: |
+    A Daily run has only gates, so it has no ramps and no near-misses. The HUD still lists "Ride 2 ramps" and "Thread 5
+    near-misses", which can never move from 0. Powerups do appear, so "Collect 3 powerups" can be met.
+    1. In src/utils/constants.ts add `readonly inDaily: boolean` to the Objective interface, with a comment that says it
+       marks a goal the gates-only Daily course can meet. Set it to true for `collect` and to false for `nearMiss` and
+       `ramp`.
+    2. In syncObjectives in src/rendering/HUD.ts, set each row's display to 'none' when isSlalom(game) is true and
+       o.inDaily is false. Otherwise set it to ''. The rows are reused, so both values must be set.
+    3. src/rendering/__tests__/hud_objectives.test.ts runs under jsdom. It starts runs with startRun, calls hud.sync and
+       reads which .hud-objective rows are shown.
+    Change nothing in src/game/, no goal's target or label, and no lifetime mission.
+    INVARIANT classic-goals-kept: a Classic run still lists all three goals, also right after a Daily run.
+  acceptance:
+    - claim: "A Daily run lists only the powerup goal."
+      proof: "unit test: NEONDRIFT-T7 a Daily run shows only the powerup goal"
+    - claim: "The HUD still works out its goal rows in one place."
+      proof: "grep: syncObjectives( in src/rendering/HUD.ts"
+    - claim: "invariant:classic-goals-kept a Classic run after a Daily run lists all three goals."
+      proof: "unit test: NEONDRIFT-T7 a Classic run after a Daily run shows all three goals"
+  rationale: |
+    Roadmap goal 3 (decided): every mode on the start screen works. Found by playing the game on 2026-12-24.
+    Settled by lookup: can a Daily run make a near-miss or a ramp? -> no; updateTraffic spawns only ObstacleKind.Gate there,
+    and resolveTraffic counts near-misses only for Static and Mover.
+    Settled by lookup: do powerups appear in a Daily run? -> yes; GameState.update calls updatePickups in every mode, and a
+    simulated Daily run made pickups.

@@ -721,15 +721,26 @@ export const FOG = {
 
 /** Synthwave grid ground plane. */
 export const GRID = {
-  size: 4000,
-  // Fewer divisions = wider line spacing, so the lines don't stack into a dense
-  // bright band where they converge at the horizon (was 160).
-  divisions: 120,
+  /** Extent of the ground quad: across, ahead of the camera and behind it. By the far
+   *  edge the fog has hidden the lines. */
+  width: 4000,
+  ahead: 700,
+  behind: 40,
+  /** Distance between lines, both ways. */
+  cell: 20,
+  /** Half-width of a line. */
+  lineHalfWidth: 0.07,
   /** Y offset below the road surface. */
   y: -0.05,
-  /** Opacity of the grid lines. Lowered (was 0.55) so the grid reads as a depth
-   *  cue that fades back into the fog rather than competing at the horizon. */
+  /** Until the first biome palette arrives. */
+  color: PALETTE.cyan,
+  /** Opacity of the grid lines: a depth cue that fades back into the fog rather than
+   *  competing with the road and the traffic. */
   opacity: 0.4,
+  /** Lines fade out as a screen pixel grows from this share of a cell to this one, so
+   *  they never stack into a dense bright band at the horizon. */
+  fadeStart: 0.08,
+  fadeEnd: 0.4,
 } as const;
 
 /** Road visual tuning (rendering only; one ribbon, drawn by one shader). */
@@ -741,7 +752,7 @@ export const ROAD_VIS = {
   surfaceColor: 0x0a0014,
   /** Every other band of asphalt is this much lighter: it streams past the car, which
    *  shows speed without adding anything to dodge. */
-  bandColor: 0x190728,
+  bandColor: 0x1f0a33,
   /** Length over which one band melts into the next, so no hard bar slides under the car. */
   bandFade: 7,
   /** Edge lines and centre dashes. */
@@ -1103,13 +1114,24 @@ export const SCENERY = {
     /** Near 'pylon' → an outrun PALM silhouette (trunk + a fan of frond triangles),
      *  all in the layer's muted colour — a recognisable shape, NOT a glowing thing. */
     palm: {
-      trunkWidth: 0.32,
-      trunkHeightFrac: 0.6, // of layer.height
-      frondLenFrac: 0.36, // of layer.height
-      frondHalfWidth: 0.16,
-      /** Frond tips as [dx, dy] fractions of frond length, fanned around the crown. */
-      frondTips: [
-        [-1.0, 0.25], [-0.6, 0.8], [0.0, 1.0], [0.6, 0.8], [1.0, 0.25],
+      trunkHeightFrac: 0.72, // of layer.height
+      trunkBaseHalfWidth: 0.24,
+      trunkTopHalfWidth: 0.12,
+      /** How far the crown leans out from the foot, and pieces in the trunk's curve. */
+      trunkLean: 0.7,
+      trunkPieces: 4,
+      frondLenFrac: 0.42, // of layer.height
+      frondHalfWidth: 0.24,
+      /** Where along a leaf's outline the frond starts (0 = a point), so it leaves the crown with some width. */
+      frondRoot: 0.2,
+      /** Pieces along one frond's arc. */
+      frondPieces: 4,
+      /** How far a frond's tip drops below a straight line, as a fraction of its length. */
+      frondDroop: 0.85,
+      /** Direction each frond leaves the crown, as [dx, dy]. */
+      fronds: [
+        [-1.0, 0.1], [-0.95, 0.5], [-0.7, 0.85], [-0.25, 1.0],
+        [0.25, 1.0], [0.7, 0.85], [0.95, 0.5], [1.0, 0.1],
       ],
     },
     /** Mid 'pole' → a thin light-pole + a SMALL bright cap (a lit lamp) that catches
@@ -1129,7 +1151,8 @@ export const SCENERY = {
       windowZOffset: 0.05, // just proud of the +z face to avoid z-fighting
       /** Window centres as [xFrac, yFrac] of the block's half-width / height, on +z. */
       windows: [
-        [-0.45, 0.7], [0.4, 0.55], [-0.2, 0.35], [0.5, 0.85],
+        [-0.45, 0.7], [0.4, 0.55], [-0.2, 0.35], [0.5, 0.85], [0.05, 0.62], [-0.7, 0.55],
+        [-0.2, 0.85], [0.65, 0.4], [0.2, 0.28], [-0.7, 0.22], [0.4, 0.7], [-0.45, 0.42],
       ],
     },
   },
@@ -1159,8 +1182,6 @@ export interface BiomeDef {
   /** Sun vertical gradient stops (top → base). SAME `at` positions in every
    *  biome so a transition is a per-stop colour lerp. */
   gradient: ReadonlyArray<BiomeGradientStop>;
-  /** Ground-grid centre-cross colour (0xRRGGBB). */
-  gridCenter: number;
   /** Ground-grid line colour (0xRRGGBB). */
   gridLine: number;
   /** Scene fog + background colour (0xRRGGBB). */
@@ -1183,7 +1204,6 @@ export const BIOMES: readonly BiomeDef[] = [
     displayName: 'Sunset',
     // The signature look — reuses the retrosun's own gradient verbatim.
     gradient: SUN.gradient,
-    gridCenter: PALETTE.magenta,
     gridLine: PALETTE.cyan,
     fog: PALETTE.deepPurple,
     mountain: PALETTE.cyan,
@@ -1202,7 +1222,6 @@ export const BIOMES: readonly BiomeDef[] = [
       { at: 0.82, color: '#241a5a' },
       { at: 1.0, color: '#03001a' },
     ],
-    gridCenter: 0x6a4cff,
     gridLine: 0x2b6fff,
     fog: 0x05001a,
     mountain: 0x3a66cc,
@@ -1221,7 +1240,6 @@ export const BIOMES: readonly BiomeDef[] = [
       { at: 0.82, color: '#0a9f55' },
       { at: 1.0, color: '#02180a' },
     ],
-    gridCenter: 0xccff33,
     gridLine: 0x00ff88,
     fog: 0x041a0c,
     mountain: 0x33ff99,
@@ -1240,7 +1258,6 @@ export const BIOMES: readonly BiomeDef[] = [
       { at: 0.82, color: '#ff5e9c' },
       { at: 1.0, color: '#2a0a2a' },
     ],
-    gridCenter: 0xff6aa8,
     gridLine: 0xffac66,
     fog: 0x2a0a24,
     mountain: 0xff99cc,
@@ -1288,7 +1305,6 @@ export const ZEN_BIOMES: readonly BiomeDef[] = [
     id: 'sunset',
     displayName: 'Sunset',
     gradient: SUN.gradient,
-    gridCenter: PALETTE.magenta,
     gridLine: PALETTE.cyan,
     fog: PALETTE.deepPurple,
     mountain: PALETTE.cyan,
@@ -1306,7 +1322,6 @@ export const ZEN_BIOMES: readonly BiomeDef[] = [
       { at: 0.82, color: '#241a5a' },
       { at: 1.0, color: '#03001a' },
     ],
-    gridCenter: 0x6a4cff,
     gridLine: 0x2b6fff,
     fog: 0x05001a,
     mountain: 0x3a66cc,
@@ -1327,7 +1342,6 @@ export const ZEN_BIOMES: readonly BiomeDef[] = [
       { at: 0.82, color: '#1c6f56' },
       { at: 1.0, color: '#04130d' },
     ],
-    gridCenter: 0x66e6a8,
     gridLine: 0x33b98a,
     fog: 0x07180f,
     mountain: 0x4ec99a,
@@ -1345,7 +1359,6 @@ export const ZEN_BIOMES: readonly BiomeDef[] = [
       { at: 0.82, color: '#ff5e9c' },
       { at: 1.0, color: '#2a0a2a' },
     ],
-    gridCenter: 0xff6aa8,
     gridLine: 0xffac66,
     fog: 0x2a0a24,
     mountain: 0xff99cc,
@@ -1371,7 +1384,6 @@ export const ZEN_SECRET_BIOME: BiomeDef = {
     { at: 0.82, color: '#5a4a9a' },
     { at: 1.0, color: '#0a0420' },
   ],
-  gridCenter: 0xe0d0ff,
   gridLine: 0xb0a0ff,
   fog: 0x100a2a,
   mountain: 0x9080d0,
@@ -1403,7 +1415,6 @@ export const ZEN_TUNNEL_SECRET_BIOME: BiomeDef = {
     { at: 0.82, color: '#5a2f0a' },
     { at: 1.0, color: '#150a02' },
   ],
-  gridCenter: 0xffd98a,
   gridLine: 0xffaa44,
   fog: 0x1a0f04,
   mountain: 0xb87a30,

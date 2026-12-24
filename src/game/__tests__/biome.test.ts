@@ -113,7 +113,6 @@ describe('Biome — transition lerp produces no invalid colours', () => {
       const a = BIOMES[from];
       const b = BIOMES[to];
       for (let t = 0; t <= 1.00001; t += 0.05) {
-        assertValidHex(mixHex(a.gridCenter, b.gridCenter, t));
         assertValidHex(mixHex(a.gridLine, b.gridLine, t));
         assertValidHex(mixHex(a.fog, b.fog, t));
         assertValidHex(mixHex(a.mountain, b.mountain, t));

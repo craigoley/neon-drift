@@ -77,9 +77,13 @@ const CINEMATIC_SHADER = {
       float sl = 0.5 + 0.5 * sin(line * 6.2831853);
       col *= 1.0 - uScanlineIntensity * (1.0 - sl);
 
-      // Film/VHS grain: per-pixel time-varying noise, ±uGrain/2 (additive).
+      // Film/VHS grain: per-pixel time-varying noise, ±uGrain/2. This pass works in
+      // linear light, where a small step is a big one to the eye in the dark, so the
+      // grain is added to the square root (close to what the screen shows). Added
+      // straight to the linear colour, it turned the night sky and road to static.
       float g = hash(vUv * uResolution + fract(uTime) * 137.0);
-      col += (g - 0.5) * uGrain;
+      vec3 seen = max(sqrt(max(col, 0.0)) + (g - 0.5) * uGrain, 0.0);
+      col = seen * seen;
 
       // Vignette: darken the corners (also focuses the centre for readability).
       col *= 1.0 - uVignette * smoothstep(uVignetteStart, uVignetteEnd, dist);

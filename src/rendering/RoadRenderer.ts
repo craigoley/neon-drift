@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { roadCenterAt } from '../game/Road';
 import { ROAD, ROAD_VIS } from '../utils/constants';
+import { NEON_LINE } from './glsl';
 
 /** Rows of the ribbon: the whole visible road, plus one row so it always covers the ends. */
 export const ROAD_ROWS =
@@ -37,8 +38,6 @@ const VERTEX = /* glsl */ `
   }
 `;
 
-// Lines never get thinner than about a pixel: they fade instead, so the far road does
-// not shimmer. `fwidth` gives the size of a pixel in road units.
 const FRAGMENT = /* glsl */ `
   uniform vec3 surface;
   uniform vec3 band;
@@ -57,10 +56,7 @@ const FRAGMENT = /* glsl */ `
   varying vec2 vRoad;
   #include <fog_pars_fragment>
 
-  float line(float offset, float halfW, float pixel) {
-    float w = max(halfW, pixel * 0.5);
-    return (1.0 - smoothstep(w - pixel * 0.5, w + pixel * 0.5, abs(offset))) * sqrt(halfW / w);
-  }
+  ${NEON_LINE}
 
   // 1 where |offset| < halfLen, repeating every period; fades to its average far away.
   // Each end ramps over 'fade' (never less than a pixel).
@@ -84,8 +80,8 @@ const FRAGMENT = /* glsl */ `
     float glow = max(0.0, 1.0 - abs(fromEdge) / reach);
     glow *= glow * glowStrength;
 
-    float edge = line(fromEdge, edgeHalfWidth, pixelX);
-    float stripe = line(vRoad.x, stripeHalfWidth, pixelX) * dash(along, stripeLength * 0.5, 0.0, pixelY);
+    float edge = neonLine(fromEdge, edgeHalfWidth, pixelX);
+    float stripe = neonLine(vRoad.x, stripeHalfWidth, pixelX) * dash(along, stripeLength * 0.5, 0.0, pixelY);
     float lit = max(max(edge, stripe), glow);
 
     gl_FragColor = vec4(mix(color, neon, lit), max(inside, lit));

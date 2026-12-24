@@ -35,6 +35,7 @@ import { DebugOverlay } from './rendering/DebugOverlay';
 import { Shell } from './ui/Shell';
 import { LeaderboardStore, type RunPlacement } from './state/Leaderboard';
 import { DailyStore, type DailyResult } from './state/DailyStore';
+import { Sharpness } from './utils/sharpness';
 import { dailyDateKey, dailySeed } from './utils/daily';
 import { GhostStore } from './state/GhostStore';
 import {
@@ -105,6 +106,7 @@ interface NeonDebug {
   seed: number;
   distance: number;
   vehicle: { lateral: number; speed: number };
+  sharpness?: number; // share of full pixel ratio the race is drawn at
   zen?: import('./zen/ZenSession').ZenDebugSnapshot;
 }
 declare global {
@@ -653,6 +655,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) shell.requestPause();
 });
 
+// Draw fewer pixels when the device can't keep up. `?sharpness=full` turns this off, for
+// pictures and measurements that must compare like with like.
+const sharpness =
+  new URLSearchParams(window.location.search).get('sharpness') === 'full' ? null : new Sharpness();
+
 let last = performance.now();
 let accumulator = 0;
 let prevPhase = game.phase;
@@ -689,6 +696,12 @@ function frame(now: number): void {
   }
 
   const playing = game.phase === Phase.Playing;
+
+  if (!playing) sharpness?.restart();
+  else if (sharpness?.push(ms)) {
+    scene.setSharpness(sharpness.scale);
+    post.setSize(window.innerWidth, window.innerHeight);
+  }
 
   // Advance the sim only while playing. When on the menu / paused / crash
   // screens, don't bank time in the accumulator (so resuming never fast-forwards
@@ -1035,6 +1048,7 @@ function frame(now: number): void {
       seed: game.seed,
       distance: game.distance,
       vehicle: { lateral: game.vehicle.lateral, speed: game.vehicle.speed },
+      sharpness: sharpness?.scale ?? 1,
     };
   }
   requestAnimationFrame(frame);

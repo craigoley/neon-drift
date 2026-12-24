@@ -2245,6 +2245,26 @@ export const RENDER = {
   maxPixelRatioTouch: 1.5,
 } as const;
 
+/** Drawing fewer pixels when a device can't keep up (see utils/sharpness.ts). */
+export const SHARPNESS = {
+  /** Pixels per side as a share of full: 0.8 draws 64% of the pixels, 0.65 draws 42%. */
+  steps: [1, 0.8, 0.65],
+  /** A frame longer than this (ms) is slow: it missed 60 fps by more than a little. */
+  slowMs: 22,
+  /** Time (ms) and frames looked at before deciding, and the share that must be slow to
+   *  act. Mostly time, so that the slowest devices do not wait the longest. */
+  windowMs: 1500,
+  minFrames: 8,
+  slowShare: 0.5,
+  /** Time (ms) ignored after a change or a new start, while things settle. */
+  settleMs: 300,
+  /** A frame longer than this (ms) is a stall, such as a hidden tab. It says nothing. */
+  stallMs: 250,
+  /** The last step must bring frames under this share of their first time, or full
+   *  sharpness comes back. */
+  worthIt: 0.9,
+} as const;
+
 /** Game-feel / juice tuning. */
 export const JUICE = {
   /** Speed-line streak count. */

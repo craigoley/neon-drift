@@ -1,0 +1,39 @@
+- id: NEONDRIFT-T4
+  title: "camera: players who ask for less motion get no camera shake"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  priority: 2
+  files:
+    - src/rendering/SceneManager.ts
+    - src/rendering/cameraJitter.ts
+    - src/rendering/__tests__/camera_jitter.test.ts
+  design: |
+    SceneManager.updateCamera shakes the camera on near misses, gates and crashes, and rumbles it at top speed. The game
+    never reads the prefers-reduced-motion setting.
+    1. src/rendering/cameraJitter.ts exports the pure function
+       `cameraJitter(shakeAmount: number, speedNorm: number, reducedMotion: boolean): number`. It returns 0 when
+       reducedMotion is true. Otherwise it returns what updateCamera works out today: the larger of shakeAmount and the
+       rumble, where the rumble uses JUICE.rumbleThreshold and JUICE.rumbleMagnitude. It imports nothing from three.
+    2. updateCamera calls it in place of the inline rumble and Math.max lines. The decay of shakeAmount stays where it is.
+    3. SceneManager keeps one MediaQueryList, `window.matchMedia('(prefers-reduced-motion: reduce)')`, made once in the
+       constructor, and reads its `matches` each frame, so a change takes effect without a reload and nothing is allocated.
+    Do not change the field of view, the camera follow, the flash effects, any constant or anything in src/game/.
+    INVARIANT default-shake-unchanged: without the setting, the jitter is the same number as before.
+  acceptance:
+    - claim: "With reduced motion there is no jitter, even in a crash at top speed."
+      proof: "unit test: NEONDRIFT-T4 reduced motion gives no jitter at any shake or speed"
+    - claim: "The camera works out its shake through the new function."
+      proof: "grep: cameraJitter( in src/rendering/SceneManager.ts"
+    - claim: "The camera reads the player's setting."
+      proof: "grep: prefers-reduced-motion in src/rendering/SceneManager.ts"
+    - claim: "invariant:default-shake-unchanged without the setting, shake and rumble are as before."
+      proof: "unit test: NEONDRIFT-T4 without the setting the larger of shake and rumble wins"
+  rationale: |
+    Roadmap goal 5 (proposed): players who ask their device for less motion get less camera shake.
+    Settled by lookup: is the setting read anywhere? -> no; neither prefers-reduced-motion nor reduced-motion appears in src/ or index.html.
+    Settled by lookup: does this touch the simulation? -> no; the jitter uses Math.random in the rendering layer only.

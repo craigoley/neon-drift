@@ -1,5 +1,5 @@
 /**
- * Procedural synthwave backdrop: an infinite scrolling ground grid, a banded
+ * Procedural synthwave backdrop: an endless ground grid, a banded
  * horizon sun, and low-poly wireframe mountains. No external assets. Reads only
  * the player distance + camera position; never mutates game state.
  *
@@ -8,14 +8,14 @@
  */
 
 import * as THREE from 'three';
-import { ENV, GRID, HORIZON_SCRIM, PALETTE, SUN, type BiomeGradientStop } from '../utils/constants';
+import { ENV, HORIZON_SCRIM, PALETTE, SUN, type BiomeGradientStop } from '../utils/constants';
 import { hashNoise } from '../utils/rng';
+import { GroundGrid } from './GroundGrid';
 
 export class Environment {
   readonly group = new THREE.Group();
-  private readonly grid: THREE.GridHelper;
+  private readonly grid = new GroundGrid();
   private readonly backdrop = new THREE.Group();
-  private readonly cellSize: number;
   /** Mountain line material — held so a biome change can recolour it. */
   private mountainMat!: THREE.LineBasicMaterial;
 
@@ -30,13 +30,7 @@ export class Environment {
   private sunRepaintAccum = 0;
 
   constructor(scene: THREE.Scene, seed: number) {
-    this.cellSize = GRID.size / GRID.divisions;
-
-    this.grid = new THREE.GridHelper(GRID.size, GRID.divisions, PALETTE.magenta, PALETTE.cyan);
-    this.grid.position.y = GRID.y;
-    (this.grid.material as THREE.Material).transparent = true;
-    (this.grid.material as THREE.Material).opacity = GRID.opacity;
-    this.group.add(this.grid);
+    this.group.add(this.grid.mesh);
 
     // Build the sun's canvas + texture up front so the optional scanline drift
     // can repaint it each frame. drawSun() does the actual painting.
@@ -182,14 +176,13 @@ export class Environment {
 
   /**
    * Apply a (blended) biome palette: rebuild the sun's gradient stops on the
-   * EXISTING canvas texture, recolour the grid in place, and tint the mountains.
+   * EXISTING canvas texture, recolour the grid, and tint the mountains.
    * Called only when the biome blend advances (throttled by BiomeView), never
    * per-frame at rest. Allocates a CanvasGradient per call (bounded by that
-   * throttle); the grid recolour overwrites its existing buffer in place.
+   * throttle).
    */
   setPalette(
     stops: ReadonlyArray<BiomeGradientStop>,
-    gridCenter: THREE.Color,
     gridLine: THREE.Color,
     mountain: THREE.Color,
   ): void {
@@ -199,43 +192,13 @@ export class Environment {
     this.drawSun(this.sunScroll);
     this.sunTexture.needsUpdate = true;
 
-    this.applyGridColors(gridCenter, gridLine);
+    this.grid.setColor(gridLine);
     this.mountainMat.color.copy(mountain);
-  }
-
-  /**
-   * Overwrite the GridHelper's vertex colours in place (no allocation): EVERY
-   * line — including the centre-cross at index divisions/2 — takes the normal
-   * `line` colour. GridHelper highlights its centre cross by default, which
-   * rendered as a magenta line welded directly under the player car (the grid is
-   * pinned to cameraX, and the camera tracks the car laterally). Forcing the
-   * centre index to the line colour folds it into the grid so no stray line
-   * reads under the car. `_center` is still supplied by the biome palette (kept
-   * in the BiomeDef data + this signature) but deliberately ignored, so the fix
-   * holds across EVERY biome transition: this is the single chokepoint the
-   * blended palette re-feeds each time, now always with the line colour. Both
-   * cross arms share the same centre division, so the hidden lateral arm is
-   * covered too. Mirrors the GridHelper layout (4 vertices per line index).
-   */
-  private applyGridColors(_center: THREE.Color, line: THREE.Color): void {
-    const attr = this.grid.geometry.getAttribute('color') as THREE.BufferAttribute;
-    const arr = attr.array as Float32Array;
-    let j = 0;
-    for (let i = 0; i <= GRID.divisions; i++) {
-      for (let v = 0; v < 4; v++) {
-        arr[j++] = line.r;
-        arr[j++] = line.g;
-        arr[j++] = line.b;
-      }
-    }
-    attr.needsUpdate = true;
   }
 
   /** Scroll the grid toward the camera and keep the backdrop on the horizon. */
   update(distance: number, cameraX: number, cameraZ: number, dt: number): void {
-    this.grid.position.x = cameraX;
-    // Wrap by one cell so the grid appears to stream infinitely.
-    this.grid.position.z = distance % this.cellSize;
+    this.grid.update(distance, cameraX);
     this.backdrop.position.set(cameraX, 0, cameraZ - ENV.distance);
 
     // Phase 3: drift the scanlines slowly downward. Costs nothing when disabled

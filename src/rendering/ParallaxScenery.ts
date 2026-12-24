@@ -81,25 +81,58 @@ export function plainGeometry(layer: SceneryLayer, body: THREE.Color): THREE.Buf
   return geometryFrom(pos, col);
 }
 
-/** Near layer — an outrun PALM silhouette: a thin trunk + a fan of frond triangles, all
- *  in the muted body colour (a recognisable shape, not a glowing thing). */
+/** Append a flat strip that faces +z, from point to point, `halfWidths` thick each way. */
+function pushStrip(
+  pos: number[], col: number[],
+  points: ReadonlyArray<readonly [number, number]>,
+  halfWidths: readonly number[],
+  color: THREE.Color,
+): void {
+  // The strip's two sides: each point pushed out at right angles to the way it runs.
+  const sides = points.map(([x, y], i) => {
+    const [px, py] = points[Math.max(0, i - 1)];
+    const [nx, ny] = points[Math.min(points.length - 1, i + 1)];
+    const len = Math.hypot(nx - px, ny - py);
+    const ox = (-(ny - py) / len) * halfWidths[i];
+    const oy = ((nx - px) / len) * halfWidths[i];
+    return [x + ox, y + oy, x - ox, y - oy] as const;
+  });
+  for (let i = 0; i + 1 < sides.length; i++) {
+    const [alx, aly, arx, ary] = sides[i];
+    const [blx, bly, brx, bry] = sides[i + 1];
+    pushTri(pos, col, alx, aly, 0, arx, ary, 0, brx, bry, 0, color);
+    pushTri(pos, col, alx, aly, 0, brx, bry, 0, blx, bly, 0, color);
+  }
+}
+
+/** Near layer: an outrun PALM silhouette, a leaning trunk and a crown of drooping fronds,
+ *  all in the muted body colour (a recognisable shape, not a glowing thing). It is flat
+ *  and faces the road as the prop approaches. */
 function palmGeometry(layer: SceneryLayer, body: THREE.Color): THREE.BufferGeometry {
   const P = SCENERY.detail.palm;
   const pos: number[] = [];
   const col: number[] = [];
   const trunkH = layer.height * P.trunkHeightFrac;
-  const hw = P.trunkWidth / 2;
-  pushBox(pos, col, 0, trunkH / 2, 0, hw, trunkH / 2, hw, body);
-  // Frond fan radiating from the crown (planar — faces the road as the prop approaches).
-  const L = layer.height * P.frondLenFrac;
-  for (const [dx, dy] of P.frondTips) {
-    pushTri(
-      pos, col,
-      -P.frondHalfWidth, trunkH, 0,
-      P.frondHalfWidth, trunkH, 0,
-      dx * L, trunkH + dy * L, 0,
-      body,
-    );
+
+  const trunk: [number, number][] = [];
+  const trunkWidths: number[] = [];
+  for (let i = 0; i <= P.trunkPieces; i++) {
+    const t = i / P.trunkPieces;
+    trunk.push([P.trunkLean * t * t, trunkH * t]);
+    trunkWidths.push(P.trunkBaseHalfWidth + (P.trunkTopHalfWidth - P.trunkBaseHalfWidth) * t);
+  }
+  pushStrip(pos, col, trunk, trunkWidths, body);
+
+  const length = layer.height * P.frondLenFrac;
+  for (const [dx, dy] of P.fronds) {
+    const frond: [number, number][] = [];
+    const frondWidths: number[] = [];
+    for (let i = 0; i <= P.frondPieces; i++) {
+      const t = i / P.frondPieces;
+      frond.push([P.trunkLean + dx * length * t, trunkH + (dy * t - P.frondDroop * t * t) * length]);
+      frondWidths.push(P.frondHalfWidth * Math.sin(Math.PI * (P.frondRoot + (1 - P.frondRoot) * t))); // a leaf's outline
+    }
+    pushStrip(pos, col, frond, frondWidths, body);
   }
   return geometryFrom(pos, col);
 }

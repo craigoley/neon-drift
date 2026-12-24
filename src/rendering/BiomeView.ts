@@ -31,7 +31,6 @@ export class BiomeView {
 
   // Reused scratch — no per-apply allocation.
   private readonly stops: { at: number; color: string }[];
-  private readonly cGridCenter = new THREE.Color();
   private readonly cGridLine = new THREE.Color();
   private readonly cMountain = new THREE.Color();
   private readonly cFog = new THREE.Color();
@@ -69,12 +68,11 @@ export class BiomeView {
     for (let i = 0; i < this.stops.length; i++) {
       this.stops[i].color = cssHex(mixHex(ga[i], gb[i], t));
     }
-    this.cGridCenter.setHex(mixHex(a.gridCenter, b.gridCenter, t));
     this.cGridLine.setHex(mixHex(a.gridLine, b.gridLine, t));
     this.cMountain.setHex(mixHex(a.mountain, b.mountain, t));
     this.cFog.setHex(mixHex(a.fog, b.fog, t));
 
-    this.env.setPalette(this.stops, this.cGridCenter, this.cGridLine, this.cMountain);
+    this.env.setPalette(this.stops, this.cGridLine, this.cMountain);
     if (this.scene.fog) this.scene.fog.color.copy(this.cFog);
     if (this.scene.background instanceof THREE.Color) this.scene.background.copy(this.cFog);
 

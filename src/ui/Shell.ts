@@ -231,6 +231,7 @@ export class Shell {
   private readonly sbNameEl: HTMLElement;
   private readonly sbReqEl: HTMLElement;
   private readonly soundValueEl: HTMLElement;
+  private readonly musicValueEl: HTMLElement;
   private readonly fxValueEl: HTMLElement;
   private readonly cineValueEl: HTMLElement;
   private readonly ghostValueEl: HTMLElement;
@@ -302,6 +303,7 @@ export class Shell {
     this.sbNameEl = this.missionsScreen.querySelector('.shell-sb-name')!;
     this.sbReqEl = this.missionsScreen.querySelector('.shell-sb-req')!;
     this.soundValueEl = this.settingsScreen.querySelector('.shell-toggle-value')!;
+    this.musicValueEl = this.settingsScreen.querySelector('.shell-music-value')!;
     this.fxValueEl = this.settingsScreen.querySelector('.shell-fx-value')!;
     this.cineValueEl = this.settingsScreen.querySelector('.shell-cine-value')!;
     this.ghostValueEl = this.settingsScreen.querySelector('.shell-ghost-value')!;
@@ -335,6 +337,7 @@ export class Shell {
     this.opts.applyCar(CARS[this.carIndex].id);
     this.renderCar();
     this.renderSound();
+    this.renderMusic();
     this.renderFx();
     this.renderCine();
     this.renderGhost();
@@ -679,6 +682,11 @@ export class Shell {
       `<button class="shell-btn shell-toggle shell-toggle-sound" type="button" role="switch">` +
       `<span class="shell-toggle-value">ON</span></button>` +
       `</div>` +
+      `<div class="shell-setting">` +
+      `<span class="shell-setting-label">Music</span>` +
+      `<button class="shell-btn shell-toggle shell-toggle-music" type="button" role="switch">` +
+      `<span class="shell-music-value">ON</span></button>` +
+      `</div>` +
       // Retro FX: the graphics-quality HIGH/LOW lever. ON = full neon glow (bloom +
       // cinematic grade). OFF = LOW — skips the WHOLE post pipeline incl. the expensive
       // bloom + renders direct, a real perf fallback for weaker GPUs.
@@ -704,6 +712,7 @@ export class Shell {
       `<button class="shell-btn shell-btn--ghost shell-close" type="button">CLOSE</button>`;
 
     s.querySelector('.shell-toggle-sound')!.addEventListener('click', () => this.toggleSound());
+    s.querySelector('.shell-toggle-music')!.addEventListener('click', () => this.toggleMusic());
     s.querySelector('.shell-toggle-fx')!.addEventListener('click', () => this.toggleFx());
     s.querySelector('.shell-toggle-cine')!.addEventListener('click', () => this.toggleCine());
     s.querySelector('.shell-toggle-ghost')!.addEventListener('click', () => this.toggleGhost());
@@ -767,6 +776,21 @@ export class Shell {
     const on = this.settings.get('soundEnabled');
     this.soundValueEl.textContent = on ? 'ON' : 'OFF';
     const toggle = this.settingsScreen.querySelector('.shell-toggle-sound')!;
+    toggle.classList.toggle('shell-toggle--on', on);
+    toggle.setAttribute('aria-checked', String(on));
+  }
+
+  private toggleMusic(): void {
+    const next = !this.settings.get('musicEnabled');
+    this.settings.set('musicEnabled', next);
+    this.audio.setMusicEnabled(next);
+    this.renderMusic();
+  }
+
+  private renderMusic(): void {
+    const on = this.settings.get('musicEnabled');
+    this.musicValueEl.textContent = on ? 'ON' : 'OFF';
+    const toggle = this.settingsScreen.querySelector('.shell-toggle-music')!;
     toggle.classList.toggle('shell-toggle--on', on);
     toggle.setAttribute('aria-checked', String(on));
   }

@@ -13,6 +13,7 @@ import { nearMissTier } from './game/Scoring';
 import { normalizedSpeed } from './game/Vehicle';
 import { Controls } from './input/Controls';
 import { AudioEngine } from './audio/AudioEngine';
+import { runIntensity } from './audio/score';
 import { SceneManager } from './rendering/SceneManager';
 import { Environment } from './rendering/Environment';
 import { BiomeView } from './rendering/BiomeView';
@@ -83,6 +84,7 @@ import {
   RANKS,
   scoringFor,
   slowMoFor,
+  SCORING,
   SLALOM_FX,
   STARTER_CAR_ID,
   TIMESTEP,
@@ -166,6 +168,7 @@ const missions = new MissionStore();
 // Synthesized audio — resumed on the first user gesture (autoplay policy).
 const audio = new AudioEngine();
 audio.setEnabled(settings.get('soundEnabled')); // honour persisted sound setting
+audio.setMusicEnabled(settings.get('musicEnabled'));
 const resumeAudio = () => void audio.resume();
 window.addEventListener('keydown', resumeAudio, { once: true });
 window.addEventListener('pointerdown', resumeAudio, { once: true });
@@ -915,6 +918,12 @@ function frame(now: number): void {
     shell.showCrash(runScore, game.distance, bestForCrash, game.score.peakCombo, unlockedNames, missionLines, placement, dailyResult, creditsEarned);
   }
   if (audio.started) {
+    // The soundtrack builds with speed and combo, and sinks under water in slow-mo.
+    const running = game.phase === Phase.Playing;
+    audio.updateMusic(
+      !running ? 'idle' : game.powerups.effects.slowMoTimer > 0 ? 'slowMo' : 'run',
+      running ? runIntensity(normalizedSpeed(game.vehicle.speed), (game.score.combo - SCORING.baseCombo) / (SCORING.maxCombo - SCORING.baseCombo)) : 0,
+    );
     audio.setSpeed(normalizedSpeed(game.vehicle.speed));
     // Biome-aware tone: glide the engine voicing between the current → next biome.
     audio.setBiomeTone(lerp(BIOMES[game.biome.from].audioTone, BIOMES[game.biome.to].audioTone, game.biome.blend));

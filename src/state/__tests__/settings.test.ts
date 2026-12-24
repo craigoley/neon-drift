@@ -87,4 +87,15 @@ describe('SettingsStore — storage exceptions never throw', () => {
       expect(s.get('selectedCarId')).toBe(DEFAULT_SETTINGS.selectedCarId);
     }).not.toThrow();
   });
+
+  it('gives players from before the soundtrack the music switch, on, and keeps their choice', () => {
+    const storage = memoryStorage();
+    storage.setItem('neon-drift.settings', JSON.stringify({ soundEnabled: false }));
+    const s = new SettingsStore(storage);
+    expect(s.get('musicEnabled')).toBe(true);
+    s.set('musicEnabled', false);
+    const reloaded = new SettingsStore(storage);
+    expect(reloaded.get('musicEnabled')).toBe(false);
+    expect(reloaded.get('soundEnabled')).toBe(false);
+  });
 });

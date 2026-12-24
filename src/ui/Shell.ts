@@ -1243,7 +1243,8 @@ export class Shell {
       `<button class="shell-btn shell-btn--ghost shell-menu" type="button">MENU</button>` +
       `<button class="shell-btn shell-btn--ghost shell-share" type="button">SHARE</button>` +
       `</div>` +
-      `<p class="shell-hint">tap / any key to retry · Esc for menu</p>`;
+      // A phone has no Esc key, so the hint names the control the player has (as buildPause does).
+      `<p class="shell-hint">${this.opts.isTouch ? 'tap to retry · MENU to leave' : 'tap / any key to retry · Esc for menu'}</p>`;
 
     s.querySelector('.shell-play-again')!.addEventListener('click', () => this.replay());
     s.querySelector('.shell-menu')!.addEventListener('click', () => this.menu());

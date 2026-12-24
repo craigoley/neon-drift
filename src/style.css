@@ -128,6 +128,19 @@ body,
   font-size: clamp(11px, 2.4vw, 15px);
 }
 
+/* The pause button takes the top-left corner. On a phone the stats bar starts beside it and a long
+   score moves to a second line; the chips stay below that line. */
+@media (max-width: 700px) {
+  body.playing .hud-stats {
+    padding-left: calc(64px + env(safe-area-inset-left));
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .hud-powerups {
+    top: calc(52px + env(safe-area-inset-top));
+  }
+}
+
 /* Subtle per-run objectives — bottom-left, dim, never over the road centre. */
 .hud-objectives {
   position: absolute;
@@ -197,7 +210,8 @@ body,
    to a hollow outline. Follows the build-once + toggle pattern of the powerup chips. */
 .hud-lives {
   position: absolute;
-  top: clamp(44px, 9vw, 64px);
+  /* 8px below the pause button */
+  top: calc(max(10px, env(safe-area-inset-top)) + 52px);
   left: clamp(10px, 3vw, 20px);
   display: flex;
   gap: 6px;

@@ -2,7 +2,7 @@
   title: "crash screen: a phone player reads a hint about taps, not keys"
   repo: neon-drift
   type: implement
-  status: queued
+  status: merged
   dispatch_hold: true
   attempts: 0
   origin: operator

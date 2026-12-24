@@ -2465,12 +2465,14 @@ export interface Objective {
   readonly id: ObjectiveId;
   readonly label: string;
   readonly target: number;
+  /** True for a goal the gates-only Daily course can meet. A Daily run shows no other goal. */
+  readonly inDaily: boolean;
 }
 
 export const OBJECTIVES: ReadonlyArray<Objective> = [
-  { id: 'nearMiss', label: 'Thread 5 near-misses', target: 5 },
-  { id: 'collect', label: 'Collect 3 powerups', target: 3 },
-  { id: 'ramp', label: 'Ride 2 ramps', target: 2 },
+  { id: 'nearMiss', label: 'Thread 5 near-misses', target: 5, inDaily: false },
+  { id: 'collect', label: 'Collect 3 powerups', target: 3, inDaily: true },
+  { id: 'ramp', label: 'Ride 2 ramps', target: 2, inDaily: false },
 ];
 
 /** Front-end shell / overlay UI tuning. */

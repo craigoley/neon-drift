@@ -203,8 +203,11 @@ export class HUD {
   /** Update the subtle objectives panel: progress count + a done state, read
    *  straight from the pure milestone state. */
   private syncObjectives(game: GameState): void {
+    const slalom = isSlalom(game);
     for (const o of OBJECTIVES) {
       const row = this.objectiveRows[o.id];
+      // The rows are reused from run to run, so both values are set.
+      row.root.style.display = slalom && !o.inDaily ? 'none' : '';
       const done = game.milestones.done[o.id];
       const have = Math.min(game.milestones.progress[o.id], o.target);
       row.label.textContent = done ? `✓ ${o.label}` : `${o.label} (${have}/${o.target})`;

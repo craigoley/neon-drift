@@ -2,7 +2,7 @@
   title: "phone HUD: the pause button covers neither the speed nor the lives"
   repo: neon-drift
   type: implement
-  status: queued
+  status: merged
   dispatch_hold: true
   attempts: 0
   origin: operator

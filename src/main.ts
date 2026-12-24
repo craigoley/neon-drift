@@ -912,17 +912,7 @@ function frame(now: number): void {
       ...mission.rankUps.map((n) => `RANK UP: ${n}!`),
       ...mission.unlocked.map((u) => `UNLOCKED: ${u}`),
     ];
-    shell.showCrash(
-      game.score.score,
-      game.distance,
-      bestForCrash,
-      game.score.peakCombo,
-      unlockedNames,
-      missionLines,
-      placement,
-      dailyResult,
-      creditsEarned,
-    );
+    shell.showCrash(runScore, game.distance, bestForCrash, game.score.peakCombo, unlockedNames, missionLines, placement, dailyResult, creditsEarned);
   }
   if (audio.started) {
     audio.setSpeed(normalizedSpeed(game.vehicle.speed));

@@ -23,7 +23,7 @@ interface Spy {
   };
 }
 
-function makeShell(): Spy {
+function makeShell(isTouch = false): Spy {
   const parent = document.createElement('div');
   const audio = { setEnabled() {}, setMuted() {} } as unknown as AudioEngine;
   const calls = {
@@ -36,7 +36,7 @@ function makeShell(): Spy {
     pickerCar: [] as string[],
   };
   const shell = new Shell(parent, new SettingsStore(), new LeaderboardStore(null), audio, {
-    isTouch: false,
+    isTouch,
     shareUrl: 'https://neon.example/',
     onPlay: () => void calls.play++,
     onPause: () => void calls.pause++,
@@ -68,6 +68,18 @@ describe('Shell — WIPEOUT peak combo', () => {
     const el = parent.querySelector('.shell-crash-combo') as HTMLElement;
     expect(el.textContent).toBe('');
     expect(el.style.display).toBe('none');
+  });
+});
+
+describe('Shell — WIPEOUT hint', () => {
+  const hint = (parent: HTMLElement) => parent.querySelector('.shell-crash .shell-hint')?.textContent;
+
+  it('NEONDRIFT-T2 the crash hint on touch names taps and the MENU button', () => {
+    expect(hint(makeShell(true).parent)).toBe('tap to retry · MENU to leave');
+  });
+
+  it('NEONDRIFT-T2 the crash hint on a keyboard is unchanged', () => {
+    expect(hint(makeShell().parent)).toBe('tap / any key to retry · Esc for menu');
   });
 });
 

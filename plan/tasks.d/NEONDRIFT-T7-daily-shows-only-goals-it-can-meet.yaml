@@ -2,7 +2,7 @@
   title: "Daily HUD: show only the goals a Daily run can meet"
   repo: neon-drift
   type: implement
-  status: queued
+  status: merged
   dispatch_hold: true
   attempts: 0
   origin: operator

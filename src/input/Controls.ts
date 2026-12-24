@@ -34,6 +34,20 @@ export class Controls {
   attachKeyboard(target: Window): void {
     target.addEventListener('keydown', (e) => this.onKey(e, true));
     target.addEventListener('keyup', (e) => this.onKey(e, false));
+    // A key let go in another window or tab sends no keyup here, so the car would keep steering.
+    target.addEventListener('blur', () => this.releaseKeys());
+    target.document.addEventListener('visibilitychange', () => {
+      if (target.document.hidden) this.releaseKeys();
+    });
+  }
+
+  /** Let go of every held key. Touch steering is left alone: a lost touch sends its own touchcancel. */
+  releaseKeys(): void {
+    this.leftHeld = false;
+    this.rightHeld = false;
+    this.deployHeld = false;
+    this.intent.deploySlowMo = false;
+    this.resolveSteer();
   }
 
   private onKey(e: KeyboardEvent, down: boolean): void {

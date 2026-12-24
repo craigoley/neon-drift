@@ -2,7 +2,7 @@
   title: "controls: a held key is let go when the window loses focus"
   repo: neon-drift
   type: implement
-  status: queued
+  status: merged
   dispatch_hold: true
   attempts: 0
   origin: operator

@@ -170,6 +170,11 @@ export class ZenSession {
   /** Throttle held state (keyboard + touch). throttle = forward − back ∈ {-1,0,1}. */
   private fwd = false;
   private back = false;
+  /** A key let go in another window sends no keyup here. */
+  private readonly onBlur = (): void => {
+    this.fwd = false;
+    this.back = false;
+  };
 
   /** Reused scratch for the debug-snapshot biome sample (no per-call alloc). */
   private readonly _dbgBiome = createZenBiomeState();
@@ -274,6 +279,7 @@ export class ZenSession {
     };
     window.addEventListener('keydown', this.onKey);
     window.addEventListener('keyup', this.onKey);
+    window.addEventListener('blur', this.onBlur);
   }
 
   /** Advance one frame: drive the movement model with the shared `steer` + the Zen
@@ -630,6 +636,7 @@ export class ZenSession {
   dispose(): void {
     window.removeEventListener('keydown', this.onKey);
     window.removeEventListener('keyup', this.onKey);
+    window.removeEventListener('blur', this.onBlur);
     this.minimap.dispose();
     this.overlay.remove();
     this.renderer.dispose();

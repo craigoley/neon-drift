@@ -8,6 +8,7 @@
  */
 
 import { AUDIO } from '../utils/constants';
+import { Music, type MusicMood } from './Music';
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -20,6 +21,10 @@ export class AudioEngine {
   private engineGain: GainNode | null = null;
   /** Engine lowpass — its cutoff shifts per biome for a subtle tone change. */
   private engineFilter: BiquadFilterNode | null = null;
+
+  /** The soundtrack, and its own on/off setting (remembered before the context exists). */
+  private music: Music | null = null;
+  private musicEnabled = true;
 
   /** Master mute state (the sound on/off setting). Remembered before the
    *  context exists so it can be applied the moment it's unlocked. */
@@ -50,6 +55,18 @@ export class AudioEngine {
     this.applyMasterGain();
   }
 
+  /** Music on/off, separate from the sound setting. Takes effect at once. */
+  setMusicEnabled(enabled: boolean): void {
+    this.musicEnabled = enabled;
+    this.music?.setEnabled(enabled);
+  }
+
+  /** Keep the soundtrack going: once a frame, with what the run feels like (0..1). It
+   *  rests while the game is silent and picks up again after. */
+  updateMusic(mood: MusicMood, intensity: number): void {
+    if (this.enabled && !this.muted) this.music?.update(mood, intensity);
+  }
+
   /** Effective master gain = on only when sound is enabled AND not transiently muted. */
   private applyMasterGain(): void {
     if (this.master && this.ctx) {
@@ -74,6 +91,7 @@ export class AudioEngine {
       this.master.connect(this.ctx.destination);
       this.noiseBuffer = this.makeNoiseBuffer();
       this.startEngine();
+      this.music = new Music(this.ctx, this.master, this.noiseBuffer, this.musicEnabled);
     }
     if (this.ctx.state === 'suspended') await this.ctx.resume();
   }

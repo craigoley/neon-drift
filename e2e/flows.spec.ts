@@ -99,6 +99,17 @@ test('car selection persists to localStorage (and survives reopening the picker)
   expect(errors).toEqual([]);
 });
 
+test('settings: every row and CLOSE fit on a phone held sideways, music switch included', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/');
+  await page.waitForFunction(() => window.__READY__ === true);
+  await page.locator('.shell-settings-open').click();
+  await expect(page.locator('.shell-settings .shell-subtitle')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.shell-settings .shell-close')).toBeInViewport({ ratio: 1 });
+  await page.locator('.shell-toggle-music').click();
+  await expect(page.locator('.shell-toggle-music')).toHaveAttribute('aria-checked', 'false');
+});
+
 test('settings: sound toggle persists to localStorage and survives a reload', async ({ page }) => {
   const errors = trackErrors(page);
   await boot(page);

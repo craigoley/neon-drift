@@ -2443,6 +2443,71 @@ export const AUDIO = {
 } as const;
 
 /**
+ * The SOUNDTRACK: a synthesized synthwave loop that builds with the run. The notes live
+ * here as data; audio/score.ts picks them and audio/Music.ts plays them.
+ */
+export const MUSIC = {
+  bpm: 112,
+  /** Seconds of music booked ahead of the clock. Long enough to ride out a slow frame,
+   *  short enough that the music stops soon after the game does. */
+  lookahead: 0.25,
+  /** Gap (s) before the first note after a start or a long stall. */
+  startDelay: 0.06,
+  /** Level of the whole soundtrack under the sound effects, and its on/off ramp (s). */
+  gain: 0.45,
+  fade: 0.25,
+
+  // --- how the run drives it ---
+  /** Intensity of a run before any speed or combo, and what each adds at its maximum. */
+  playingFloor: 0.1,
+  speedWeight: 0.75,
+  comboWeight: 0.6,
+  /** Intensity at which each layer joins (0 = always, also on the menu). */
+  layerFrom: { pad: 0, bass: 0, kick: 0.05, snare: 0.2, hat: 0.28, arp: 0.38, lead: 0.55 },
+  /** Low-pass cutoff (Hz) over the whole soundtrack: open in a run, under water in
+   *  slow-mo, and muffled behind the menu and the crash screen. Glide time (s). */
+  cutoff: { run: 15000, slowMo: 900, idle: 520 },
+  cutoffGlide: 0.18,
+
+  // --- the notes (MIDI numbers; 16 steps to a bar) ---
+  bars: [
+    // Am F C G | Am F Dm E. `melody` is [step, note, length in steps].
+    { bass: 33, chord: [57, 60, 64], melody: [[0, 76, 6], [6, 74, 2], [8, 72, 8]] },
+    { bass: 29, chord: [57, 60, 65], melody: [[0, 72, 6], [6, 74, 2], [8, 69, 8]] },
+    { bass: 36, chord: [55, 60, 64], melody: [[0, 79, 6], [6, 77, 2], [8, 76, 8]] },
+    { bass: 31, chord: [55, 59, 62], melody: [[0, 74, 12], [12, 71, 4]] },
+    { bass: 33, chord: [57, 60, 64], melody: [[0, 76, 6], [6, 77, 2], [8, 81, 8]] },
+    { bass: 29, chord: [57, 60, 65], melody: [[0, 81, 4], [4, 79, 4], [8, 77, 8]] },
+    { bass: 38, chord: [57, 62, 65], melody: [[0, 77, 6], [6, 76, 2], [8, 74, 8]] },
+    { bass: 28, chord: [56, 59, 64], melody: [[0, 71, 8], [8, 80, 8]] },
+  ],
+  drums: {
+    kick: 'x...x...x...x...',
+    snare: '....x.......x...',
+    hat: '..x...x...x...xx',
+  },
+  /** Bass: semitones above the bar's root, or null for a rest (a galloping octave). */
+  bassLine: [0, null, 0, 0, 12, null, 0, 0, 0, null, 0, 0, 12, null, 0, 12],
+  /** Arpeggio: which chord note, counting on up through the octaves. */
+  arpLine: [0, 1, 2, 3, 4, 3, 2, 1, 0, 1, 2, 3, 5, 4, 3, 2],
+
+  // --- the instruments (gains are before `gain` and the master bus; times in s) ---
+  /** Quietest value an exponential fade can end on. */
+  silence: 0.0001,
+  /** The kick pushes the pad, arpeggio and melody down for a moment (the "pump"). */
+  pump: { depth: 0.45, recover: 0.09 },
+  kick: { gain: 0.75, startHz: 150, endHz: 45, sweep: 0.09, decay: 0.24 },
+  snare: { gain: 0.3, hz: 1800, q: 0.7, decay: 0.2, bodyHz: 190, bodyGain: 0.2 },
+  hat: { gain: 0.12, hz: 8000, decay: 0.045 },
+  bass: { gain: 0.26, attack: 0.004, decay: 0.16, filterHz: 900, filterEndHz: 180, q: 5 },
+  pad: { gain: 0.038, attack: 0.35, release: 0.5, filterHz: 1400, detune: 9 },
+  arp: { gain: 0.08, attack: 0.003, decay: 0.16 },
+  lead: { gain: 0.075, attack: 0.02, release: 0.14, filterHz: 3200, detune: 7 },
+  /** Echo on the arpeggio and the melody: delay in steps, and how much comes back. */
+  echo: { steps: 3, feedback: 0.35, wet: 0.35, maxSeconds: 1 },
+} as const;
+
+/**
  * Distance MILESTONES — a sense of progress within a run. Each is a one-shot
  * distance threshold that fires a celebratory reward, granted through the
  * EXISTING powerup / score hooks (no new special-casing): a milestone just

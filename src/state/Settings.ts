@@ -18,6 +18,8 @@ import { DEFAULT_CAR_ID, SETTINGS_STORAGE_KEY } from '../utils/constants';
 
 export interface Settings {
   soundEnabled: boolean;
+  /** The soundtrack. Only heard while sound is on. */
+  musicEnabled: boolean;
   selectedCarId: string;
   /** "Retro FX" = the BLOOM / quality lever. OFF (LOW) skips the WHOLE post pipeline —
    *  bloom AND cinematic — and renders direct: the cheapest frame. ON = the composer
@@ -38,6 +40,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   soundEnabled: true,
+  musicEnabled: true,
   selectedCarId: DEFAULT_CAR_ID,
   lowFx: false,
   cinematicFx: true,
@@ -98,6 +101,10 @@ export class SettingsStore {
           typeof parsed.soundEnabled === 'boolean'
             ? parsed.soundEnabled
             : DEFAULT_SETTINGS.soundEnabled,
+        musicEnabled:
+          typeof parsed.musicEnabled === 'boolean'
+            ? parsed.musicEnabled
+            : DEFAULT_SETTINGS.musicEnabled,
         selectedCarId:
           typeof parsed.selectedCarId === 'string'
             ? parsed.selectedCarId

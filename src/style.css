@@ -634,6 +634,14 @@ body,
   width: min(360px, 86vw);
 }
 
+/* A phone on its side: close the rows up so the title and CLOSE both stay on screen. */
+@media (max-height: 430px) {
+  .shell-settings {
+    gap: 8px;
+    padding-block: 12px;
+  }
+}
+
 .shell-setting-label {
   font-size: clamp(16px, 4.5vw, 22px);
   font-weight: 700;

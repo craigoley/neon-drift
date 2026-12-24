@@ -3,6 +3,7 @@
   repo: neon-drift
   type: implement
   status: queued
+  dispatch_hold: true
   attempts: 0
   origin: operator
   verify: auto
@@ -37,3 +38,6 @@
     and resolveTraffic counts near-misses only for Static and Mover.
     Settled by lookup: do powerups appear in a Daily run? -> yes; GameState.update calls updatePickups in every mode, and a
     simulated Daily run made pickups.
+  note: |
+    HELD on 2026-12-24: a Claude session builds this task by hand, so the fleet must not build it as well.
+    Release it only if that session gives the task back.

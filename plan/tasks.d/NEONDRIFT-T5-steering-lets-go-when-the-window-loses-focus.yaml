@@ -3,6 +3,7 @@
   repo: neon-drift
   type: implement
   status: queued
+  dispatch_hold: true
   attempts: 0
   origin: operator
   verify: auto
@@ -41,3 +42,6 @@
     Roadmap goal 1 (decided): the game plays well on a keyboard. Found by playing the game on 2026-12-24.
     Settled by lookup: does anything clear held keys today? -> no; there is no blur listener anywhere in src/.
     Settled by lookup: does a hidden page pause the run? -> yes (src/main.ts), but a window that only loses focus does not.
+  note: |
+    HELD on 2026-12-24: a Claude session builds this task by hand, so the fleet must not build it as well.
+    Release it only if that session gives the task back.

@@ -3,6 +3,7 @@
   repo: neon-drift
   type: implement
   status: queued
+  dispatch_hold: true
   attempts: 0
   origin: operator
   verify: auto
@@ -39,3 +40,6 @@
     Roadmap goal 7 (proposed): another race is one tap away. Suggested after playing the game on 2026-12-24.
     Settled by lookup: can the race start again without src/main.ts? -> yes; onRacing there replaces botRace and shows the
     rival car, and BotRace.begin calls startRun for both cars.
+  note: |
+    HELD on 2026-12-24: a Claude session builds this task by hand, so the fleet must not build it as well.
+    Release it only if that session gives the task back.

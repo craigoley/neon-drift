@@ -3,6 +3,7 @@
   repo: neon-drift
   type: implement
   status: queued
+  dispatch_hold: true
   attempts: 0
   origin: operator
   verify: auto
@@ -28,3 +29,6 @@
     Roadmap goal 3 (decided): every mode on the start screen works. Found by playing the game on 2026-12-24.
     Settled by lookup: is runScore in reach of the call? -> yes; both are in the same run-end block of src/main.ts.
     Settled by lookup: is the "today" line right? -> yes; it comes from the Daily store, which is given the Daily score.
+  note: |
+    HELD on 2026-12-24: a Claude session builds this task by hand, so the fleet must not build it as well.
+    Release it only if that session gives the task back.

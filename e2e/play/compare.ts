@@ -32,9 +32,10 @@ export function changesSince(earlier: PlayReport[], report: PlayReport): string[
       if (values.length < ENOUGH_PLAYS || values.includes(now)) return []
       if (new Set(values).size === 1) return [`${session.name}: "${name}" is ${now}. It was ${values[0]} in each of the last ${values.length} plays of main.`]
       const numbers = values.map(numberIn)
+      if (numbers.some(Number.isNaN)) return []
       const [low, high, number] = [Math.min(...numbers), Math.max(...numbers), numberIn(now)]
       const apart = high - low
-      if (!(number > high + apart || number < low - apart)) return []
+      if (number <= high + apart && number >= low - apart) return []
       return [`${session.name}: "${name}" is ${now}. It was between ${low} and ${high} in the last ${values.length} plays of main.`]
     })
   })
@@ -43,7 +44,15 @@ export function changesSince(earlier: PlayReport[], report: PlayReport): string[
 if (import.meta.main) {
   const [folder, file] = process.argv.slice(2) as [string, string]
   const read = (path: string) => JSON.parse(readFileSync(path, "utf8")) as PlayReport
-  const earlier = readdirSync(folder).map((play) => read(join(folder, play, "report.json")))
+  // A play that broke off early can leave no report, or half of one. The others still count.
+  const earlier = readdirSync(folder).flatMap((play) => {
+    try {
+      return [read(join(folder, play, "report.json"))]
+    } catch (error) {
+      console.log(`::warning title=An earlier play was left out::Run ${play} has no report that can be read (${(error as Error).name}).`)
+      return []
+    }
+  })
   const report = read(file)
   const changes = changesSince(earlier, report)
   writeFileSync(file, `${JSON.stringify({ ...report, comparedWith: earlier.map(({ commit }) => commit), changes }, null, 2)}\n`)

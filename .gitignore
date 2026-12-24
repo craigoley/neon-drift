@@ -42,3 +42,6 @@ e2e/**/*-darwin.png
 
 # UX-critique screenshot captures (generated on demand by `npm run ux:capture`)
 ux-critique/
+
+# What the last `npm run play` saw
+/play-report/

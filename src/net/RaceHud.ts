@@ -146,7 +146,10 @@ export class RaceHud {
     menuBtn.addEventListener('click', () => this.opts.onLeave());
 
     this.onKey = (e: KeyboardEvent) => {
-      if (this.raceOver && (e.key === 'Escape' || e.key === 'Enter')) this.opts.onLeave();
+      if (!this.raceOver) return;
+      // Enter on a focused button presses that button, so REMATCH works from the keyboard.
+      const onButton = e.target instanceof Node && this.card.contains(e.target);
+      if (e.key === 'Escape' || (e.key === 'Enter' && !onButton)) this.opts.onLeave();
     };
     window.addEventListener('keydown', this.onKey);
   }

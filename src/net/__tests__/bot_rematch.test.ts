@@ -12,7 +12,7 @@ const buttons = (root: Element) => Array.from(root.querySelectorAll('button'));
 const press = (label: string) => buttons(document.body).find((b) => b.textContent === label)!.click();
 const card = () => document.querySelector<HTMLElement>('.race-result')!;
 
-function mount() {
+function mount(onLeaveRace?: () => void) {
   const game = createGameState(1);
   const races: BotRace[] = [];
   const results: RaceView[] = [];
@@ -25,6 +25,7 @@ function mount() {
     onRacing: (race) => races.push(race),
     onResult: (view) => results.push(view),
     onExit: () => {},
+    onLeaveRace,
   });
   const finish = () => {
     game.distance = MP_RACE.finishDistance;
@@ -67,5 +68,17 @@ describe('VS Computer rematch', () => {
   it('NEONDRIFT-T8 a result card without a rematch shows only MENU', () => {
     new RaceHud(document.body, { onLeave: () => {} });
     expect(buttons(card()).map((b) => b.textContent)).toEqual(['MENU']);
+  });
+
+  it('Enter on the focused REMATCH button does not leave for the menu', () => {
+    let left = 0;
+    const { finish } = mount(() => left++);
+    press('HARD');
+    finish();
+    const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
+    buttons(card()).find((b) => b.textContent === 'REMATCH')!.dispatchEvent(enter());
+    expect(left).toBe(0);
+    window.dispatchEvent(enter());
+    expect(left).toBe(1);
   });
 });

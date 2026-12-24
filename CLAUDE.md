@@ -23,6 +23,14 @@ Loop: input -> game.update() -> render -> repeat.
 Vitest on the pure src/game/ layer. Tests in src/game/__tests__/.
 No WebGL tests needed — game logic is pure.
 
+## Playing the game
+`npm run play` plays the built game in a real browser (a classic run by touch, the daily
+slalom by keyboard, a zen drive) and writes what it saw to `play-report/`: `report.json`
+and pictures. It takes about two minutes. Run it when a change touches how the game looks
+or plays, and look at the pictures. `play.yml` runs the same on GitHub for every change to
+the game, and the fleet can start it there at any time. It is not a required check. The
+scene is drawn in software there, so its frame times say nothing about how smooth the game is.
+
 ## Deployment
 Vercel auto-deploys on merge to main. Framework preset: Vite.
 No server routes, no API endpoints — this is a static client app.

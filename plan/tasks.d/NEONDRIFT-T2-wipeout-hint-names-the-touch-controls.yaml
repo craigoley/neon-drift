@@ -1,0 +1,31 @@
+- id: NEONDRIFT-T2
+  title: "crash screen: a phone player reads a hint about taps, not keys"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  priority: 1
+  files:
+    - src/ui/Shell.ts
+    - src/ui/__tests__/shell.test.ts
+  design: |
+    The WIPEOUT screen always says "tap / any key to retry · Esc for menu". A phone has no Esc key. The start and pause
+    screens already choose their hint with this.opts.isTouch; buildCrash in src/ui/Shell.ts does not.
+    1. In buildCrash, choose the hint the way buildPause does. On touch: "tap to retry · MENU to leave". Otherwise keep
+       today's text exactly.
+    2. In src/ui/__tests__/shell.test.ts, let makeShell take isTouch (false by default) and add two tests that read the
+       hint inside .shell-crash, one for each value. Change no existing test.
+    Change no button, no key handling and no other screen.
+    INVARIANT keyboard-hint-kept: a keyboard player still reads "tap / any key to retry · Esc for menu".
+  acceptance:
+    - claim: "On a touch device the crash screen names no key."
+      proof: "unit test: NEONDRIFT-T2 the crash hint on touch names taps and the MENU button"
+    - claim: "invariant:keyboard-hint-kept a keyboard player reads the same hint as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T2 the crash hint on a keyboard is unchanged"
+  rationale: |
+    Roadmap goal 1 (decided): every hint names the control that the player really has.
+    Settled by lookup: does the crash hint depend on the device? -> no; buildCrash writes one fixed string (src/ui/Shell.ts).
+    Settled by lookup: do the other screens? -> yes; buildStart and buildPause both branch on this.opts.isTouch.

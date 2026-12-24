@@ -1,0 +1,36 @@
+- id: NEONDRIFT-T1
+  title: "docs: CLAUDE.md names the race server route and the test folders"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  priority: 1
+  files:
+    - CLAUDE.md
+  design: |
+    CLAUDE.md tells every worker "No server routes, no API endpoints — this is a static client app." That is no longer
+    true: api/signal.ts is a Vercel function that hands over the connection details for 2P RACE and stores them in Redis.
+    1. In the "Deployment" section, replace that sentence. Say that the game is a static client app with one server route,
+       api/signal.ts, used only to connect a 2P RACE; that it carries no game data; and that its Redis URL and token come
+       from process.env and are never committed.
+    2. In the "Testing" section, replace "Tests in src/game/__tests__/." Say that Vitest runs src/**/*.test.ts, and that a
+       new test goes in an existing __tests__ folder under src/game, src/net, src/rendering, src/state, src/ui, src/utils
+       or src/zen.
+    Change no other rule in the file.
+    INVARIANT hard-rules-kept: the "Hard rules" section is unchanged.
+  acceptance:
+    - claim: "The false statement is gone."
+      proof: "grep-absent: No server routes in CLAUDE.md"
+    - claim: "The file names the one server route."
+      proof: "grep: api/signal\\.ts in CLAUDE.md"
+    - claim: "The file names a test folder outside src/game."
+      proof: "grep: src/zen in CLAUDE.md"
+    - claim: "invariant:hard-rules-kept the rule that keeps three out of the game layer is still there."
+      kind: guard
+      proof: "grep: NEVER import 'three' anywhere under src/game/ in CLAUDE.md"
+  rationale: |
+    Gap: workers and reviewers read this file first, and it denies that the server route exists.
+    Settled by lookup: is there a server route? -> yes; api/signal.ts exports GET and POST, and src/net/signaling.ts calls it.
+    Settled by lookup: where are the tests? -> 82 files in seven __tests__ folders under src/ (vitest.config.ts includes src/**/*.test.ts).

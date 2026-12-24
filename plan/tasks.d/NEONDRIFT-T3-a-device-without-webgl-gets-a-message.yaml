@@ -1,0 +1,38 @@
+- id: NEONDRIFT-T3
+  title: "start-up: a device without WebGL gets a message, not a blank screen"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: operator
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  priority: 1
+  files:
+    - src/main.ts
+    - src/ui/startupNotice.ts
+    - src/ui/__tests__/startup_notice.test.ts
+  design: |
+    When the browser cannot create a WebGL context, `new SceneManager(app, isTouch)` in src/main.ts throws and the module
+    stops. The player sees an empty page. Checked on main cf3e17c in Chromium with WebGL off: the console says "Error
+    creating WebGL context" and the page has no text.
+    1. src/ui/startupNotice.ts exports `orStartupNotice<T>(parent: HTMLElement, start: () => T): T`. It returns start().
+       If start throws, it adds one element with role="alert" to parent and throws the same error again, so the console
+       still shows the cause. The text is: "Neon Drift needs WebGL to draw. Turn on hardware acceleration in your browser
+       settings, or open the game in another browser." Style it inline in readable light text on the page background,
+       centred. The file imports nothing from three.
+    2. src/main.ts makes the scene with `const scene = orStartupNotice(app, () => new SceneManager(app, isTouch));`.
+    3. src/ui/__tests__/startup_notice.test.ts runs under jsdom (`// @vitest-environment jsdom`, as shell.test.ts does).
+    Change nothing else in main.ts.
+    INVARIANT normal-start-unchanged: when start succeeds, its value is returned and nothing is added to the page.
+  acceptance:
+    - claim: "A failed start puts a readable message on the page and keeps the error."
+      proof: "unit test: NEONDRIFT-T3 a failed start shows the notice and throws the same error"
+    - claim: "The game makes its scene through the notice."
+      proof: "grep: orStartupNotice(app, () => new SceneManager in src/main.ts"
+    - claim: "invariant:normal-start-unchanged a good start adds nothing to the page."
+      proof: "unit test: NEONDRIFT-T3 a good start returns its value and adds nothing"
+  rationale: |
+    Roadmap goal 2 (decided): the game always opens or says what is wrong.
+    Settled by lookup: is there a message today? -> no; nothing in src/ handles a failed WebGLRenderer.
+    Settled by lookup: is SceneManager the first to need WebGL? -> yes; it is the first rendering object src/main.ts builds.

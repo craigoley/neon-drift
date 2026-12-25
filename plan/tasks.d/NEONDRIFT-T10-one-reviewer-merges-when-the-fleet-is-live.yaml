@@ -1,0 +1,43 @@
+- id: NEONDRIFT-T10
+  title: "ci: the Claude review only comments once the fleet merges here"
+  repo: neon-drift
+  type: implement
+  status: queued
+  dispatch_hold: true
+  attempts: 0
+  origin: operator
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  priority: 1
+  files:
+    - .github/workflows/claude-review.yml
+    - .github/claude-review/prompt.md
+    - .github/workflows/pr-sweeper.yml
+    - .github/workflows/dependabot-auto-merge.yml
+    - .github/workflows/main-health.yml
+    - CLAUDE.md
+  design: |
+    HELD until the owner says that the fleet goes live here. A person or a Claude Code session opens this pull request,
+    because the fleet cannot push workflow files. The rules of main require `Playwright smoke` and `remudero-review` first.
+    Today the Claude review merges pull requests, and pr-sweeper.yml starts it again for old ones.
+    1. The prompt loses its Merge Phase: the review posts inline comments and one summary. The job's contents permission
+       becomes read, it checks out main and never the pull request's code, and its tool list refuses merges and pushes.
+    2. pr-sweeper.yml is removed, because it only starts the merging review. It also leaves the list in main-health.yml.
+    3. dependabot-auto-merge.yml queues minor and patch updates only when `Playwright smoke` and `remudero-review` are
+       required checks. A major update waits for a person.
+    4. The PR workflow part of CLAUDE.md says that the fleet reviews and merges here.
+    INVARIANT dependabot-waits: a Dependabot pull request still waits for every check, the browser smoke included.
+  acceptance:
+    - claim: "The review no longer merges."
+      proof: "grep-absent: gh pr merge in .github/claude-review/prompt.md"
+    - claim: "A dependency update waits for the fleet's review."
+      proof: "grep: remudero-review in .github/workflows/dependabot-auto-merge.yml"
+    - claim: "The PR workflow part says who reviews and merges."
+      proof: "grep: The Claude review only comments in CLAUDE.md"
+    - claim: "invariant:dependabot-waits the browser smoke is still waited for."
+      kind: guard
+      proof: "grep: Playwright smoke in .github/workflows/dependabot-auto-merge.yml"
+  rationale: |
+    Gap: two reviewers with merge rights on one pull request race each other.
+    Settled by lookup: can the review merge today? -> yes; the Merge Phase in .github/claude-review/prompt.md.
+    Settled by lookup: does the browser smoke report on every pull request? -> yes since #306; a skipped job counts as passed.

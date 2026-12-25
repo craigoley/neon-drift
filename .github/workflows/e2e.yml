@@ -2,10 +2,15 @@ name: E2E (smoke)
 
 # GATED browser smoke (L2). Playwright drives a real Chromium against the app to
 # catch blank-screen / visual-boot bugs that the pure Vitest suite can't see.
-# Browser jobs are slow, so this NEVER blocks the fast per-PR lint/test/build
-# checks (in ci.yml). It runs nightly, on manual dispatch, on a PR explicitly
-# labelled `e2e`, and on every Dependabot and Remudero fleet PR (nobody plays a
-# fleet PR before it merges, so a broken render has to be caught here).
+# Browser jobs are slow, so this is not one of the required per-PR lint/test/build
+# checks (in ci.yml). It runs nightly, on manual dispatch, on every PR that changes
+# the game or these tests, on a PR labelled `e2e`, and on every Dependabot and
+# Remudero fleet PR (nobody plays a fleet PR before it merges, so a broken render
+# has to be caught here).
+#
+# WHY EVERY GAME PR: until 2026-12-25 an ordinary PR skipped it. #290-#301 changed
+# the game and merged without it, #300 changed the settings screen, and the first
+# to notice was the next nightly run on main.
 #
 # WHY DEPENDABOT ALWAYS GETS THE SMOKE: claude-review.yml used to skip Dependabot
 # PRs entirely, on the reasoning that "a three.js / Vite bump can pass tsc, vitest,
@@ -34,20 +39,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: Does it touch the game
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      game: ${{ steps.look.outputs.game }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100
+        run: |
+          set -o pipefail
+          count="$(gh api --paginate "$FILES" --jq '.[] | .filename, (.previous_filename // empty)' | tee /dev/stderr |
+            awk '/^(src|public|e2e)\// || /^(index\.html|package\.json|package-lock\.json|\.nvmrc|vite\.config\.[a-z]+|tsconfig\.json|playwright\.config\.ts|\.github\/workflows\/e2e\.yml)$/ { n++ } END { print n + 0 }')"
+          if [[ "$count" -gt 0 ]]; then echo "game=true"; else echo "game=false"; fi >> "$GITHUB_OUTPUT"
+
   e2e:
     name: Playwright smoke
-    # Non-PR events always run. PR events run when the `e2e` label is present, or
-    # when the PR is a Dependabot bump or the fleet's (see the rationale in the header).
+    needs: changes
+    # Non-PR events always run (`changes` is skipped for them, hence `!cancelled()`).
+    # PR events run unless `changes` found that the PR leaves the game alone. If that
+    # job fails, the smoke runs. The `e2e` label, Dependabot and the fleet always run.
     #
     # KEEP THE JOB NAME AND THIS CONDITION IN SYNC with dependabot-auto-merge.yml:
     # its wait loop requires a check named "Playwright smoke" to be PRESENT and
     # SUCCESS on the PR, not merely "not failing". A skipped job would never
     # satisfy it, so a bump cannot slip through with no browser coverage.
     if: >-
-      github.event_name != 'pull_request'
-      || contains(github.event.pull_request.labels.*.name, 'e2e')
-      || github.event.pull_request.user.login == 'dependabot[bot]'
-      || github.event.pull_request.user.login == 'remudero-fleet[bot]'
+      !cancelled() && (
+        github.event_name != 'pull_request'
+        || needs.changes.outputs.game != 'false'
+        || contains(github.event.pull_request.labels.*.name, 'e2e')
+        || github.event.pull_request.user.login == 'dependabot[bot]'
+        || github.event.pull_request.user.login == 'remudero-fleet[bot]'
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

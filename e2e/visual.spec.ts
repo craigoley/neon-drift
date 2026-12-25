@@ -52,7 +52,8 @@ const HIDE_CANVAS_CSS = 'canvas { visibility: hidden !important; }';
 async function baseline(page: Page, name: string, screenSel: string): Promise<void> {
   await expect(page.locator(screenSel)).toBeVisible();
   await page.addStyleTag({ content: HIDE_CANVAS_CSS });
-  await expect(page).toHaveScreenshot(`${name}.png`, SHOT_OPTS);
+  // Soft: one run names every picture that changed, so its artifact holds all the new ones.
+  await expect.soft(page).toHaveScreenshot(`${name}.png`, SHOT_OPTS);
 }
 
 test('start menu baseline', async ({ page }) => {

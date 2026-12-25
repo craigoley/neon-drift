@@ -82,10 +82,13 @@ changes its own workflow file.
   so matching it confirms a removal is a real upstream change rather than churn.
   *(from #192/#195/#196; corrected in #224)*
 - Visual baselines (`e2e/visual.spec.ts`) are per-OS: `-linux` is the source of truth,
-  `-darwin` is gitignored, so you can't author the real baseline locally. Tolerance is
-  `maxDiffPixelRatio: 0.1`, so small localized restyles usually pass without a regen —
-  run `visual.spec` to see which (if any) actually shifted rather than assuming a regen
-  is needed. **Correction (2026-07-30):** this lesson used to claim the `-linux`
+  `-darwin` is gitignored, so you can't author the real baseline locally. The tolerance
+  is `maxDiffPixelRatio: 0.001`, so a new row or a moved button fails. The smoke runs on
+  every PR that changes the game. When it fails on a screen you changed on purpose, take
+  `<name>-actual.png` from that run's `playwright-report` artifact, look at it, and commit
+  it as `e2e/visual.spec.ts-snapshots/<name>-chromium-linux.png` in the same PR.
+  *(from #305: #300 added a setting without this, and the nightly run on main went red)*
+  **Correction (2026-07-30):** this lesson used to claim the `-linux`
   baselines were committed and regenerated on CI. They were NOT — zero `-linux` files
   were ever tracked (the only tracked snapshot was a stray `boot-chromium-darwin.png`),
   because the e2e failure artifact uploaded only `playwright-report/` and never the

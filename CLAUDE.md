@@ -53,6 +53,9 @@ every run failed in claude-code-action because Dependabot was the actor.)
 Held-back deps live in `.github/dependabot.yml` — currently `typescript`
 majors (see the lessons below).
 
+When a check fails on `main`, `main-health.yml` opens one issue for that workflow, and the
+next run that passes closes it. Add a new scheduled workflow to its list.
+
 The reviewer's prompt lives in `.github/claude-review/prompt.md`, not in
 `claude-review.yml`, and the workflow always reads it from `main`. Edit it in
 a normal PR (it is reviewed and merged automatically); the change applies to

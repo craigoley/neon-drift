@@ -3,7 +3,7 @@
  * Shell screen behaviour: the WIPEOUT peak-combo readout, and the menu/pause
  * routing (return to menu, pause overlay) added in polish pass 3.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Shell } from '../Shell';
 import { SettingsStore } from '../../state/Settings';
 import { LeaderboardStore } from '../../state/Leaderboard';
@@ -54,6 +54,78 @@ const shown = (parent: HTMLElement, sel: string): boolean => {
   const el = parent.querySelector(sel) as HTMLElement | null;
   return !!el && el.style.display !== 'none';
 };
+
+describe('Shell — WIPEOUT retry', () => {
+  const crashAt = 1500;
+  const retryAt = crashAt + 600;
+
+  function showWipeout(isTouch = false) {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(crashAt);
+    const addListener = vi.spyOn(window, 'addEventListener');
+    const fixture = makeShell(isTouch);
+    const keydownListener = addListener.mock.calls.find(([type]) => type === 'keydown')?.[1];
+    addListener.mockRestore();
+    onTestFinished(() => {
+      if (keydownListener) window.removeEventListener('keydown', keydownListener);
+      now.mockRestore();
+    });
+    fixture.shell.showCrash(700, 700, { distance: 700, score: 700 }, 1);
+    return { ...fixture, now };
+  }
+
+  it('NEONDRIFT-T12 a key pressed just after a crash does not retry', () => {
+    const { parent, calls, now } = showWipeout();
+    now.mockReturnValue(crashAt + 1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }));
+    expect(calls.play).toBe(0);
+    expect(shown(parent, '.shell-crash')).toBe(true);
+  });
+
+  it('NEONDRIFT-T12 a repeating held key does not retry', () => {
+    const { parent, calls, now } = showWipeout();
+    now.mockReturnValue(retryAt + 1);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', repeat: true }));
+    expect(calls.play).toBe(0);
+    expect(shown(parent, '.shell-crash')).toBe(true);
+  });
+
+  it('NEONDRIFT-T12 a key pressed after the delay retries', () => {
+    const { parent, calls, now } = showWipeout();
+    now.mockReturnValue(retryAt);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(calls.play).toBe(1);
+    expect(shown(parent, '.shell-crash')).toBe(false);
+  });
+
+  it('NEONDRIFT-T12 Esc goes to the menu at once after a crash', () => {
+    const { parent, calls } = showWipeout();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(calls.menu).toBe(1);
+    expect(calls.play).toBe(0);
+    expect(shown(parent, '.shell-start')).toBe(true);
+  });
+
+  it('NEONDRIFT-T12 PLAY AGAIN retries at once after a crash', () => {
+    const { parent, calls } = showWipeout();
+    parent.querySelector<HTMLButtonElement>('.shell-play-again')!.click();
+    expect(calls.play).toBe(1);
+    expect(shown(parent, '.shell-crash')).toBe(false);
+  });
+
+  it('NEONDRIFT-T12 a backdrop tap retries only once the delay has passed', () => {
+    const { parent, calls, now } = showWipeout(true);
+    const backdrop = parent.querySelector<HTMLElement>('.shell-crash')!;
+    now.mockReturnValue(retryAt - 1);
+    backdrop.click();
+    expect(calls.play).toBe(0);
+    expect(shown(parent, '.shell-crash')).toBe(true);
+
+    now.mockReturnValue(retryAt);
+    backdrop.click();
+    expect(calls.play).toBe(1);
+    expect(shown(parent, '.shell-crash')).toBe(false);
+  });
+});
 
 describe('Shell — WIPEOUT peak combo', () => {
   it('headlines the run peak combo (the live combo reset on crash never hides it)', () => {

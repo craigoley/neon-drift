@@ -33,6 +33,10 @@ type Screen =
   | 'pause'
   | null;
 
+export function crashKeyRetries(msSinceShown: number, repeat: boolean): boolean {
+  return !repeat && msSinceShown >= UI.crashRetryDelayMs;
+}
+
 /** One purchasable car in the STORE (PROG-1 PR2). */
 export interface StoreCarView {
   id: string;
@@ -172,6 +176,7 @@ export interface ShellOptions {
 export class Shell {
   private readonly root: HTMLElement;
   private current: Screen = null;
+  private crashShownAt = 0;
   /** True while a PARALLEL external system (Zen) owns the screen — suppresses the
    *  racing `body.playing` touch controls while all shell screens are hidden. */
   private externalMode = false;
@@ -434,6 +439,7 @@ export class Shell {
     // The contained celebration block is visible only when it holds something.
     this.crashCelebrateEl.style.display = unlockedNames.length > 0 || lines.length > 0 ? '' : 'none';
 
+    this.crashShownAt = performance.now();
     this.go('crash');
   }
 
@@ -1273,9 +1279,9 @@ export class Shell {
     s.querySelector('.shell-play-again')!.addEventListener('click', () => this.replay());
     s.querySelector('.shell-menu')!.addEventListener('click', () => this.menu());
     s.querySelector('.shell-share')!.addEventListener('click', () => this.doShare());
-    // Tap anywhere on the crash backdrop (not a button) also retries.
+    // A backdrop tap can retry once the delay has passed.
     s.addEventListener('click', (e) => {
-      if (e.target === s) this.replay();
+      if (e.target === s && crashKeyRetries(performance.now() - this.crashShownAt, false)) this.replay();
     });
     return s;
   }
@@ -1347,6 +1353,7 @@ export class Shell {
         if (e.key === 'Tab' || e.key === 'Shift') return;
         if ((e.key === 'Enter' || e.key === ' ') && this.focusedNonPlayButton()) return;
         e.preventDefault();
+        if (!crashKeyRetries(performance.now() - this.crashShownAt, e.repeat)) return;
         this.replay();
         break;
       case 'carpicker':

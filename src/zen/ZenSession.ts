@@ -10,8 +10,9 @@
  */
 
 import type { WebGLRenderer } from 'three';
-import { ZEN, ZEN_HINT, ZEN_SECRET, ZEN_TUNNEL_SECRET, ZEN_LANDMARK, ZEN_SLIDE, ZEN_ARCH, ZEN_RING, type CarDef } from '../utils/constants';
-import { clamp, wrapToPi } from '../utils/math';
+import { ZEN, ZEN_BIOMES, ZEN_HINT, ZEN_SECRET, ZEN_TUNNEL_SECRET, ZEN_LANDMARK, ZEN_SLIDE, ZEN_ARCH, ZEN_RING, type CarDef } from '../utils/constants';
+import type { ZenMoment } from '../audio/AudioEngine';
+import { clamp, lerp, wrapToPi } from '../utils/math';
 import { createZenVehicle, updateZen, updateVertical } from './ZenVehicle';
 import { heightAt } from './ZenHeight';
 import { queryDrivableSurface, surfaceSlopeAlong, vistaDeckUnder } from './ZenLandmarkSurface';
@@ -58,6 +59,15 @@ export interface ZenDebugSnapshot {
   counts: { props: number; terrainVerts: number; landmarks: number; sceneChildren: number };
 }
 
+export interface ZenSound {
+  /** Speed, 0..1. */
+  speed: number;
+  /** The world whose chords play: an index into ZEN_MUSIC.worlds. */
+  world: number;
+  /** Tone of the engine, 0 (dark) to 1 (bright). */
+  tone: number;
+}
+
 export interface ZenSessionOptions {
   /** The world seed for THIS Zen session — the ENTIRE world (biomes, terrain, landmarks, props, portals)
    *  keys off it. The composition root passes a FRESH RANDOM seed per entry (a new world to explore each
@@ -74,6 +84,8 @@ export interface ZenSessionOptions {
   isTouch: boolean;
   /** Persisted LOW-quality (retro FX off) setting — swaps scenery to plain pillars. */
   lowFx: boolean;
+  /** Something happened that deserves a sound. */
+  onMoment: (moment: ZenMoment) => void;
   /** Leave Zen → the composition root disposes the session + returns to the menu. */
   onExit: () => void;
 }
@@ -188,6 +200,9 @@ export class ZenSession {
 
   /** Reused scratch for the debug-snapshot biome sample (no per-call alloc). */
   private readonly _dbgBiome = createZenBiomeState();
+
+  private readonly sound: ZenSound = { speed: 0, world: 0, tone: 0 };
+  private readonly soundBiome = createZenBiomeState();
 
   private readonly onKey: (e: KeyboardEvent) => void;
 
@@ -391,7 +406,7 @@ export class ZenSession {
           passedDeepPoint(this.tunnelPrevAlong, cover.along)
         ) {
           this.tunnelTriggeredId = cover.tunnel.id;
-          this.startTunnelPayoff();
+          this.startWarp('tunnel');
         }
         this.tunnelPrevAlong = cover.along;
       } else {
@@ -401,16 +416,14 @@ export class ZenSession {
     // PORTAL TRIGGER: crossing a GATEWAY's opening starts a warp. In the tunnel-payoff space it's the
     // RETURN (back near the entrance); elsewhere it's the secret-area enter/leave.
     if (this.warpPhase === 'none' && !this.guardActive && crossedAnyGateway(this.seed, this.prevX, this.prevZ, this.v.x, this.v.z)) {
-      this.warpKind = this.inTunnelSpace ? 'tunnel' : 'secret';
-      this.warpPhase = 'out';
-      this.warpT = 0;
-      this.v.speed = 0; // freeze the coast during the fade
+      this.startWarp(this.inTunnelSpace ? 'tunnel' : 'secret');
     }
     // ARCH = SPEED BOOST: crossing an arch's opening grants a free, refreshable surge (no guard — a
     // boost is harmless to re-trigger; crossedOpening already fires once per pass). An instant kick +
     // a timer that raises the cap then eases it back to cruise (ZenArchBoost).
     if (crossedAnyOfType(this.seed, LANDMARK_ARCH, this.prevX, this.prevZ, this.v.x, this.v.z)) {
       this.boostT = ZEN_ARCH.boostSeconds;
+      this.opts.onMoment('boost');
       this.v.speed = Math.max(this.v.speed, ZEN_ARCH.boostMaxSpeed * ZEN_ARCH.boostKickFrac);
     }
     // RING = RANDOM WARP: crossing a ring blinks you somewhere new. Main-world only (not inSecret),
@@ -430,6 +443,16 @@ export class ZenSession {
     this.renderer.render(this.v, steer, dt);
     // Live radar: me-centered, rotates with heading (throttled biome/ramp resample inside).
     this.minimap.update(this.v.x, this.v.z, this.v.heading, dt);
+  }
+
+  /** What the soundtrack follows. Refills one object, so it can be asked every frame. */
+  readSound(): Readonly<ZenSound> {
+    const { sound, soundBiome: b } = this;
+    biomeAt(this.seed, this.v.x, this.v.z, b);
+    sound.speed = clamp(this.v.speed / ZEN.maxSpeed, 0, 1);
+    sound.world = this.inSecret || this.inTunnelSpace ? ZEN_BIOMES.length : b.blend < 0.5 ? b.from : b.to;
+    sound.tone = lerp(ZEN_BIOMES[b.from].audioTone, ZEN_BIOMES[b.to].audioTone, b.blend);
+    return sound;
   }
 
   /** READ-ONLY live snapshot for the validation sweep (window.__neonDebug.zen). No setters, no
@@ -465,6 +488,7 @@ export class ZenSession {
     this.slide = new ZenSlidePath({ x: vista.x, y: deckY, z: vista.z }, this.v.heading);
     this.slideU = 0;
     this.slideLat = 0;
+    this.opts.onMoment('slide');
     this.v.speed = Math.max(this.v.speed, ZEN_SLIDE.launchSpeed); // the catapult imparts launch speed
     this.onSlide = true;
     this.renderer.showSlide(this.slide);
@@ -530,16 +554,13 @@ export class ZenSession {
    *  minus save/restore). The teleport fires at the opaque midpoint (doTeleport's 'random' branch). */
   private startRandomWarp(): void {
     this.pendingDest = randomWarpDestination(this.v.x, this.v.z);
-    this.warpKind = 'random';
-    this.warpPhase = 'out';
-    this.warpT = 0;
-    this.v.speed = 0; // freeze the coast during the fade
+    this.startWarp('random');
   }
 
-  /** TUNNEL PAYOFF: start the fade to warp into the tunnel bottom space (the deep-point trigger fired).
-   *  The teleport (save the entrance + jump to the tunnel region) happens at the opaque midpoint. */
-  private startTunnelPayoff(): void {
-    this.warpKind = 'tunnel';
+  /** Start the fade; the teleport happens at its opaque midpoint. */
+  private startWarp(kind: 'secret' | 'random' | 'tunnel'): void {
+    this.opts.onMoment('warp');
+    this.warpKind = kind;
     this.warpPhase = 'out';
     this.warpT = 0;
     this.v.speed = 0; // freeze the coast during the fade

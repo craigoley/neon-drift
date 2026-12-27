@@ -1614,6 +1614,36 @@ export const ZEN_STARS = {
   renderOrder: -3,
 } as const;
 
+/** Zen SOUNDTRACK (zenScore), played by the same instruments as MUSIC. MIDI note numbers. */
+export const ZEN_MUSIC = {
+  barsPerChord: 2,
+  /** The chords of each world, in the order of ZEN_BIOMES, then those of the hidden places. */
+  worlds: [
+    // Sunset: F A7 D C, warm.
+    [{ root: 41, chord: [57, 60, 64] }, { root: 45, chord: [55, 60, 64] }, { root: 38, chord: [57, 60, 65] }, { root: 36, chord: [55, 59, 64] }],
+    // Midnight: A F E F, dark and still.
+    [{ root: 45, chord: [52, 59, 60] }, { root: 41, chord: [53, 57, 64] }, { root: 40, chord: [52, 59, 62] }, { root: 41, chord: [53, 60, 64] }],
+    // Aurora: D G D A, open.
+    [{ root: 38, chord: [57, 62, 64] }, { root: 43, chord: [55, 59, 62] }, { root: 38, chord: [53, 60, 64] }, { root: 45, chord: [55, 60, 62] }],
+    // Dawn: C G A F, bright.
+    [{ root: 36, chord: [60, 64, 67] }, { root: 43, chord: [59, 62, 67] }, { root: 45, chord: [60, 64, 69] }, { root: 41, chord: [60, 65, 69] }],
+    // Hidden places: A E D E, strange.
+    [{ root: 45, chord: [52, 57, 59] }, { root: 40, chord: [52, 55, 59] }, { root: 38, chord: [53, 57, 59] }, { root: 40, chord: [50, 55, 59] }],
+  ],
+  /** Bells: [step within a chord, step of the scale, speed (0..1) from which it plays]. */
+  bells: [
+    [4, 0, 0], [20, 2, 0],
+    [10, 3, 0.3], [26, 1, 0.3],
+    [7, 4, 0.6], [14, 2, 0.6], [23, 5, 0.6], [30, 3, 0.6],
+    [0, 5, 0.9], [17, 6, 0.9],
+  ] as ReadonlyArray<readonly [number, number, number]>,
+  /** The scale of the bells: semitones above `bellRoot` (A C D E G). */
+  bellRoot: 69,
+  scale: [0, 3, 5, 7, 10],
+  /** The engine in Zen climbs only this far of its range: it hums along under the music. */
+  engineRange: 0.5,
+} as const;
+
 /** Zen SKY dome (ZenSky). */
 export const ZEN_SKY = {
   segments: 24,
@@ -2525,7 +2555,7 @@ export const MUSIC = {
   layerFrom: { pad: 0, bass: 0, kick: 0.05, snare: 0.2, hat: 0.28, arp: 0.38, lead: 0.55 },
   /** Low-pass cutoff (Hz) over the whole soundtrack: open in a run, under water in
    *  slow-mo, and muffled behind the menu and the crash screen. Glide time (s). */
-  cutoff: { run: 15000, slowMo: 900, idle: 520 },
+  cutoff: { run: 15000, slowMo: 900, idle: 520, zen: 5000 },
   cutoffGlide: 0.18,
 
   // --- the notes (MIDI numbers; 16 steps to a bar) ---
@@ -2562,6 +2592,9 @@ export const MUSIC = {
   pad: { gain: 0.038, attack: 0.35, release: 0.5, filterHz: 1400, detune: 9 },
   arp: { gain: 0.08, attack: 0.003, decay: 0.16 },
   lead: { gain: 0.075, attack: 0.02, release: 0.14, filterHz: 3200, detune: 7 },
+  /** Zen only: the deep note under a chord, and a bell with one overtone. */
+  sub: { gain: 0.16, attack: 0.6, release: 0.8 },
+  bell: { gain: 0.14, attack: 0.006, decay: 1.6, overtone: 3, overtoneGain: 0.18, overtoneDecay: 0.4 },
   /** Echo on the arpeggio and the melody: delay in steps, and how much comes back. */
   echo: { steps: 3, feedback: 0.35, wet: 0.35, maxSeconds: 1 },
 } as const;

@@ -92,6 +92,7 @@ import {
   SLALOM_FX,
   STARTER_CAR_ID,
   TIMESTEP,
+  ZEN_MUSIC,
 } from './utils/constants';
 
 // TEST HOOKS (render-layer only — these live in the composition root, NEVER in
@@ -449,7 +450,6 @@ const shell = new Shell(app, settings, leaderboard, audio, {
   // ZEN free-roam (PR1): a PARALLEL system — lazy-load the zen module (kept out of the
   // racing bundle), then it OWNS the frame loop (forward sim bypassed) until EXIT.
   onZen: () => {
-    // PR1 leaves audio as-is (no engine drone tuning yet — that's later polish).
     const carId = resolvePlayCarId();
     const glow = cosmeticById(progress.getEquipped('glow'))?.color ?? null;
     void import('./zen/ZenSession').then(({ ZenSession }) => {
@@ -464,6 +464,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         parent: app,
         isTouch,
         lowFx: settings.get('lowFx'),
+        onMoment: (moment) => audio.playZenMoment(moment),
         onExit: () => {
           zen?.dispose();
           zen = null;
@@ -684,6 +685,12 @@ function frame(now: number): void {
   // reuses the shared Controls; the throttle lives in the Zen session.
   if (zen) {
     zen.tick(controls.intent.steer, realDt);
+    if (audio.started) {
+      const sound = zen.readSound();
+      audio.updateMusic('zen', sound.speed, sound.world);
+      audio.setSpeed(sound.speed * ZEN_MUSIC.engineRange);
+      audio.setBiomeTone(sound.tone);
+    }
     controls.endFrame();
     neonFrame++;
     if (NEON_DEBUG) {

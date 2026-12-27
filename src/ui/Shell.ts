@@ -95,6 +95,19 @@ export interface MissionView {
   have: number;
   need: number;
   done: boolean;
+  distance?: boolean;
+}
+
+function missionRemaining(v: MissionView): string {
+  const amount = v.distance
+    ? usDistance(Math.max(1, v.need - v.have))
+    : fmtNum(v.need - Math.floor(v.have));
+  return `${amount} to go`;
+}
+
+export function missionCount(v: MissionView): string {
+  if (v.distance) return v.done ? usDistance(v.need) : missionRemaining(v);
+  return `${fmtNum(Math.floor(v.have))}/${fmtNum(v.need)}`;
 }
 
 export function nearestMission(views: readonly MissionView[]): MissionView | null {
@@ -415,7 +428,7 @@ export class Shell {
     this.renderPlacement(placement, daily);
 
     const next = nearestMission(this.opts.missions?.active() ?? []);
-    this.crashNextEl.textContent = next ? `NEXT: ${next.label} · ${fmtNum(next.need - Math.floor(next.have))} to go` : '';
+    this.crashNextEl.textContent = next ? `NEXT: ${next.label} · ${missionRemaining(next)}` : '';
     this.crashNextEl.style.display = next ? '' : 'none';
 
     // For a daily run `best` is TODAY's best (chase-your-own); else the all-time #1.
@@ -1073,7 +1086,7 @@ export class Shell {
           `<div class="shell-mission${v.done ? ' done' : ''}">` +
           `<span class="shell-mission-label">${v.done ? '✓ ' : ''}${v.label}</span>` +
           `<div class="shell-mission-track"><div class="shell-mission-fill" style="width:${pct}%"></div></div>` +
-          `<span class="shell-mission-count">${v.have}/${v.need}</span>` +
+          `<span class="shell-mission-count">${missionCount(v)}</span>` +
           `</div>`
         );
       })

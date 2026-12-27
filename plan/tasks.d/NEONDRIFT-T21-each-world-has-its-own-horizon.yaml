@@ -1,0 +1,103 @@
+- id: NEONDRIFT-T21
+  title: "worlds: each world has its own horizon: peaks, a city skyline, smokestacks or rolling hills"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one horizon rule across a new pure helper in src/utils, the tuning table and two renderers (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/horizon.ts
+    - src/utils/constants.ts
+    - src/rendering/Environment.ts
+    - src/rendering/BiomeView.ts
+    - src/utils/__tests__/horizon.test.ts
+  design: |
+    Today every world draws the same seeded wireframe ridge on the horizon (Environment.makeMountains); a world change
+    only recolours it. Without its colours, Midnight's horizon looks exactly like Sunset's, Toxic's or Dawn's.
+    1. src/utils/constants.ts: right after ENV, add `export const HORIZON = { ... } as const` with
+       `shapes: ['peaks', 'skyline', 'stacks', 'hills']`, one per world in BIOMES order (Sunset, Midnight, Toxic, Dawn),
+       and the tuning for each new shape: skyline (tower count, min/max height as a fraction of ENV.mountainMaxHeight,
+       tower width as a fraction of the slot), stacks (the low plant line's height, chimney count, chimney half-width,
+       chimney min/max height fraction), hills (sample count, two wave counts, height fraction no more than 0.5).
+       Do not add a field to BiomeDef: ZEN_BIOMES shares that type and Zen keeps its own backdrop.
+    2. New pure module src/utils/horizon.ts (no DOM, no three; imports only ENV and HORIZON from './constants' and
+       hashNoise from './rng') exports `type HorizonShape = (typeof HORIZON.shapes)[number]`,
+       `horizonSegments(shape: HorizonShape, seed: number): number[]`, a flat list of 2D line segments
+       [x0, y0, x1, y1, ...] spanning ENV.mountainSpread around x = 0 with y from ENV.mountainBaseY up, and
+       `horizonOpacity(index: number, from: number, to: number, blend: number): number`.
+       - 'peaks' returns exactly today's ridge: the same loop as makeMountains (ENV.mountainCount triangles,
+         peak = (hashNoise(seed, i) * 0.5 + 0.5) * ENV.mountainMaxHeight), so Sunset looks as it does now.
+       - 'skyline' (Midnight): flat-topped towers of seeded heights, each drawn as up, across, down, with gaps between.
+       - 'stacks' (Toxic): a low flat plant line broken by tall thin chimneys (two vertical lines and a short cap each).
+       - 'hills' (Dawn): one smooth low curve, the sum of two seeded sine waves sampled at HORIZON.hills sample count.
+       Every y stays within [ENV.mountainBaseY, ENV.mountainMaxHeight], so no outline climbs into the sun.
+       horizonOpacity returns ENV.mountainOpacity times the world's weight: 1 for `from` when from === to; otherwise
+       (1 - blend) for `from`, blend for `to`, and 0 for any other world.
+    3. src/rendering/Environment.ts: replace the single mountain line with one THREE.LineSegments per entry of
+       HORIZON.shapes, built from horizonSegments(shape, seed) (z = 0) with its own LineBasicMaterial (same flags as
+       today: fog false, depthWrite false, depthTest false, transparent). Keep `lines.renderOrder = ENV.mountainRenderOrder;`
+       and the same position, so the horizon stays a background layer behind the sun and all gameplay. Add
+       `setHorizon(from: number, to: number, blend: number): void` that sets each material's opacity from horizonOpacity
+       and sets `visible = opacity > 0`, so at rest only one outline is drawn and during a world change two.
+       setPalette keeps tinting every horizon material with the blended mountain colour. On construction world 0
+       is the visible one (a run's BiomeView.apply sets the right one on its first frame).
+    4. src/rendering/BiomeView.ts: in apply(), inside the existing throttled path, call
+       `this.env.setHorizon(biome.from, biome.to, t)`. The outlines then cross-fade over the same ~700 units as the
+       colours, follow a chosen starting world (game.biome already carries that offset), and cost no work at rest.
+    Nothing in src/game/ changes, so recorded runs, the daily course and the ghost stay valid. The cross-fade is a
+    slow opacity change with no movement, so a player who asked for less motion is not affected. Zen's own backdrop
+    (src/zen/ZenBackdrop.ts) does not change. Cost on a phone: at most two line draws instead of one.
+    src/utils/__tests__/horizon.test.ts tests the pure module with these exact titles:
+    "NEONDRIFT-T21 Sunset's horizon is the same ridge as before" (rebuilds today's makeMountains loop and compares),
+    "NEONDRIFT-T21 every world's horizon has its own outline" (skyline has horizontal segments above the base, stacks
+    has vertical segments, hills has neither vertical segments nor steep ones, peaks has neither horizontal segments
+    above the base nor vertical ones, and HORIZON.shapes.length equals BIOMES.length),
+    "NEONDRIFT-T21 no horizon rises above the mountain height",
+    "NEONDRIFT-T21 horizonOpacity fades the old world out as the new one fades in".
+    INVARIANT sunset-ridge-kept: Sunset's horizon is the same seeded ridge as today.
+    INVARIANT backdrop-behind-gameplay: the horizon still draws at ENV.mountainRenderOrder, behind the car and traffic.
+  acceptance:
+    - claim: "Midnight, Toxic and Dawn each draw a horizon outline unlike every other world's: a skyline, smokestacks and hills."
+      proof: "unit test: NEONDRIFT-T21 every world's horizon has its own outline"
+    - claim: "No new outline climbs above the old ridge height into the sun."
+      proof: "unit test: NEONDRIFT-T21 no horizon rises above the mountain height"
+    - claim: "During a world change the old outline fades out as the new one fades in."
+      proof: "unit test: NEONDRIFT-T21 horizonOpacity fades the old world out as the new one fades in"
+    - claim: "The backdrop builds its outlines from horizonSegments, so the shapes reach the game and not only the test."
+      proof: "grep: horizonSegments( in src/rendering/Environment.ts"
+    - claim: "The world view drives the horizon cross-fade from the biome state."
+      proof: "grep: setHorizon( in src/rendering/BiomeView.ts"
+    - claim: "invariant:sunset-ridge-kept Sunset's horizon is the same seeded ridge as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T21 Sunset's horizon is the same ridge as before"
+    - claim: "invariant:backdrop-behind-gameplay the horizon still draws at the background render order."
+      kind: guard
+      proof: "grep: renderOrder = ENV.mountainRenderOrder in src/rendering/Environment.ts"
+  rationale: |
+    Roadmap goal 9 (decided): every world is a place. "A player can tell each world from a picture without its
+    colors: its own roadside shapes and horizon."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: as a run moves from Sunset into Midnight, the jagged ridge behind the sun fades into a
+    city skyline; Toxic brings a line of smokestacks and Dawn low rolling hills. A screenshot tells the worlds
+    apart by shape alone, and the far edge of the road now changes as the run goes on.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d mentions a horizon or a
+    skyline, NEONDRIFT-T20 (queued) only renames the NEW BIOME toast in src/main.ts and leaves "each world's own
+    roadside shapes and horizon" for a later round, and the open PRs #326-#329 (T16, T18, T19, T20) do not touch
+    Environment.ts or BiomeView.ts.
+    Settled by lookup: which goals come first? -> goals 1-7 have no unfiled work (T2-T9 and T11-T14 merged); goal 8's
+    remaining parts are merged (T15, T17) or open (T16 #326, T18 #328, T19 #329); goal 9's naming half is T20.
+    Settled by lookup: does every world share one horizon today? -> yes; Environment.makeMountains builds one seeded
+    LineSegments and Environment.setPalette only recolours it (src/rendering/Environment.ts).
+    Settled by lookup: does a test or Zen depend on the mountain line? -> no; no test under src/**/__tests__ reads
+    Environment or ENV, and Zen draws its own ring in src/zen/ZenBackdrop.ts. BiomeDef is shared with ZEN_BIOMES,
+    so the shapes go in a separate HORIZON table.
+    Settled by lookup: does a chosen starting world get the right horizon? -> yes; GameState shifts updateBiome by
+    startBiome * BIOME_CYCLE.span (src/game/GameState.ts), and BiomeView reads that state.
+    Settled by lookup: does it redo something the roadmap says not to? -> no; the roadmap's do-not-redo list is the
+    road, the ground grid, the palms, the soundtrack and the sharpness lever, not the horizon ridge.
+    Merge note: NEONDRIFT-T18 and NEONDRIFT-T22 also edit src/utils/constants.ts, in other sections (T18 the screen
+    effects, T22 SCENERY); this task adds HORIZON right after ENV.

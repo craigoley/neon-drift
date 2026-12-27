@@ -1,0 +1,70 @@
+- id: NEONDRIFT-T12
+  title: "crash screen: a key pressed as the car crashes does not skip the WIPEOUT screen"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/constants.ts
+    - src/ui/Shell.ts
+    - src/ui/__tests__/shell.test.ts
+  design: |
+    The WIPEOUT screen retries on any key from the first instant it shows. main.ts calls shell.showCrash in the same frame
+    as the crash, and Shell.onKeyDown in the 'crash' case calls this.replay() for every key but Esc, Tab and Shift. A
+    player who is steering or pressing SPACE for slow-mo as the car hits starts a new run at once and never sees the score,
+    the best or the credits. A key held down also retries through its auto-repeat.
+    1. In src/utils/constants.ts add `crashRetryDelayMs: 600` to the UI object, with a comment saying it is how long the
+       WIPEOUT screen ignores a retry key or a backdrop tap, so a key pressed as the car crashes does not skip it.
+    2. In src/ui/Shell.ts export a pure function `crashKeyRetries(msSinceShown: number, repeat: boolean): boolean` that
+       returns `!repeat && msSinceShown >= UI.crashRetryDelayMs`. Add a private field `crashShownAt = 0`; showCrash sets it
+       to performance.now() just before this.go('crash').
+    3. In onKeyDown, case 'crash': keep the Esc, Tab/Shift and focused-button lines as they are. After e.preventDefault(),
+       return without retrying when `!crashKeyRetries(performance.now() - this.crashShownAt, e.repeat)`.
+    4. In buildCrash, the backdrop click retries only when `crashKeyRetries(performance.now() - this.crashShownAt, false)`.
+       The PLAY AGAIN, MENU and SHARE buttons still act at once.
+    5. In src/ui/__tests__/shell.test.ts add the tests named below. They control the clock with
+       vi.spyOn(performance, 'now') and press keys with window.dispatchEvent(new KeyboardEvent('keydown', ...)).
+    Change no text: the hint still reads "tap / any key to retry · Esc for menu". Change nothing in src/main.ts.
+    INVARIANT key-retries-after-delay: a key pressed once the delay has passed still retries.
+    INVARIANT esc-menu-at-once: Esc on the crash screen still goes to the menu at once.
+    INVARIANT play-again-at-once: the PLAY AGAIN button still retries at once.
+  acceptance:
+    - claim: "A key pressed in the first moment after a crash does not start a new run."
+      proof: "unit test: NEONDRIFT-T12 a key pressed just after a crash does not retry"
+    - claim: "A held key repeating on the crash screen does not start a new run."
+      proof: "unit test: NEONDRIFT-T12 a repeating held key does not retry"
+    - claim: "The delay is a tuning value read from the UI constants."
+      proof: "grep: UI.crashRetryDelayMs in src/ui/Shell.ts"
+    - claim: "invariant:key-retries-after-delay a key pressed after the delay still retries."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T12 a key pressed after the delay retries"
+    - claim: "invariant:esc-menu-at-once Esc still leaves for the menu at once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T12 Esc goes to the menu at once after a crash"
+    - claim: "invariant:play-again-at-once the PLAY AGAIN button still retries at once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T12 PLAY AGAIN retries at once after a crash"
+  rationale: |
+    note-95008938a1b43c3b. Roadmap goal 6 (decided): the screen after a run shows the next goal; goal 8: a wipeout and a
+    new best each feel like something. Both need the player to see the WIPEOUT screen.
+    Seen: computer-keyboard-the-daily-slalom-2-the-daily-challenge.jpg says "TODAY: not played yet". Then
+    computer-keyboard-the-daily-slalom-3-the-run-after-5-seconds.jpg and -4-the-run-after-25-seconds.jpg both show
+    "0 gates 0 PTS" at 64 MPH. computer-keyboard-the-daily-slalom-5-the-car-crashed.jpg shows "DAILY · RUN #4" and
+    "today 722 · 0.5 mi" over "score 463 · 0.5 mi". report.json lists one crash, at 57 s, for a run it timed at 47 s.
+    Concluded: three earlier daily runs, one of them scoring 722, ended and restarted with no WIPEOUT screen seen. The
+    keyboard player may switch arrow keys every 30 ms (e2e/play/neon-drift.play.ts), so a press landed on the new crash
+    screen and Shell.onKeyDown retried at once. A person trips on the same thing: steering hard or pressing SPACE for
+    slow-mo as the car hits is what a player does when a crash is coming, and the new run then starts at once.
+    Cause: src/ui/Shell.ts onKeyDown, case 'crash', calls this.replay() with no delay and no e.repeat check. src/main.ts
+    calls shell.showCrash in the same frame as the crash.
+    Settled by lookup: is this already filed or decided? -> no; NEONDRIFT-T2 changed only the hint text and T9 only the
+    score shown. No task or roadmap line delays the retry.
+    Settled by lookup: does a test press a key on the crash screen and expect an instant retry? -> no; src/ui/__tests__ and
+    e2e/ retry with the PLAY AGAIN button, which stays immediate.
+    Settled by lookup: where do UI tuning values live? -> the UI object in src/utils/constants.ts, which Shell.ts imports.
+    Settled by lookup: did a commit after the play change this? -> no; none of the 11 touches src/ui/Shell.ts.

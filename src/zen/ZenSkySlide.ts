@@ -30,8 +30,10 @@ export function buildSlideMesh(path: ZenSlidePath): SlideMesh {
   const floor = new THREE.Color(ZEN_SLIDE.floorColor).multiplyScalar(floorBrightness);
   const wall = new THREE.Color();
   const sections: TubeSection[] = [];
-  for (let s = 0; s <= rings; s++) {
-    const u = s / rings;
+  // The climb is almost upright and turns: more sections there keep the road under the car.
+  const climb = Math.ceil(rings * ZEN_SLIDE.ascentFrac);
+  for (let line = 0; line <= rings; line += line < climb ? 1 / ZEN_SLIDE.climbSections : 1) {
+    const u = line / rings;
     const { x, y, z } = path.pointAt(u);
     const t = path.tangentAt(u);
     // "Side" = the horizontal perpendicular of the path; "up" = the world's.
@@ -43,7 +45,7 @@ export function buildSlideMesh(path: ZenSlidePath): SlideMesh {
       arch.push(x - start.x + (t.z / flat) * off, y - start.y + Math.sin(a) * head, z - start.z - (t.x / flat) * off);
     }
     wall.setHex(slideColor(u));
-    sections.push({ arch, wall: [wall.r, wall.g, wall.b], road: [floor.r, floor.g, floor.b] });
+    sections.push({ arch, wall: [wall.r, wall.g, wall.b], road: [floor.r, floor.g, floor.b], line });
   }
   const mesh = new THREE.Mesh(tubeGeometry(sections, rings), new TubeMaterial(1));
   // Far from the middle of the world, positions relative to the start stay exact.

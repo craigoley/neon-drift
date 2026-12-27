@@ -72,11 +72,16 @@ describe('the sky slide', () => {
     mesh.updateMatrixWorld();
     const ray = new THREE.Raycaster();
     const down = new THREE.Vector3(0, -1, 0);
+    const room = ZEN_SLIDE.tubeHalfWidth - ZEN_SLIDE.tubeMargin; // as far as the player can steer
     for (let u = 0.002; u < 1; u += 0.002) {
       const { x, y, z } = path.pointAt(u);
-      ray.set(new THREE.Vector3(x, y + ZEN_SLIDE.tubeHeadroom / 2, z), down);
-      const road = Math.min(...ray.intersectObject(mesh).map((hit) => Math.abs(hit.point.y - y)));
-      expect(road, `u ${u.toFixed(3)}`).toBeLessThan(0.6);
+      const t = path.tangentAt(u);
+      const flat = Math.hypot(t.x, t.z);
+      for (const side of [-room, 0, room]) {
+        ray.set(new THREE.Vector3(x + (t.z / flat) * side, y + ZEN_SLIDE.tubeHeadroom / 4, z - (t.x / flat) * side), down);
+        const road = Math.min(...ray.intersectObject(mesh).map((hit) => Math.abs(hit.point.y - y)));
+        expect(road, `u ${u.toFixed(3)}, ${side} from the middle`).toBeLessThan(0.6);
+      }
     }
   });
 

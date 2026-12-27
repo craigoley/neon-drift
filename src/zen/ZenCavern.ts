@@ -18,6 +18,9 @@ import { deflectPoint } from './ZenWorld';
 /** Steps of this share of a range never fall into a pattern. */
 const GOLDEN = 0.618034;
 
+/** The size of the standing part of column `i`, as a share of the full size. */
+const grown = (i: number): number => lerp(ZEN_TUNNEL_CAVERN.shellGrown[0], ZEN_TUNNEL_CAVERN.shellGrown[1], (i * GOLDEN) % 1);
+
 export class ZenCavern {
   /** Placed at the foot of the spire; what it holds is relative to that. */
   private readonly group = new THREE.Group();
@@ -48,8 +51,7 @@ export class ZenCavern {
     for (const s of stalactites) byHue[s.hue].crystal(at(s.x, s.baseY + s.height, s.z), s.radius, -s.height, C.monumentSegments, s.rot, C.crystalWaist, C.edgeGlow);
     // The columns: one crystal stands, one hangs over it. In some the two have grown together.
     for (const [i, p] of shell.entries()) {
-      const grown = lerp(C.shellGrown[0], C.shellGrown[1], (i * GOLDEN) % 1);
-      amber.crystal(at(p.x, p.baseY - C.bury, p.z), p.radius * grown, p.height * grown, C.shellPillarSegments, p.rot, C.crystalWaist / 2, C.edgeGlow);
+      amber.crystal(at(p.x, p.baseY - C.bury, p.z), p.radius * grown(i), p.height * grown(i), C.shellPillarSegments, p.rot, C.crystalWaist / 2, C.edgeGlow);
       amber.crystal(at(p.x, p.baseY + p.height * C.shellHang[0], p.z), p.radius, -p.height * C.shellHang[1], C.shellPillarSegments, p.rot, C.crystalWaist / 2, C.edgeGlow);
     }
 
@@ -85,9 +87,10 @@ export class ZenCavern {
   resolve(x: number, z: number): { x: number; z: number } {
     if (!this.group.visible) return { x, z };
     const C = ZEN_TUNNEL_CAVERN;
-    const { center, monuments } = this.layout;
+    const { center, monuments, shell } = this.layout;
     let at = deflectPoint(x, z, center.x, center.z, C.centerpieceBaseRadius * (C.centerpieceShootOut + C.centerpieceShootRadius) + ZEN.deflectCarRadius);
     for (const m of monuments) at = deflectPoint(at.x, at.z, m.x, m.z, m.radius + ZEN.deflectCarRadius);
+    for (let i = 0; i < shell.length; i++) at = deflectPoint(at.x, at.z, shell[i].x, shell[i].z, shell[i].radius * grown(i) + ZEN.deflectCarRadius);
     return at;
   }
 

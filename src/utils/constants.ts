@@ -1483,7 +1483,7 @@ export const ZEN_TUNNEL_CAVERN = {
   monumentMinHeight: 30,
   monumentMaxHeight: 92,
   monumentSegments: 6, // a faceted obelisk cross-section
-  /** Enclosing SHELL: a far ring of tall pillars that walls the vast space (visual only — no collision). */
+  /** Enclosing SHELL: a far ring of tall pillars that walls the vast space. */
   shellCount: 28,
   shellRadius: 1900,
   shellHeight: 260,
@@ -2436,6 +2436,8 @@ export const ZEN_SLIDE = {
   tubeHeadroom: 17,
   ringSpacing: 13, // longitudinal rib spacing along the path
   arcSegments: 10, // arch cross-section resolution
+  /** Sections of the tube per rib on the climb (a power of 2, so that the ribs stay whole numbers). */
+  climbSections: 16,
   /** The glass of the tube from the launch to the landing, and the road. */
   tubeColors: [0x2bd9ff, 0x8a5cff, 0xff4fc8, 0xffb84d],
   floorColor: 0x00ffff,

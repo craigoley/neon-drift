@@ -77,8 +77,8 @@ describe('Zen cavern — the render group (built once, hidden until you warp in,
 
   it('the spire and the crystals are solid while the car is there, and only then', () => {
     const cavern = new ZenCavern(new THREE.Scene(), SEED);
-    const { center, monuments } = cavernLayout(SEED, tunnelReturnPortal(SEED));
-    for (const at of [center, ...monuments]) {
+    const { center, monuments, shell } = cavernLayout(SEED, tunnelReturnPortal(SEED));
+    for (const at of [center, ...monuments, ...shell]) {
       cavern.setActive(true);
       const out = { ...cavern.resolve(at.x + 1, at.z) };
       expect(Math.hypot(out.x - at.x, out.z - at.z)).toBeGreaterThan(ZEN_TUNNEL_CAVERN.monumentMinBaseRadius);

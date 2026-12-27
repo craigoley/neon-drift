@@ -1,0 +1,80 @@
+- id: NEONDRIFT-T18
+  title: "screen effects: players who ask for less motion get a soft crash flash, not a white screen"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule across the effects layer and the tuning table (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/ScreenFx.ts
+    - src/rendering/fxOpacity.ts
+    - src/rendering/__tests__/fx_opacity.test.ts
+    - src/utils/constants.ts
+  design: |
+    ScreenFx (src/rendering/ScreenFx.ts) draws three full-screen DOM layers: the crash flash (.fx-flash, a solid
+    #ffffff layer at opacity 1 that fades over JUICE.freezeFrame * JUICE.crashFlashMultiplier = 0.24 s), the near-miss
+    edge glow and the pickup glow. It never reads prefers-reduced-motion, so a player who asked for less motion still
+    gets the whole screen flashing white at every crash, every Daily gate miss and every 2P crash (main.ts calls
+    flashCrash in all of them). NEONDRIFT-T4 made the camera follow the setting and was told to leave the flash effects
+    alone, so this part of goal 5 is still open.
+    1. In src/utils/constants.ts add to the JUICE table, next to pickupFlash:
+       `lessMotionFxPeak: 0.3,` with a doc comment: the highest opacity any full-screen flash or glow reaches for a
+       player who asked for less motion.
+    2. New pure module src/rendering/fxOpacity.ts (no DOM, no three; it imports only JUICE from '../utils/constants')
+       exports `fxOpacity(remaining: number, duration: number, peak: number, lessMotion: boolean): number`.
+       It returns `Math.max(0, remaining / duration) * top`, where top is `peak` without the setting and
+       `Math.min(peak, JUICE.lessMotionFxPeak)` with it. Without the setting this is exactly what update() works out
+       today for each layer (the flash and the pickup use peak 1, the edge uses edgePeak).
+    3. In ScreenFx keep one MediaQueryList, `window.matchMedia('(prefers-reduced-motion: reduce)')`, made once in the
+       constructor, the same way SceneManager does, and read its `matches` in update(), so a change applies without a
+       reload. update() sets each layer's opacity through fxOpacity( ... ) in place of its inline division. The timers,
+       their durations, the reset to '0' and the public methods stay as they are; main.ts does not change.
+    With less motion every effect still appears, only dimmer: the crash still flashes a soft white veil, a near miss
+    still glows at the edges and a pickup still glows in its colour, so the player still sees everything that happened
+    (roadmap goal 8). Nothing in src/game/ changes, and no colour, CSS or duration changes.
+    src/rendering/__tests__/fx_opacity.test.ts tests fxOpacity with these exact titles:
+    "NEONDRIFT-T18 with less motion no screen effect is brighter than the cap",
+    "NEONDRIFT-T18 with less motion a crash flash still shows",
+    "NEONDRIFT-T18 without the setting every effect fades as before".
+    INVARIANT default-fx-unchanged: without the setting, each layer's opacity is the same number as before.
+  acceptance:
+    - claim: "With less motion, no flash or glow is brighter than JUICE.lessMotionFxPeak, even a full crash flash."
+      proof: "unit test: NEONDRIFT-T18 with less motion no screen effect is brighter than the cap"
+    - claim: "With less motion, a crash flash is still visible at its start, so the player sees the crash."
+      proof: "unit test: NEONDRIFT-T18 with less motion a crash flash still shows"
+    - claim: "The effects layer reads the player's less-motion setting."
+      proof: "grep: prefers-reduced-motion in src/rendering/ScreenFx.ts"
+    - claim: "ScreenFx works out each layer's opacity through fxOpacity, so the rule runs in the game and not only in the test."
+      proof: "grep: fxOpacity( in src/rendering/ScreenFx.ts"
+    - claim: "The cap is a tuning value in the JUICE table."
+      proof: "grep: lessMotionFxPeak: in src/utils/constants.ts"
+    - claim: "invariant:default-fx-unchanged without the setting, the flash, edge and pickup layers fade exactly as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T18 without the setting every effect fades as before"
+  rationale: |
+    Roadmap goal 5 (decided): comfortable to look at. "Players who ask their device for less motion get less camera
+    shake and flashing ... a new effect must follow the same setting."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with Reduce Motion turned on in the phone's settings, a crash no longer turns the whole
+    screen white for a moment. A dim white veil marks the crash, and the near-miss and pickup glows are softer but still
+    there. Players without the setting see no change.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T4 (merged) covered only the camera and its
+    design says "Do not change ... the flash effects"; prefers-reduced-motion is read only in
+    src/rendering/SceneManager.ts (camera, and road.setBands in src/main.ts), never in src/rendering/ScreenFx.ts; no
+    shard in plan/tasks.d and none of the open PRs #320-#322 (T14-T17) touches ScreenFx.
+    Settled by lookup: is goal 5 the earliest goal with work left? -> yes; goals 1-4 have no open work (T2, T3, T5, T6,
+    T7, T9, T11, T12 merged), and the roadmap calls goal 5 built, but the live code still flashes full white for
+    reduced-motion players (.fx-flash is background #ffffff in src/style.css, opacity 1 at the start of flashCrash).
+    Settled by lookup: dim or remove? -> dim; roadmap goal 8 says "Players who asked for less motion or no sound still
+    see everything that happened", so every effect stays, capped at a low opacity.
+    Settled by lookup: does an existing test or baseline change? -> no; no test constructs ScreenFx (only src/main.ts
+    does), no e2e spec or Playwright config emulates reduced motion, and without the setting the opacities are
+    unchanged.
+    Settled by lookup: does it touch the simulation or saved runs? -> no; ScreenFx is DOM only and owns no game state.
+    Settled by lookup: why one task over two folders? -> the cap must live in src/utils/constants.ts (roadmap "Always
+    true": tuning values live there) and the rule in src/rendering/; hence risk high, band_meaning span.
+    NEONDRIFT-T15, T16 and T17 also edit src/utils/constants.ts, but other lines (MILESTONES, MISSION_POOL, AUDIO).

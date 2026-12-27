@@ -1,0 +1,49 @@
+- id: NEONDRIFT-T19
+  title: "menus: players who ask for less motion get a steady hint line, not one that blinks forever"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/style.css
+  design: |
+    The hint line under the start menu, the WIPEOUT screen and the pause screen (`<p class="shell-hint">` in
+    src/ui/Shell.ts) has `animation: hud-pulse 1.6s ease-in-out infinite` in src/style.css: it fades between 45% and
+    100% opacity for as long as the screen is open. The stylesheet has no prefers-reduced-motion rule, so a player who
+    asked for less motion gets the same endless blink.
+    1. In src/style.css, directly after the `.shell-hint` rule, add:
+         @media (prefers-reduced-motion: reduce) {
+           .shell-hint {
+             animation: none;
+           }
+         }
+       The hint then rests at the 0.85 opacity the `.shell-hint` rule already sets: steady and readable.
+    Change nothing else: the keyframes, the hint's text, its size and the rule for players without the setting stay.
+    Visual baselines are unaffected: Playwright's screenshot assertion disables CSS animations, and no spec emulates
+    reduced motion. No test reads the hint's animation (src/ui/__tests__/shell.test.ts reads only its text).
+    INVARIANT default-hint-pulse: without the setting, the hint still pulses on hud-pulse every 1.6 s.
+  acceptance:
+    - claim: "The stylesheet has a less-motion rule for the hint line."
+      proof: "grep: @media (prefers-reduced-motion: reduce) in src/style.css"
+    - claim: "With less motion the hint line has no animation."
+      proof: "grep: animation: none; in src/style.css"
+    - claim: "invariant:default-hint-pulse without the setting the hint still pulses on hud-pulse every 1.6 s."
+      kind: guard
+      proof: "grep: animation: hud-pulse 1.6s ease-in-out infinite; in src/style.css"
+  rationale: |
+    Roadmap goal 5 (decided): comfortable to look at. "Players who ask their device for less motion get less camera
+    shake and flashing ... a new effect must follow the same setting."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with Reduce Motion turned on, "tap to retry · MENU to leave" on the WIPEOUT screen, the
+    start hint and "tap RESUME to continue" on pause sit still instead of blinking for as long as the screen is open.
+    Players without the setting see no change.
+    Settled by lookup: is this already filed or built? -> no; src/style.css has no prefers-reduced-motion rule (its only
+    @media rules are for width and height), NEONDRIFT-T4 covered the camera only, NEONDRIFT-T18 covers the in-run
+    full-screen flashes in src/rendering/ScreenFx.ts, and no open PR (#320-#322) touches src/style.css.
+    Settled by lookup: is hud-pulse used anywhere else? -> no; `.shell-hint` is its only user in src/style.css.
+    Settled by lookup: does an existing test or baseline change? -> no; shell.test.ts reads the hint text only, and
+    toHaveScreenshot disables animations, so the start, wipeout and pause baselines stay as they are.
+    Kept apart from NEONDRIFT-T18 so the two touch different files and can be built at the same time.

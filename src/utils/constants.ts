@@ -1644,6 +1644,32 @@ export const ZEN_MUSIC = {
   engineRange: 0.5,
 } as const;
 
+/** The kinds of place to find in Zen and their names: the worlds, the landmarks, and the two
+ *  hidden places. */
+export const ZEN_PLACES = {
+  sunset: 'Sunset',
+  midnight: 'Midnight',
+  aurora: 'Aurora',
+  dawn: 'Dawn',
+  ring: 'Warp Ring',
+  arch: 'Speed Arch',
+  slide: 'Sky Slide',
+  'secret-void': 'The Void',
+  'tunnel-deep': 'The Amber Cave',
+} as const;
+export type ZenPlaceId = keyof typeof ZEN_PLACES;
+/** The place that each world is, in the order of ZEN_BIOMES. */
+export const ZEN_WORLD_PLACES: readonly ZenPlaceId[] = ['sunset', 'midnight', 'aurora', 'dawn'];
+export const ZEN_PLACES_STORAGE_KEY = 'neon-drift.zenPlaces';
+
+/** The sign that names a place (ZenPlaceSign). */
+export const ZEN_PLACE_SIGN = {
+  showSeconds: 3.2,
+  fadeSeconds: 0.7,
+  /** A world is named once the car has been in it this long. */
+  settleSeconds: 1.2,
+} as const;
+
 /** Zen LIGHTS: the trail that leads to the next landmark (ZenLights). Distances in world units. */
 export const ZEN_LIGHTS = {
   /** Room for one trail. A longer one stops short and the next picks up from there. */
@@ -3183,9 +3209,6 @@ export const ZEN = {
   /** Sky + fog colour at the HORIZON (a dark warm sunset purple). The floor's fog fades
    *  to this, and the sky gradient's lower band IS this — so they meet with no seam. */
   horizonColor: 0x2a0b3d,
-  /** Sky colour overhead (deep near-black purple). The background gradient runs
-   *  skyTopColor (top) → horizonColor (bottom). */
-  skyTopColor: 0x0c0118,
   /** World distance the backdrop (sun + mountains) sits from the camera — far, so it
    *  reads as the horizon and barely parallaxes as you drive. */
   backdropDistance: 900,

@@ -1,23 +1,22 @@
 /**
  * Procedural synthwave backdrop: an endless ground grid, a banded
- * horizon sun, and low-poly wireframe mountains. No external assets. Reads only
+ * horizon sun, and wireframe world outlines. No external assets. Reads only
  * the player distance + camera position; never mutates game state.
  *
- * The sun and mountains use `fog: false` so they stay crisp on the horizon while
+ * The sun and outlines use `fog: false` so they stay crisp on the horizon while
  * the grid fades into the exponential fog (hiding the road's spawn horizon).
  */
 
 import * as THREE from 'three';
-import { ENV, HORIZON_SCRIM, PALETTE, SUN, type BiomeGradientStop } from '../utils/constants';
-import { hashNoise } from '../utils/rng';
+import { ENV, HORIZON, HORIZON_SCRIM, PALETTE, SUN, type BiomeGradientStop } from '../utils/constants';
+import { horizonOpacity, horizonSegments, type HorizonShape } from '../utils/horizon';
 import { GroundGrid } from './GroundGrid';
 
 export class Environment {
   readonly group = new THREE.Group();
   private readonly grid = new GroundGrid();
   private readonly backdrop = new THREE.Group();
-  /** Mountain line material — held so a biome change can recolour it. */
-  private mountainMat!: THREE.LineBasicMaterial;
+  private readonly horizons: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>[];
 
   // Sun canvas state, kept for the optional scanline drift (Phase 3).
   private readonly sunCtx: CanvasRenderingContext2D;
@@ -45,7 +44,9 @@ export class Environment {
     this.sunGradient = grad;
 
     this.backdrop.add(this.makeSun());
-    this.backdrop.add(this.makeMountains(seed));
+    this.horizons = HORIZON.shapes.map((shape) => this.makeHorizon(shape, seed));
+    this.setHorizon(0, 0, 0);
+    this.backdrop.add(...this.horizons);
     // F7 contrast aid: a calm dark band over the horizon ridge, behind the spawn zone.
     if (HORIZON_SCRIM.opacity > 0) this.backdrop.add(this.makeHorizonScrim());
     this.group.add(this.backdrop);
@@ -136,47 +137,44 @@ export class Environment {
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  /** Low-poly wireframe mountain silhouette across the horizon (seeded). */
-  private makeMountains(seed: number): THREE.LineSegments {
+  private makeHorizon(
+    shape: HorizonShape,
+    seed: number,
+  ): THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial> {
+    const segments = horizonSegments(shape, seed);
     const positions: number[] = [];
-    const step = ENV.mountainSpread / ENV.mountainCount;
-    let prevX = -ENV.mountainSpread / 2;
-    let prevY = ENV.mountainBaseY;
-    for (let i = 1; i <= ENV.mountainCount; i++) {
-      const x = -ENV.mountainSpread / 2 + i * step;
-      const peak = (hashNoise(seed, i) * 0.5 + 0.5) * ENV.mountainMaxHeight;
-      // Triangle: prev base -> peak, peak -> next base, as line segments.
-      const midX = (prevX + x) / 2;
-      positions.push(prevX, prevY, 0, midX, peak, 0);
-      positions.push(midX, peak, 0, x, ENV.mountainBaseY, 0);
-      prevX = x;
-      prevY = ENV.mountainBaseY;
+    for (let i = 0; i < segments.length; i += 2) {
+      positions.push(segments[i], segments[i + 1], 0);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     // Background layer: drawn first (most-negative render order) with no depth
-    // interaction, so the mountains sit behind the sun AND behind every gameplay
-    // element — they can never overlap the car or traffic, only the far horizon.
+    // interaction, so the outline sits behind the sun, car and traffic.
     const mat = new THREE.LineBasicMaterial({
       color: PALETTE.cyan,
       fog: false,
       depthWrite: false,
       depthTest: false,
-      // Faint so the waveform silhouette doesn't fight the sun's bands at the
-      // horizon — it reads as a distant ridge, not a competing bright line.
       transparent: true,
-      opacity: ENV.mountainOpacity,
     });
-    this.mountainMat = mat;
     const lines = new THREE.LineSegments(geo, mat);
     lines.position.set(0, ENV.mountainBaseY, -ENV.distance * ENV.mountainDepthFactor);
     lines.renderOrder = ENV.mountainRenderOrder;
     return lines;
   }
 
+  setHorizon(from: number, to: number, blend: number): void {
+    for (let i = 0; i < this.horizons.length; i++) {
+      const lines = this.horizons[i];
+      const opacity = horizonOpacity(i, from, to, blend);
+      lines.material.opacity = opacity;
+      lines.visible = opacity > 0;
+    }
+  }
+
   /**
    * Apply a (blended) biome palette: rebuild the sun's gradient stops on the
-   * EXISTING canvas texture, recolour the grid, and tint the mountains.
+   * EXISTING canvas texture, recolour the grid, and tint the horizon outlines.
    * Called only when the biome blend advances (throttled by BiomeView), never
    * per-frame at rest. Allocates a CanvasGradient per call (bounded by that
    * throttle).
@@ -193,7 +191,7 @@ export class Environment {
     this.sunTexture.needsUpdate = true;
 
     this.grid.setColor(gridLine);
-    this.mountainMat.color.copy(mountain);
+    for (const lines of this.horizons) lines.material.color.copy(mountain);
   }
 
   /** Scroll the grid toward the camera and keep the backdrop on the horizon. */

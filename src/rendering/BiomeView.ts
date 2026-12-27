@@ -1,8 +1,8 @@
 /**
  * Applies the pure BiomeState to the scene: lerps the current → next biome
  * palette by `blend` and pushes it to the environment (sun gradient, grid,
- * mountains) + scene fog/background. Three.js layer — READS game state, never
- * mutates it.
+ * horizon outlines) + scene fog/background. Cross-fades the outlines by the
+ * same blend. Three.js layer — READS game state, never mutates it.
  *
  * Cost control: the blended palette is re-applied only when the biome
  * meaningfully changes (a `from`/`to` switch, or `blend` advancing past
@@ -73,6 +73,7 @@ export class BiomeView {
     this.cFog.setHex(mixHex(a.fog, b.fog, t));
 
     this.env.setPalette(this.stops, this.cGridLine, this.cMountain);
+    this.env.setHorizon(biome.from, biome.to, t);
     if (this.scene.fog) this.scene.fog.color.copy(this.cFog);
     if (this.scene.background instanceof THREE.Color) this.scene.background.copy(this.cFog);
 

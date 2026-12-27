@@ -10,7 +10,7 @@
  */
 
 import type { WebGLRenderer } from 'three';
-import { ZEN, ZEN_SECRET, ZEN_TUNNEL_SECRET, ZEN_LANDMARK, ZEN_SLIDE, ZEN_ARCH, ZEN_RING, type CarDef } from '../utils/constants';
+import { ZEN, ZEN_HINT, ZEN_SECRET, ZEN_TUNNEL_SECRET, ZEN_LANDMARK, ZEN_SLIDE, ZEN_ARCH, ZEN_RING, type CarDef } from '../utils/constants';
 import { clamp, wrapToPi } from '../utils/math';
 import { createZenVehicle, updateZen, updateVertical } from './ZenVehicle';
 import { heightAt } from './ZenHeight';
@@ -29,6 +29,7 @@ import {
 import { crossedAnyOfType, LANDMARK_ARCH, LANDMARK_RING, type Landmark } from './ZenLandmarkModel';
 import { coveringTunnel, passedDeepPoint, tunnelReturnPortal } from './ZenTunnelPayoff';
 import { ZenRenderer } from './ZenRenderer';
+import { ZenHint } from './ZenHint';
 import { ZenMinimap } from './ZenMinimap';
 import { biomeAt, createZenBiomeState } from './ZenBiome';
 
@@ -94,6 +95,9 @@ export class ZenSession {
   private readonly renderer: ZenRenderer;
   private readonly overlay: HTMLElement;
   private readonly minimap: ZenMinimap;
+  /** The controls hint (null once it has gone) + the rule for when it goes. */
+  private hintBox: HTMLElement | null;
+  private readonly hint = new ZenHint();
   private readonly opts: ZenSessionOptions;
 
   // --- SECRET-AREA warp (PR1 slice): cross a gateway → fade → teleport to a far secret region →
@@ -223,7 +227,9 @@ export class ZenSession {
         max-width: min(560px, calc(100vw - 32px));
         text-align: center; pointer-events: none;
         padding: 4px 12px; border-radius: 8px; background: rgba(8, 0, 20, 0.6);
+        transition: opacity ${ZEN_HINT.fadeSeconds}s, visibility ${ZEN_HINT.fadeSeconds}s;
       }
+      .zen-hint.gone { opacity: 0; visibility: hidden; }
       .zen-hint p { margin: 0; line-height: 1.3; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
       @media (max-width: 520px) {
         .zen-hint {
@@ -252,6 +258,7 @@ export class ZenSession {
     hintBox.appendChild(discover);
 
     this.overlay.appendChild(hintBox);
+    this.hintBox = hintBox;
 
     if (opts.isTouch) {
       this.overlay.appendChild(this.makeHoldButton('GAS', 'right:14px', (h) => (this.fwd = h)));
@@ -293,6 +300,10 @@ export class ZenSession {
   /** Advance one frame: drive the movement model with the shared `steer` + the Zen
    *  throttle, then render. Called by the composition root in place of the forward sim. */
   tick(steer: number, dt: number): void {
+    if (this.hintBox && this.hint.update(this.v.speed, dt)) {
+      this.hintBox.classList.add('gone');
+      this.hintBox = null;
+    }
     // ARCH boost decays every frame; drive the streak visual from its eased intensity in EVERY path
     // (it should fade out cleanly even through a warp/slide). The boosted speed cap is applied in the
     // normal-driving branch below (the only branch updateZen runs in).

@@ -1614,6 +1614,16 @@ export const ZEN_STARS = {
   renderOrder: -3,
 } as const;
 
+/** Zen CONTROLS HINT — shown at the start of a session, gone once the player is driving. */
+export const ZEN_HINT = {
+  /** Speed (world units/s) from which the player counts as driving. */
+  drivingSpeed: 5,
+  /** Seconds of driving after which the hint goes. */
+  readSeconds: 4,
+  /** Length (seconds) of its fade-out. */
+  fadeSeconds: 0.8,
+} as const;
+
 /**
  * Zen MINIMAP — a small, calm, always-on corner RADAR for navigating the infinite
  * procedural world. ME-CENTERED + ROTATES with heading (car marker always points UP); the

@@ -466,6 +466,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         isTouch,
         lowFx: settings.get('lowFx'),
         onMoment: (moment) => audio.playZenMoment(moment),
+        onNote: (note) => audio.playZenNote(note),
         onExit: () => {
           zen?.dispose();
           zen = null;

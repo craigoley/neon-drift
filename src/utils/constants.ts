@@ -1644,6 +1644,51 @@ export const ZEN_MUSIC = {
   engineRange: 0.5,
 } as const;
 
+/** Zen LIGHTS: the trail that leads to the next landmark (ZenLights). Distances in world units. */
+export const ZEN_LIGHTS = {
+  /** Room for one trail. A longer one stops short and the next picks up from there. */
+  maxLights: 128,
+  /** Between lights, and from the car to the first. */
+  spacing: 60,
+  firstAt: 130,
+  /** Height over the ground, and how close the car must come. Generous: this is Zen. */
+  height: 2.2,
+  collectRadius: 9,
+  /** Lights are kept this far off the solid edge of a building or a post. */
+  propClearance: 4,
+  /** Landmarks looked at for a trail, and what a radian of turning costs in distance. */
+  searchRadius: 7500,
+  minDistance: 500,
+  turnCost: 900,
+  /** A trail does not go back to the last few landmarks. */
+  remember: 6,
+  /** How far the curve runs straight at both ends: a share of the way, up to a limit. */
+  bendShare: 0.35,
+  bendMax: 700,
+  curveStep: 5,
+  /** Further than this from the next light, the player is going somewhere else. */
+  lostDistance: 420,
+  /** Seconds before a new trail. */
+  pauseSeconds: 2.5,
+  /** How many lights ahead can be collected at once (and drawn behind). */
+  reachAhead: 3,
+  /** Notes climb this many steps of the bells' scale, then come back down. */
+  topNote: 10,
+  // --- the look ---
+  shown: 24,
+  size: 0.9,
+  color: 0xffc8ff,
+  /** Distances over which lights fade: far ahead, and beside the car once missed. */
+  fadeAhead: [350, 900],
+  fadeMissed: [8, 16],
+  bob: 0.35,
+  bobSpeed: 1.6,
+  spin: 0.8,
+  /** A collected light hops this high off the car and is gone. */
+  hop: 5,
+  hopSeconds: 0.35,
+} as const;
+
 /** Zen SKY dome (ZenSky). */
 export const ZEN_SKY = {
   segments: 24,

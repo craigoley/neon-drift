@@ -30,6 +30,7 @@ import {
 import { crossedAnyOfType, LANDMARK_ARCH, LANDMARK_RING, type Landmark } from './ZenLandmarkModel';
 import { coveringTunnel, passedDeepPoint, tunnelReturnPortal } from './ZenTunnelPayoff';
 import { ZenRenderer } from './ZenRenderer';
+import { ZenLights } from './ZenLights';
 import { ZenHint } from './ZenHint';
 import { ZenMinimap } from './ZenMinimap';
 import { biomeAt, createZenBiomeState } from './ZenBiome';
@@ -57,6 +58,8 @@ export interface ZenDebugSnapshot {
   camHeading: number;
   biome: { from: number; to: number; blend: number };
   counts: { props: number; terrainVerts: number; landmarks: number; sceneChildren: number };
+  /** Lights in the current trail (0 = none). */
+  lights: number;
 }
 
 export interface ZenSound {
@@ -86,6 +89,8 @@ export interface ZenSessionOptions {
   lowFx: boolean;
   /** Something happened that deserves a sound. */
   onMoment: (moment: ZenMoment) => void;
+  /** The car went through a light: play this step of the scale. */
+  onNote: (note: number) => void;
   /** Leave Zen → the composition root disposes the session + returns to the menu. */
   onExit: () => void;
 }
@@ -201,6 +206,7 @@ export class ZenSession {
   /** Reused scratch for the debug-snapshot biome sample (no per-call alloc). */
   private readonly _dbgBiome = createZenBiomeState();
 
+  private readonly lights: ZenLights;
   private readonly sound: ZenSound = { speed: 0, world: 0, tone: 0 };
   private readonly soundBiome = createZenBiomeState();
 
@@ -210,6 +216,7 @@ export class ZenSession {
     this.opts = opts;
     this.sessionSeed = opts.seed; // the immutable identity (the world Craig roams)
     this.seed = opts.seed; // the working world seed — always = sessionSeed; the tunnel warp is a pocket, never switches it (#191)
+    this.lights = new ZenLights(this.seed);
     // Start resting ON the terrain so the car doesn't visibly rise from y=0 at spawn.
     this.v.y = heightAt(this.seed, this.v.x, this.v.z) + ZEN.rideHeight;
     this.renderer = new ZenRenderer(opts.renderer, this.seed, opts.car);
@@ -265,11 +272,10 @@ export class ZenSession {
     hintBox.appendChild(hint);
 
     // DISCOVERY nudge (FTUE, audit #174): controls alone don't tell a new player there's anything OUT
-    // there. One calm line points them outward — toward the landmark beacons the radar marks. Same
-    // unobtrusive style as the controls hint; the discovery itself is the point, so we don't over-explain.
+    // there. One calm line points them to the trail of lights. Same unobtrusive style as the controls hint; the discovery itself is the point, so we don't over-explain.
     const discover = document.createElement('p');
     discover.style.cssText = 'color:#c9a8ff;opacity:0.6;font-size:12px;';
-    discover.textContent = 'explore — drive toward the beacons on the horizon';
+    discover.textContent = 'follow the lights to somewhere new';
     hintBox.appendChild(discover);
 
     this.overlay.appendChild(hintBox);
@@ -440,6 +446,13 @@ export class ZenSession {
     this.prevX = this.v.x;
     this.prevZ = this.v.z;
 
+    if (this.inSecret || this.inTunnelSpace) {
+      this.lights.clear(); // the hidden places keep their own mood
+    } else {
+      const note = this.lights.update(this.v.x, this.v.z, this.v.heading, dt);
+      if (note >= 0) this.opts.onNote(note);
+    }
+    this.renderer.updateLights(this.lights, this.v, dt);
     this.renderer.render(this.v, steer, dt);
     // Live radar: me-centered, rotates with heading (throttled biome/ramp resample inside).
     this.minimap.update(this.v.x, this.v.z, this.v.heading, dt);
@@ -478,6 +491,7 @@ export class ZenSession {
       onSurface: this.lastOnSurface,
       biome: { from: this._dbgBiome.from, to: this._dbgBiome.to, blend: this._dbgBiome.blend },
       counts: info.counts,
+      lights: this.lights.count,
     };
   }
 

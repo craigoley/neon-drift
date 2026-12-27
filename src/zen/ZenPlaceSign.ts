@@ -4,13 +4,13 @@
  */
 
 import { ZEN_PLACES, ZEN_PLACE_SIGN, type ZenPlaceId } from '../utils/constants';
-import { ZenPlacesStore } from '../state/ZenPlacesStore';
+import { zenPlaces } from '../state/ZenPlacesStore';
 
 export class ZenPlaceSign {
   private readonly root = document.createElement('div');
   private readonly name = document.createElement('p');
   private readonly note = document.createElement('p');
-  private readonly store = new ZenPlacesStore();
+  private readonly store = zenPlaces;
   /** Seconds the sign still shows. */
   private left = 0;
   /** The world the player is in, as last named; and the one they may be entering, for how long. */

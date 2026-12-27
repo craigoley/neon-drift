@@ -20,6 +20,17 @@ describe('Zen places', () => {
     expect(later.find('ring')).toBe(true);
   });
 
+  it('keeps what another tab found', () => {
+    const storage = memory();
+    const [one, two] = [new ZenPlacesStore(storage), new ZenPlacesStore(storage)];
+    expect(one.find('dawn')).toBe(true);
+    expect(two.find('ring')).toBe(true);
+    expect(two.count).toBe(2);
+    expect(two.find('dawn')).toBe(false);
+    expect(one.find('ring')).toBe(false);
+    expect(new ZenPlacesStore(storage).count).toBe(2);
+  });
+
   it('starts empty from anything it cannot read, and skips places it does not know', () => {
     for (const bad of ['{', 'null', '{"a":1}', '"dawn"']) expect(new ZenPlacesStore(memory(bad)).count).toBe(0);
     expect(new ZenPlacesStore(memory('["dawn","toString","atlantis",3]')).count).toBe(1);

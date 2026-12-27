@@ -222,8 +222,9 @@ export class ZenSession {
         display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0;
         max-width: min(560px, calc(100vw - 32px));
         text-align: center; pointer-events: none;
+        padding: 4px 12px; border-radius: 8px; background: rgba(8, 0, 20, 0.6);
       }
-      .zen-hint p { margin: 0; line-height: 1.3; }
+      .zen-hint p { margin: 0; line-height: 1.3; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
       @media (max-width: 520px) {
         .zen-hint {
           /* below the minimap band: margin(14) + size(124) + gap(12) */

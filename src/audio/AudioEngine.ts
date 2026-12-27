@@ -183,6 +183,11 @@ export class AudioEngine {
     this.blip(AUDIO.comboBlipHz * pitch, AUDIO.comboBlipGain);
   }
 
+  /** The car went through a light in Zen: one note of the soundtrack's scale. */
+  playZenNote(note: number): void {
+    this.music?.strike(note);
+  }
+
   /** Something happened to the car in Zen. */
   playZenMoment(moment: ZenMoment): void {
     if (moment === 'boost') this.whoosh(1, AUDIO.whooshSweep);

@@ -8,7 +8,7 @@
  */
 
 import { MUSIC } from '../utils/constants';
-import { zenNotesAt } from './zenScore';
+import { bellNote, zenNotesAt } from './zenScore';
 import { midiToHz, notesAt, STEPS_PER_BAR, type Note } from './score';
 
 /** What the listener should hear the music through. */
@@ -115,6 +115,11 @@ export class Music {
       case 'lead':
         return this.held(midiToHz(note.midi), t, note.steps * STEP_SECONDS, MUSIC.lead, true);
     }
+  }
+
+  /** One note of the bells' scale, now, over whatever is playing. */
+  strike(note: number): void {
+    if (this.enabled) this.bell(midiToHz(bellNote(note)), this.ctx.currentTime);
   }
 
   private kick(t: number): void {

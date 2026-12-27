@@ -2,29 +2,73 @@
  * ZEN FREE-ROAM terrain (PR3a) — the three.js heightmap surface, drawn as the synthwave
  * NEON WIREFRAME draped over the rolling hills (the iconic grid look, now with relief).
  *
- * One windowed LineSegments grid spanning the active chunk window, its vertices sampled
+ * One windowed surface spanning the active chunk window, its vertices sampled
  * from the continuous heightAt(x, z). Chunks SEAM automatically because the height comes
  * from world coords, not per-chunk state. Perf choice: ONE mesh (a single draw call)
  * rebuilt only on chunk-boundary CROSSINGS — rather than N per-chunk meshes (N draw
  * calls). Between crossings the surface is static and world-correct; the far edge sits
  * in heavy fog, so the recenter at a crossing is invisible (same trick as the props).
  *
+ * The shader draws the lines, so they keep an even weight at every screen density. Only the
+ * lines are visible: what lies behind or below the surface shows through between them.
+ *
  * RAMP TINT: vertices on a ramp/dune lerp the grid colour toward rampTintColor by their
  * ramp height, so a launch spot reads as an inviting glowing dune you can aim for.
  */
 
 import * as THREE from 'three';
-import { ZEN, ZEN_BIOMES, ZEN_SECRET_BIOME, ZEN_TUNNEL_SECRET_BIOME } from '../utils/constants';
+import { GRID, ZEN, ZEN_GRID, ZEN_BIOMES, ZEN_SECRET_BIOME, ZEN_TUNNEL_SECRET_BIOME } from '../utils/constants';
 import { clamp, mixHex } from '../utils/math';
+import { NEON_LINE } from '../rendering/glsl';
 import { worldToChunk } from './ZenWorld';
 import { heightAt, rampContribution } from './ZenHeight';
 import { biomeAt, createZenBiomeState } from './ZenBiome';
 
+const VERTEX = /* glsl */ `
+  attribute vec2 cell;
+  varying vec2 vCell;
+  varying vec3 vColor;
+  #include <fog_pars_vertex>
+  void main() {
+    vCell = cell;
+    vColor = color;
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }
+`;
+
+const FRAGMENT = /* glsl */ `
+  uniform float lineHalfWidth;
+  uniform float opacity;
+  uniform float fadeStart;
+  uniform float fadeEnd;
+  varying vec2 vCell;
+  varying vec3 vColor;
+  #include <fog_pars_fragment>
+  ${NEON_LINE}
+
+  // Lines closer together than a few pixels cannot be told apart, so they fade out.
+  float lines(float at, float pixel) {
+    float toLine = abs(fract(at + 0.5) - 0.5);
+    return neonLine(toLine, lineHalfWidth, pixel) * (1.0 - smoothstep(fadeStart, fadeEnd, pixel));
+  }
+
+  void main() {
+    vec2 pixel = fwidth(vCell);
+    float lit = max(lines(vCell.x, pixel.x), lines(vCell.y, pixel.y));
+    gl_FragColor = vec4(vColor, lit * opacity);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }
+`;
+
 export class ZenTerrain {
   private seed: number;
   private readonly geo = new THREE.BufferGeometry();
-  private readonly mesh: THREE.LineSegments;
-  private readonly mat: THREE.LineBasicMaterial;
+  private readonly mesh: THREE.Mesh;
+  private readonly mat: THREE.ShaderMaterial;
   private readonly positions: Float32Array;
   private readonly colors: Float32Array;
   /** Lattice heights + ramp amounts (0..1) reused each rebuild (no per-rebuild allocation). */
@@ -56,10 +100,9 @@ export class ZenTerrain {
     this.segSize = ZEN.chunkSize / ZEN.terrainSegmentsPerChunk;
 
     const N = this.gridN;
-    // 2·(N+1)·N grid-line segments (horizontals + verticals), 2 verts each, xyz each.
-    const segCount = 2 * (N + 1) * N;
-    this.positions = new Float32Array(segCount * 2 * 3);
-    this.colors = new Float32Array(segCount * 2 * 3);
+    const vertCount = (N + 1) * (N + 1);
+    this.positions = new Float32Array(vertCount * 3);
+    this.colors = new Float32Array(vertCount * 3);
     this.heights = new Float32Array((N + 1) * (N + 1));
     this.rampAmt = new Float32Array((N + 1) * (N + 1));
     this.gridRGB = new Float32Array((N + 1) * (N + 1) * 3);
@@ -67,13 +110,38 @@ export class ZenTerrain {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
 
-    this.mat = new THREE.LineBasicMaterial({
+    // Where each vertex sits in the grid, counted in cells from the window's corner. The shader
+    // draws a line at every whole number; world coordinates would be too big to be exact.
+    const cells = new Float32Array(vertCount * 2);
+    const index: number[] = [];
+    for (let j = 0; j <= N; j++) {
+      for (let i = 0; i <= N; i++) {
+        const at = j * (N + 1) + i;
+        cells[at * 2] = i;
+        cells[at * 2 + 1] = j;
+        if (i < N && j < N) index.push(at, at + N + 1, at + 1, at + 1, at + N + 1, at + N + 2);
+      }
+    }
+    this.geo.setAttribute('cell', new THREE.BufferAttribute(cells, 2));
+    this.geo.setIndex(index);
+
+    this.mat = new THREE.ShaderMaterial({
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      uniforms: {
+        ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+        lineHalfWidth: { value: ZEN_GRID.lineHalfWidth / this.segSize },
+        opacity: { value: ZEN_GRID.opacity },
+        fadeStart: { value: GRID.fadeStart },
+        fadeEnd: { value: GRID.fadeEnd },
+      },
       vertexColors: true, // grid colour, tinting toward rampTintColor on ramp surfaces
+      side: THREE.DoubleSide, // a tunnel runs below the surface: seen from there, it is the roof
       transparent: true,
-      opacity: ZEN.terrainOpacity,
+      depthWrite: false,
       fog: true,
     });
-    this.mesh = new THREE.LineSegments(this.geo, this.mat);
+    this.mesh = new THREE.Mesh(this.geo, this.mat);
     // The window spans far beyond the geometry's origin-based bounds; skip frustum cull
     // (it's bounded around the camera and fades into fog at the edge).
     this.mesh.frustumCulled = false;
@@ -155,43 +223,29 @@ export class ZenTerrain {
       }
     }
 
+    // One vertex per lattice point: position + biome grid colour, glowing toward the ramp tint
+    // on a ramp dune.
     const pos = this.positions;
     const col = this.colors;
-    const tr = this.tint.r, tg = this.tint.g, tb = this.tint.b;
-    let p = 0;
-    // Write one vertex: position (wx, height[li], wz) + biome-grid→ramp-tint colour by
-    // rampAmt[li] (a ramp dune still glows toward rampTintColor over its biome base).
-    const vert = (wx: number, wz: number, li: number): void => {
-      const a = ra[li];
-      pos[p] = wx;
-      pos[p + 1] = h[li];
-      pos[p + 2] = wz;
-      const gr = grgb[li * 3], gg = grgb[li * 3 + 1], gb = grgb[li * 3 + 2];
-      col[p] = gr + (tr - gr) * a;
-      col[p + 1] = gg + (tg - gg) * a;
-      col[p + 2] = gb + (tb - gb) * a;
-      p += 3;
-    };
-
+    const { r: tr, g: tg, b: tb } = this.tint;
     for (let j = 0; j <= N; j++) {
-      const wz = originZ + j * seg;
-      for (let i = 0; i < N; i++) {
-        vert(originX + i * seg, wz, j * stride + i);
-        vert(originX + (i + 1) * seg, wz, j * stride + i + 1);
-      }
-    }
-    for (let i = 0; i <= N; i++) {
-      const wx = originX + i * seg;
-      for (let j = 0; j < N; j++) {
-        vert(wx, originZ + j * seg, j * stride + i);
-        vert(wx, originZ + (j + 1) * seg, (j + 1) * stride + i);
+      for (let i = 0; i <= N; i++) {
+        const idx = j * stride + i;
+        const p = idx * 3;
+        pos[p] = originX + i * seg;
+        pos[p + 1] = h[idx];
+        pos[p + 2] = originZ + j * seg;
+        const a = ra[idx];
+        col[p] = grgb[p] + (tr - grgb[p]) * a;
+        col[p + 1] = grgb[p + 1] + (tg - grgb[p + 1]) * a;
+        col[p + 2] = grgb[p + 2] + (tb - grgb[p + 2]) * a;
       }
     }
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.color.needsUpdate = true;
   }
 
-  /** Vertex count of the line buffer (perf funnel). */
+  /** Vertex count of the surface (perf funnel). */
   get vertexCount(): number {
     return this.positions.length / 3;
   }

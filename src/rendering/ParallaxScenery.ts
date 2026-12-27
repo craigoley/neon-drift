@@ -1,23 +1,16 @@
 /**
- * Roadside parallax scenery: layered neon props (near PALMS, mid light-poles, far city
- * blocks) that stream past to sell speed and depth. Three.js layer — READS the travelled
- * distance, never mutates game state.
+ * Roadside parallax scenery: world-specific near silhouettes, mid light-poles and
+ * far city blocks stream past in a fixed window.
  *
- * BOUNDED POOL: one InstancedMesh per layer, sized once to `count * 2` (a prop on each
- * side of the road). Each frame every instance is repositioned by pure index math
- * (utils/parallax.ts) into a fixed streaming window — the active instance count is
- * CONSTANT for any distance, and nothing is allocated per frame.
- *
- * DETAIL (HIGH): each layer uses a richer SHARED geometry (palm silhouette / light-pole +
- * lamp cap / city block + windows) built once — still ONE instanced draw call per layer,
- * no extra meshes. Bodies keep their MUTED colour + low opacity so decor stays QUIETER
- * than the orange/red hazards (BUG-01); only tiny accents (lamp cap, windows) are bright.
- * LOW (the #95/#98 quality lever) swaps back to the plain box pillar.
+ * Each world has a near-layer mesh sized for the whole window. The window can
+ * straddle a world boundary, so at most two near meshes draw at once. Mid and
+ * far each have one mesh. The active prop count stays constant as slots stream.
  */
 
 import * as THREE from 'three';
-import { SCENERY, type SceneryLayer } from '../utils/constants';
+import { BIOME_CYCLE, SCENERY, type SceneryLayer } from '../utils/constants';
 import { parallaxRenderZ } from '../utils/parallax';
+import { roadsideWorldAt, slotTrackDistance } from '../utils/roadsideWorld';
 
 /** The 12 triangles of a unit box (indices into its 8 corners), for emitting box faces. */
 const BOX_TRIS: ReadonlyArray<readonly [number, number, number]> = [
@@ -183,12 +176,31 @@ export function fancyGeometry(layer: SceneryLayer, body: THREE.Color): THREE.Buf
   }
 }
 
+/** Build the near roadside silhouette for a racing world. */
+export function worldPropGeometry(world: number, layer: SceneryLayer, body: THREE.Color): THREE.BufferGeometry {
+  const shape = SCENERY.nearShapes[world];
+  if (shape === 'palm') return palmGeometry(layer, body);
+
+  const pos: number[] = [];
+  const col: number[] = [];
+  for (const strip of SCENERY.detail[shape]) {
+    pushStrip(
+      pos, col,
+      strip.map(([x, y]) => [x, y * layer.height] as const),
+      strip.map(([, , halfWidth]) => halfWidth),
+      body,
+    );
+  }
+  return geometryFrom(pos, col);
+}
+
 export class ParallaxScenery {
-  private readonly meshes: THREE.InstancedMesh[] = [];
-  /** Both geometry sets per layer (HIGH 'fancy' + LOW 'plain'); swapped by setNeon. */
-  private readonly fancyGeos: THREE.BufferGeometry[] = [];
-  private readonly plainGeos: THREE.BufferGeometry[] = [];
-  private readonly mats: THREE.MeshBasicMaterial[] = [];
+  private readonly layers: {
+    layer: SceneryLayer;
+    batches: { mesh: THREE.InstancedMesh; fancy: THREE.BufferGeometry }[];
+    plain: THREE.BufferGeometry;
+    material: THREE.MeshBasicMaterial;
+  }[] = [];
   private readonly dummy = new THREE.Object3D();
   private neon = true;
   /** Total instances across all layers — constant; exposed for the debug funnel. */
@@ -198,28 +210,32 @@ export class ParallaxScenery {
     let total = 0;
     for (const layer of SCENERY.layers) {
       const body = new THREE.Color(layer.color);
-      const fancy = fancyGeometry(layer, body);
+      const near = layer.kind === 'pylon';
+      const geometries = near
+        ? SCENERY.nearShapes.map((_, world) => worldPropGeometry(world, layer, body))
+        : [fancyGeometry(layer, body)];
       const plain = plainGeometry(layer, body);
       // vertexColors: the muted body + small bright accents are baked per-vertex; the
       // material's low opacity keeps the WHOLE prop (accents included) subordinate.
-      const mat = new THREE.MeshBasicMaterial({
+      const material = new THREE.MeshBasicMaterial({
         vertexColors: true,
         transparent: true,
         opacity: layer.opacity,
         fog: true,
       });
-      const mesh = new THREE.InstancedMesh(fancy, mat, layer.count * 2);
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      // Disable frustum culling (matching TrafficRenderer / SpeedLines / Starfield): an
-      // InstancedMesh's auto bounding sphere is derived from the GEOMETRY, not the
-      // instance matrices (which span the streaming window), so leaving culling on can
-      // wrongly cull the whole layer. The window is bounded + near the camera.
-      mesh.frustumCulled = false;
-      this.fancyGeos.push(fancy);
-      this.plainGeos.push(plain);
-      this.mats.push(mat);
-      this.meshes.push(mesh);
-      scene.add(mesh);
+      const batches = geometries.map((fancy) => {
+        const mesh = new THREE.InstancedMesh(fancy, material, layer.count * 2);
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        // The instances move through the streaming window every frame.
+        mesh.frustumCulled = false;
+        if (near) {
+          mesh.count = 0;
+          mesh.visible = false;
+        }
+        scene.add(mesh);
+        return { mesh, fancy };
+      });
+      this.layers.push({ layer, batches, plain, material });
       total += layer.count * 2;
     }
     this.activeCount = total;
@@ -230,25 +246,32 @@ export class ParallaxScenery {
   setNeon(on: boolean): void {
     if (on === this.neon) return;
     this.neon = on;
-    for (let i = 0; i < this.meshes.length; i++) {
-      this.meshes[i].geometry = on ? this.fancyGeos[i] : this.plainGeos[i];
+    for (const { batches, plain } of this.layers) {
+      for (const { mesh, fancy } of batches) mesh.geometry = on ? fancy : plain;
     }
   }
 
   /** Reposition every prop into its streaming slot for the given travelled distance.
    *  `roadCenter` is the road's lateral centre at the player's distance — props are
    *  anchored to the ROAD (not the camera) so they never slide onto it at the edges. */
-  update(distance: number, roadCenter: number): void {
-    for (let li = 0; li < SCENERY.layers.length; li++) {
-      const layer = SCENERY.layers[li];
-      const mesh = this.meshes[li];
-      let n = 0;
+  update(distance: number, roadCenter: number, startBiome = 0): void {
+    const worldOffset = startBiome * BIOME_CYCLE.span;
+    for (const { layer, batches } of this.layers) {
+      const near = layer.kind === 'pylon';
+      for (const { mesh } of batches) mesh.count = 0;
       for (let side = -1; side <= 1; side += 2) {
         for (let i = 0; i < layer.count; i++) {
-          this.placeProp(mesh, n++, layer, i, side, distance, roadCenter);
+          const world = near
+            ? roadsideWorldAt(slotTrackDistance(distance, layer.parallax, layer.gap, i, SCENERY.behind) + worldOffset)
+            : 0;
+          const { mesh } = batches[world];
+          this.placeProp(mesh, mesh.count++, layer, i, side, distance, roadCenter);
         }
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      for (const { mesh } of batches) {
+        mesh.visible = mesh.count > 0;
+        if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+      }
     }
   }
 
@@ -272,9 +295,14 @@ export class ParallaxScenery {
 
   /** Free GPU resources (parity with the other renderers; called on teardown). */
   dispose(): void {
-    for (const m of this.meshes) m.removeFromParent();
-    for (const g of this.fancyGeos) g.dispose();
-    for (const g of this.plainGeos) g.dispose();
-    for (const m of this.mats) m.dispose();
+    for (const { batches, plain, material } of this.layers) {
+      for (const { mesh, fancy } of batches) {
+        mesh.removeFromParent();
+        mesh.dispose();
+        fancy.dispose();
+      }
+      plain.dispose();
+      material.dispose();
+    }
   }
 }

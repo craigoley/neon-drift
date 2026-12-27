@@ -688,7 +688,7 @@ function frame(now: number): void {
   if (zen) {
     zen.tick(controls.intent.steer, realDt);
     if (audio.started) {
-      const sound = zen.readSound();
+      const { sound } = zen;
       audio.updateMusic('zen', sound.speed, sound.world);
       audio.setSpeed(sound.speed * ZEN_MUSIC.engineRange);
       audio.setBiomeTone(sound.tone);

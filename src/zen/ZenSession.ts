@@ -10,7 +10,7 @@
  */
 
 import type { WebGLRenderer } from 'three';
-import { ZEN, ZEN_BIOMES, ZEN_HINT, ZEN_SECRET, ZEN_TUNNEL_SECRET, ZEN_LANDMARK, ZEN_SLIDE, ZEN_ARCH, ZEN_RING, type CarDef } from '../utils/constants';
+import { ZEN, ZEN_BIOMES, ZEN_WORLD_PLACES, ZEN_HINT, ZEN_SECRET, ZEN_TUNNEL_SECRET, ZEN_LANDMARK, ZEN_SLIDE, ZEN_ARCH, ZEN_RING, type CarDef } from '../utils/constants';
 import type { ZenMoment } from '../audio/AudioEngine';
 import { clamp, lerp, wrapToPi } from '../utils/math';
 import { createZenVehicle, updateZen, updateVertical } from './ZenVehicle';
@@ -30,6 +30,7 @@ import {
 import { crossedAnyOfType, LANDMARK_ARCH, LANDMARK_RING, type Landmark } from './ZenLandmarkModel';
 import { coveringTunnel, passedDeepPoint, tunnelReturnPortal } from './ZenTunnelPayoff';
 import { ZenRenderer } from './ZenRenderer';
+import { ZenPlaceSign } from './ZenPlaceSign';
 import { ZenLights } from './ZenLights';
 import { ZenHint } from './ZenHint';
 import { ZenMinimap } from './ZenMinimap';
@@ -207,7 +208,9 @@ export class ZenSession {
   private readonly _dbgBiome = createZenBiomeState();
 
   private readonly lights: ZenLights;
-  private readonly sound: ZenSound = { speed: 0, world: 0, tone: 0 };
+  private readonly sign: ZenPlaceSign;
+  /** What the soundtrack follows, as of the last tick. */
+  readonly sound: ZenSound = { speed: 0, world: 0, tone: 0 };
   private readonly soundBiome = createZenBiomeState();
 
   private readonly onKey: (e: KeyboardEvent) => void;
@@ -220,6 +223,7 @@ export class ZenSession {
     // Start resting ON the terrain so the car doesn't visibly rise from y=0 at spawn.
     this.v.y = heightAt(this.seed, this.v.x, this.v.z) + ZEN.rideHeight;
     this.renderer = new ZenRenderer(opts.renderer, this.seed, opts.car);
+    this.renderer.snapCamera(this.v); // start in the driving view, not on the way to it
     this.renderer.setGlow(opts.glow);
     this.renderer.setQuality(!opts.lowFx); // honour the persisted quality setting
 
@@ -289,6 +293,8 @@ export class ZenSession {
     // Live navigation radar in the top-right corner (the other corners hold EXIT + GAS/BRAKE).
     this.minimap = new ZenMinimap(this.overlay, this.seed);
 
+    this.sign = new ZenPlaceSign(this.overlay);
+
     // Secret-area warp: the full-screen fade overlay (appended LAST → on top of all overlay UI),
     // and the fixed secret region's return portal (deterministic — computed once).
     this.fader = document.createElement('div');
@@ -321,6 +327,7 @@ export class ZenSession {
   /** Advance one frame: drive the movement model with the shared `steer` + the Zen
    *  throttle, then render. Called by the composition root in place of the forward sim. */
   tick(steer: number, dt: number): void {
+    this.sense(dt);
     if (this.hintBox && this.hint.update(this.v.speed, dt)) {
       this.hintBox.classList.add('gone');
       this.hintBox = null;
@@ -430,6 +437,7 @@ export class ZenSession {
     if (crossedAnyOfType(this.seed, LANDMARK_ARCH, this.prevX, this.prevZ, this.v.x, this.v.z)) {
       this.boostT = ZEN_ARCH.boostSeconds;
       this.opts.onMoment('boost');
+      this.sign.reach('arch');
       this.v.speed = Math.max(this.v.speed, ZEN_ARCH.boostMaxSpeed * ZEN_ARCH.boostKickFrac);
     }
     // RING = RANDOM WARP: crossing a ring blinks you somewhere new. Main-world only (not inSecret),
@@ -458,14 +466,15 @@ export class ZenSession {
     this.minimap.update(this.v.x, this.v.z, this.v.heading, dt);
   }
 
-  /** What the soundtrack follows. Refills one object, so it can be asked every frame. */
-  readSound(): Readonly<ZenSound> {
+  /** Look at the world the car is in, for the soundtrack and the sign. */
+  private sense(dt: number): void {
     const { sound, soundBiome: b } = this;
     biomeAt(this.seed, this.v.x, this.v.z, b);
+    const world = b.blend < 0.5 ? b.from : b.to;
     sound.speed = clamp(this.v.speed / ZEN.maxSpeed, 0, 1);
-    sound.world = this.inSecret || this.inTunnelSpace ? ZEN_BIOMES.length : b.blend < 0.5 ? b.from : b.to;
+    sound.world = this.inSecret || this.inTunnelSpace ? ZEN_BIOMES.length : world;
     sound.tone = lerp(ZEN_BIOMES[b.from].audioTone, ZEN_BIOMES[b.to].audioTone, b.blend);
-    return sound;
+    this.sign.update(this.inSecret ? 'secret-void' : this.inTunnelSpace ? 'tunnel-deep' : ZEN_WORLD_PLACES[world], dt);
   }
 
   /** READ-ONLY live snapshot for the validation sweep (window.__neonDebug.zen). No setters, no
@@ -503,6 +512,7 @@ export class ZenSession {
     this.slideU = 0;
     this.slideLat = 0;
     this.opts.onMoment('slide');
+    this.sign.reach('slide');
     this.v.speed = Math.max(this.v.speed, ZEN_SLIDE.launchSpeed); // the catapult imparts launch speed
     this.onSlide = true;
     this.renderer.showSlide(this.slide);
@@ -569,6 +579,7 @@ export class ZenSession {
   private startRandomWarp(): void {
     this.pendingDest = randomWarpDestination(this.v.x, this.v.z);
     this.startWarp('random');
+    this.sign.reach('ring');
   }
 
   /** Start the fade; the teleport happens at its opaque midpoint. */

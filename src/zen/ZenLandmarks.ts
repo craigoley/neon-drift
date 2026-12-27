@@ -15,7 +15,9 @@
  */
 
 import * as THREE from 'three';
-import { ZEN_LANDMARK, ZEN_TUNNEL_VISUAL } from '../utils/constants';
+import { ZEN_FORMS, ZEN_LANDMARK, ZEN_TUNNEL_VISUAL } from '../utils/constants';
+import { landmarkShapes, landmarkVeils, tunnelSkin } from './ZenLandmarkForms';
+import { BeamMaterial, NeonMaterial, TubeMaterial, VeilMaterial } from './ZenNeon';
 import { smoothstep } from './ZenNoise';
 import { heightAt } from './ZenHeight';
 import { deflectPoint } from './ZenWorld';
@@ -48,8 +50,12 @@ import {
 
 interface Active {
   landmark: Landmark;
-  mesh: THREE.LineSegments;
-  material: THREE.LineBasicMaterial;
+  /** The structure: solid with strips of light, or the lines of the tunnel's tube. */
+  mesh: THREE.Mesh | THREE.LineSegments;
+  material: NeonMaterial | THREE.LineBasicMaterial;
+  /** What belongs to the structure and moves with it: a tunnel's mouths, the surface in an
+   *  opening, a beam of light. */
+  parts: THREE.Mesh<THREE.BufferGeometry, NeonMaterial | TubeMaterial | VeilMaterial | BeamMaterial>[];
   baseColor: THREE.Color;
   /** True for vertex-coloured meshes (the tunnel tube): the reach-glow brightens by SCALING
    *  material.color above white (×>1) rather than lerping a flat base toward white — so the per-vertex
@@ -85,6 +91,10 @@ export class ZenLandmarks {
   private seed: number;
   /** Shared base geometry per type (built once; every instance references it). */
   private readonly geo: THREE.BufferGeometry[];
+  private readonly tunnelMouths: THREE.BufferGeometry;
+  private readonly tunnelSkin = tunnelSkin();
+  private readonly veils: Array<THREE.BufferGeometry | null>;
+  private readonly beam = beamGeometry();
   /** Shared unit ANNULUS (outer radius 1, in local XY) for the gate ripple — a filled ring you
    *  drive through; additive + bloom make it flare. */
   private readonly rippleGeo: THREE.RingGeometry;
@@ -102,7 +112,10 @@ export class ZenLandmarks {
     this.scene = scene;
     this.seed = seed;
     // Indexed by LandmarkType (ring, arch, gateway, vista, tunnel).
-    this.geo = [this.buildRing(), this.buildArch(), this.buildGateway(), this.buildVista(), this.buildTunnel()];
+    this.geo = landmarkShapes();
+    this.tunnelMouths = this.geo[LANDMARK_TUNNEL];
+    this.geo[LANDMARK_TUNNEL] = this.buildTunnel();
+    this.veils = landmarkVeils();
     // Unit annulus (outer 1) in local XY for the gate ripple.
     this.rippleGeo = new THREE.RingGeometry(ZEN_LANDMARK.gateRippleInnerRatio, 1, ZEN_LANDMARK.gateSegments);
     // The cyan tunnel road (shared across tunnel instances).
@@ -126,14 +139,7 @@ export class ZenLandmarks {
     this.seed = seed;
     this.hasPrevCar = false;
     for (const a of this.active.values()) {
-      a.mesh.removeFromParent();
-      a.material.dispose();
-      if (a.gateMesh) a.gateMesh.removeFromParent();
-      if (a.gateMaterial) a.gateMaterial.dispose();
-      if (a.floorMesh) a.floorMesh.removeFromParent();
-      if (a.floorMaterial) a.floorMaterial.dispose();
-      if (a.decorMesh) { a.decorMesh.removeFromParent(); a.decorMesh.geometry.dispose(); }
-      if (a.decorMaterial) a.decorMaterial.dispose();
+      this.remove(a);
     }
     this.active.clear();
   }
@@ -153,14 +159,7 @@ export class ZenLandmarks {
         if (inRange[i].id === id) { found = true; break; }
       }
       if (!found) {
-        a.mesh.removeFromParent();
-        a.material.dispose();
-        if (a.gateMesh) a.gateMesh.removeFromParent();
-        if (a.gateMaterial) a.gateMaterial.dispose();
-        if (a.floorMesh) a.floorMesh.removeFromParent();
-        if (a.floorMaterial) a.floorMaterial.dispose();
-        if (a.decorMesh) { a.decorMesh.removeFromParent(); a.decorMesh.geometry.dispose(); }
-        if (a.decorMaterial) a.decorMaterial.dispose();
+        this.remove(a);
         this.active.delete(id);
       }
     }
@@ -227,6 +226,7 @@ export class ZenLandmarks {
         ZEN_LANDMARK.drawRadius,
         dist,
       );
+      for (const part of a.parts) part.material.opacity = a.material.opacity;
       // The tunnel road + the wall crystals fade with the tube (same distance emerge).
       if (a.floorMaterial) a.floorMaterial.opacity = a.material.opacity;
       if (a.decorMaterial) a.decorMaterial.opacity = a.material.opacity;
@@ -278,22 +278,50 @@ export class ZenLandmarks {
     return this._resolve;
   }
 
+  private remove(a: Active): void {
+    a.mesh.removeFromParent();
+    a.material.dispose();
+    if (a.gateMesh) a.gateMesh.removeFromParent();
+    if (a.gateMaterial) a.gateMaterial.dispose();
+    if (a.floorMesh) a.floorMesh.removeFromParent();
+    if (a.floorMaterial) a.floorMaterial.dispose();
+    if (a.decorMesh) { a.decorMesh.removeFromParent(); a.decorMesh.geometry.dispose(); }
+    if (a.decorMaterial) a.decorMaterial.dispose();
+    for (const part of a.parts) part.material.dispose();
+  }
+
   private spawn(lm: Landmark): void {
     const colorHex = LANDMARK_COLORS[lm.type];
     // The TUNNEL tube carries a per-vertex depth GRADIENT (cyan→violet→gold) + magenta decor crystals,
     // so its material is WHITE with vertexColors on (the gradient rides the vertex attribute). The
     // reach-pulse then BRIGHTENS the gradient by scaling material.color above white (see update()).
     const vertexLit = lm.type === LANDMARK_TUNNEL;
-    const material = new THREE.LineBasicMaterial({
-      color: vertexLit ? 0xffffff : colorHex,
-      vertexColors: vertexLit,
-      transparent: true,
-      opacity: 1,
-      fog: false, // a beacon — reads on the horizon through the haze
-      depthWrite: false,
-    });
+    // (None of these materials has fog: a beacon reads on the horizon through the haze.)
+    let mesh: Active['mesh'];
+    let material: Active['material'];
+    if (vertexLit) {
+      material = new THREE.LineBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, fog: false, depthWrite: false });
+      mesh = new THREE.LineSegments(this.geo[lm.type], material);
+    } else {
+      material = new NeonMaterial(colorHex);
+      mesh = new THREE.Mesh(this.geo[lm.type], material);
+    }
+    const parts: Active['parts'] = [];
+    const veil = this.veils[lm.type];
+    if (veil) parts.push(new THREE.Mesh(veil, new VeilMaterial(colorHex, VEIL_DEEP[lm.type]!)));
+    if (lm.type === LANDMARK_TUNNEL) {
+      parts.push(new THREE.Mesh(this.tunnelMouths, new NeonMaterial(colorHex)), new THREE.Mesh(this.tunnelSkin, new TubeMaterial()));
+    }
+    if (lm.type === LANDMARK_VISTA) {
+      parts.push(new THREE.Mesh(this.beam, new BeamMaterial(colorHex)));
+      parts[parts.length - 1].position.y = ZEN_LANDMARK.vistaHeight;
+    }
+    for (const part of parts) {
+      part.frustumCulled = false;
+      if (part.material.blending === THREE.AdditiveBlending) part.renderOrder = 1; // over the solid parts
+      mesh.add(part);
+    }
     const groundY = heightAt(this.seed, lm.x, lm.z);
-    const mesh = new THREE.LineSegments(this.geo[lm.type], material);
     mesh.position.set(lm.x, groundY, lm.z);
     mesh.rotation.y = lm.rotationY;
     mesh.scale.setScalar(lm.scale);
@@ -374,6 +402,7 @@ export class ZenLandmarks {
       landmark: lm,
       mesh,
       material,
+      parts,
       baseColor: new THREE.Color(vertexLit ? 0xffffff : colorHex),
       vertexLit,
       pulseT: -1,
@@ -391,123 +420,19 @@ export class ZenLandmarks {
 
   dispose(): void {
     for (const a of this.active.values()) {
-      a.mesh.removeFromParent();
-      a.material.dispose();
-      if (a.gateMesh) a.gateMesh.removeFromParent();
-      if (a.gateMaterial) a.gateMaterial.dispose();
-      if (a.floorMesh) a.floorMesh.removeFromParent();
-      if (a.floorMaterial) a.floorMaterial.dispose();
-      if (a.decorMesh) { a.decorMesh.removeFromParent(); a.decorMesh.geometry.dispose(); }
-      if (a.decorMaterial) a.decorMaterial.dispose();
+      this.remove(a);
     }
     this.active.clear();
     for (const g of this.geo) g.dispose();
     this.rippleGeo.dispose();
     this.tunnelFloorGeo.dispose();
+    this.tunnelMouths.dispose();
+    this.tunnelSkin.dispose();
+    for (const veil of this.veils) veil?.dispose();
+    this.beam.dispose();
   }
 
   // --- geometry builders (local space, before the per-landmark scale; base sits at y=0) ---
-
-  /** ARCH — two pillars (along local X) + a bowed top beam; you drive THROUGH along local Z. */
-  private buildArch(): THREE.BufferGeometry {
-    const p: number[] = [];
-    const line = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) =>
-      p.push(ax, ay, az, bx, by, bz);
-    const H = ZEN_LANDMARK.archHeight;
-    const W = ZEN_LANDMARK.archHalfWidth;
-    const pr = ZEN_LANDMARK.archPillarRadius;
-    const rise = ZEN_LANDMARK.archRise;
-    for (const sx of [-W, W]) {
-      for (const dz of [-pr, pr]) line(sx, 0, dz, sx, H, dz); // pillar verticals (front/back)
-      line(sx, H, -pr, sx, H, pr); // pillar top cap
-    }
-    // Bowed top beam (two arcs at z = ±pr), a polyline rising `rise` at the centre.
-    const N = ZEN_LANDMARK.archBeamSegments;
-    for (const dz of [-pr, pr]) {
-      let px: number = -W;
-      let py: number = H;
-      for (let i = 1; i <= N; i++) {
-        const t = i / N;
-        const x = -W + 2 * W * t;
-        const y = H + rise * Math.sin(Math.PI * t);
-        line(px, py, dz, x, y, dz);
-        px = x;
-        py = y;
-      }
-    }
-    return ZenLandmarks.lineGeo(p);
-  }
-
-  /** GATEWAY — a COLOSSAL double arch (the bigger drive-through). Two pillars + a bowed beam, plus
-   *  an inner frame, at gateway dimensions; you drive THROUGH along local Z (reuses the #126 reward). */
-  private buildGateway(): THREE.BufferGeometry {
-    const p: number[] = [];
-    const line = (ax: number, ay: number, az: number, bx: number, by: number, bz: number) =>
-      p.push(ax, ay, az, bx, by, bz);
-    const H = ZEN_LANDMARK.gatewayHeight;
-    const W = ZEN_LANDMARK.gatewayHalfWidth;
-    const pr = ZEN_LANDMARK.gatewayPillarRadius;
-    const rise = ZEN_LANDMARK.gatewayRise;
-    const N = ZEN_LANDMARK.archBeamSegments;
-    // Outer frame + an inner frame → a grand double portal.
-    for (const k of [1, ZEN_LANDMARK.gatewayInnerScale]) {
-      const w = W * k;
-      const h = H * k;
-      const r = rise * k;
-      for (const sx of [-w, w]) {
-        for (const dz of [-pr, pr]) line(sx, 0, dz, sx, h, dz);
-        line(sx, h, -pr, sx, h, pr);
-      }
-      for (const dz of [-pr, pr]) {
-        let px: number = -w;
-        let py: number = h;
-        for (let i = 1; i <= N; i++) {
-          const t = i / N;
-          const x = -w + 2 * w * t;
-          const y = h + r * Math.sin(Math.PI * t);
-          line(px, py, dz, x, y, dz);
-          px = x;
-          py = y;
-        }
-      }
-    }
-    return ZenLandmarks.lineGeo(p);
-  }
-
-  /** VISTA — a raised flat-topped MESA you drive ONTO for the view: a rim circle at ground, a deck
-   *  circle at the top, radial slope lines between, and a crown ring marking the overlook. The car
-   *  rides the matching raised drivable surface (ZenLandmarkSurface). */
-  private buildVista(): THREE.BufferGeometry {
-    const p: number[] = [];
-    const R = ZEN_LANDMARK.vistaRadius;
-    const topR = ZEN_LANDMARK.vistaTopRadius;
-    const H = ZEN_LANDMARK.vistaHeight;
-    const n = ZEN_LANDMARK.vistaSegments;
-    const circle = (rad: number, y: number) => {
-      let px = rad;
-      let pz = 0;
-      for (let i = 1; i <= n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        const x = Math.cos(a) * rad;
-        const z = Math.sin(a) * rad;
-        p.push(px, y, pz, x, y, z);
-        px = x;
-        pz = z;
-      }
-    };
-    circle(R, 0); // rim where the mesa meets the terrain
-    circle(topR, H); // the flat deck edge
-    circle(topR * ZEN_LANDMARK.vistaInnerRingRatio, H); // an inner deck ring
-    circle(topR * ZEN_LANDMARK.vistaCrownRingRatio, H + ZEN_LANDMARK.vistaCrownRise); // a low crown marker
-    // Radial slope lines (rim → deck) every few segments.
-    for (let i = 0; i < n; i += 3) {
-      const a = (i / n) * Math.PI * 2;
-      const c = Math.cos(a);
-      const s = Math.sin(a);
-      p.push(R * c, 0, R * s, topR * c, H, topR * s);
-    }
-    return ZenLandmarks.lineGeo(p);
-  }
 
   /** Local floor Y at axial position z: the SHARED tunnelDepthFactor (ONE definition with the followed
    *  drivable surface — ZenLandmarkSurface — so the car sits exactly on this road). Full depth through
@@ -687,28 +612,6 @@ export class ZenLandmarks {
     return ZenLandmarks.lineGeo(p, c);
   }
 
-  /** RING / PORTAL — a vertical neon ring (hole faces ±Z) you drive through; bottom dips below
-   *  ground (hidden), the ground-level opening is wide. A double ring reads as a portal frame. */
-  private buildRing(): THREE.BufferGeometry {
-    const p: number[] = [];
-    const R = ZEN_LANDMARK.ringRadius;
-    const cy = R * ZEN_LANDMARK.ringCentreFactor;
-    const n = ZEN_LANDMARK.ringSegments;
-    for (const rad of [R, R * ZEN_LANDMARK.ringInnerRatio]) {
-      let px: number = rad;
-      let py: number = cy;
-      for (let i = 1; i <= n; i++) {
-        const a = (i / n) * Math.PI * 2;
-        const x = Math.cos(a) * rad;
-        const y = cy + Math.sin(a) * rad;
-        p.push(px, py, 0, x, y, 0);
-        px = x;
-        py = y;
-      }
-    }
-    return ZenLandmarks.lineGeo(p);
-  }
-
   private static lineGeo(positions: number[], colors?: number[]): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -727,3 +630,16 @@ const LANDMARK_COLORS: Record<LandmarkType, number> = {
   [LANDMARK_VISTA]: ZEN_LANDMARK.vistaColor,
   [LANDMARK_TUNNEL]: ZEN_LANDMARK.tunnelColor,
 };
+
+/** The second colour of the surface in an opening. */
+const VEIL_DEEP: Partial<Record<LandmarkType, number>> = {
+  [LANDMARK_RING]: ZEN_FORMS.ringDeep,
+  [LANDMARK_GATEWAY]: ZEN_FORMS.gatewayDeep,
+  [LANDMARK_TUNNEL]: ZEN_FORMS.tunnelDeep,
+};
+
+/** The column that BeamMaterial lights. */
+function beamGeometry(): THREE.BufferGeometry {
+  const { beamRadius: r, beamHeight: h, beamSegments: n } = ZEN_FORMS;
+  return new THREE.CylinderGeometry(r, r, h, n, 1, true).translate(0, h / 2, 0);
+}

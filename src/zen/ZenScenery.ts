@@ -18,6 +18,7 @@
 import * as THREE from 'three';
 import { SCENERY, ZEN } from '../utils/constants';
 import { fancyGeometry, plainGeometry } from '../rendering/ParallaxScenery';
+import { clearProps } from './ZenClearing';
 import { ZenChunkField, maxActiveChunks } from './ZenWorld';
 import { heightAt } from './ZenHeight';
 
@@ -39,7 +40,7 @@ export class ZenScenery {
   constructor(scene: THREE.Scene, seed: number) {
     this.seed = seed;
     const kinds = SCENERY.layers.length;
-    this.field = new ZenChunkField(this.seed, ZEN.chunkRadius, kinds);
+    this.field = new ZenChunkField(this.seed, ZEN.chunkRadius, kinds, clearProps);
     // Worst case all active props are one kind, so size each kind's pool to the WHOLE
     // active budget. Draw calls stay = kinds (one InstancedMesh each) regardless.
     this.capacity = maxActiveChunks(ZEN.chunkRadius) * ZEN.propsPerChunk;

@@ -124,11 +124,14 @@ export class ZenChunkField {
   private seed: number;
   private readonly radius: number;
   private readonly kinds: number;
+  /** What stands in a chunk. */
+  private readonly source: typeof chunkProps;
   private carCx = NaN;
   private carCz = NaN;
 
-  constructor(seed: number, radius: number, kinds: number) {
+  constructor(seed: number, radius: number, kinds: number, source: typeof chunkProps = chunkProps) {
     this.seed = seed;
+    this.source = source;
     this.radius = radius;
     this.kinds = kinds;
   }
@@ -167,7 +170,7 @@ export class ZenChunkField {
         const ccz = cz + dz;
         const id = `${ccx},${ccz}`;
         if (!this.loaded.has(id)) {
-          this.loaded.set(id, { cx: ccx, cz: ccz, props: chunkProps(this.seed, ccx, ccz, this.kinds) });
+          this.loaded.set(id, { cx: ccx, cz: ccz, props: this.source(this.seed, ccx, ccz, this.kinds) });
         }
       }
     }

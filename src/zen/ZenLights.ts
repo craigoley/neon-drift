@@ -8,9 +8,10 @@
 
 import { SCENERY, ZEN, ZEN_LIGHTS } from '../utils/constants';
 import { wrapToPi } from '../utils/math';
+import { clearProps } from './ZenClearing';
 import { landmarksInRadius, type Landmark } from './ZenLandmarkModel';
 import { drivableSurfaceY } from './ZenLandmarkSurface';
-import { chunkProps, deflectPoint, propSolidRadius, worldToChunk } from './ZenWorld';
+import { deflectPoint, propSolidRadius, worldToChunk } from './ZenWorld';
 
 const { maxLights } = ZEN_LIGHTS;
 
@@ -147,7 +148,7 @@ export class ZenLights {
     const cz = worldToChunk(z, ZEN.chunkSize);
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
-        for (const prop of chunkProps(this.seed, cx + dx, cz + dz, SCENERY.layers.length)) {
+        for (const prop of clearProps(this.seed, cx + dx, cz + dz, SCENERY.layers.length)) {
           ({ x, z } = deflectPoint(x, z, prop.x, prop.z, propSolidRadius(prop) + ZEN_LIGHTS.propClearance));
         }
       }

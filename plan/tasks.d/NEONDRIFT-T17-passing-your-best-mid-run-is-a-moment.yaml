@@ -1,0 +1,95 @@
+- id: NEONDRIFT-T17
+  title: "run: passing your best score mid-run shows NEW BEST! and plays its own fanfare"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one moment across the loop, the sound engine and the tuning table (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/main.ts
+    - src/audio/AudioEngine.ts
+    - src/utils/constants.ts
+    - src/utils/newBest.ts
+    - src/utils/__tests__/new_best.test.ts
+  design: |
+    In a Classic run nothing happens when the live score passes the player's saved best. The HUD keeps reading
+    "best 12000" while the score climbs past it, and the player learns it was a new best only on the WIPEOUT screen.
+    A ghost race shows "GHOST BEATEN!" with no sound; a plain run shows nothing at all.
+    1. New pure module src/utils/newBest.ts (no DOM, no three) exports
+       `crossedBest(score: number, best: number, shown: boolean): boolean`. It is true only when `shown` is false,
+       `best > 0` and `score > best`. A first-ever run (best 0) never fires, so the toast never says NEW BEST at 1 point.
+    2. In src/utils/constants.ts, in the AUDIO table next to milestoneHz, add
+       `newBestHz: [660, 880, 1320, 1760] as readonly number[]`: one note more than the milestone fanfare, because a new
+       best is rarer than a milestone.
+    3. In src/audio/AudioEngine.ts add `playNewBest(): void`. It plays newBestHz the way playMilestone plays
+       milestoneHz (same gain, gap, decay and stop). Put the shared note loop in one private helper if that is simpler;
+       playMilestone must still play milestoneHz.
+    4. In src/main.ts add a run latch `let newBestShown = false;` next to ghostBeaten, and reset it in setupRunGhost
+       where ghostBeaten is reset. In frame(), after the sub-step loop, when `playing && !mpActive && !botActive &&
+       !isSlalom(game)` and `crossedBest(game.score.score, leaderboard.bestRun().score, newBestShown)`, set the latch
+       and mark the frame as a new best. The new best wins over the milestone, biome and objective toast that frame:
+       before the existing `const toast = milestoneLabel ? ...` chain, when the frame is a new best call
+       `hud.showToast('NEW BEST!', CSS_PALETTE.ahead)` (keep that call on one line), and run the existing chain only
+       when it is not. The green already means "good" in races and done objectives; never orange or red, which mean
+       danger, and not cyan, the player's car. Add CSS_PALETTE to the './utils/constants' import. For a new best also
+       call `screenFx.pulsePickup(CSS_PALETTE.ahead)` so the whole screen glows once, and, when audio.started, call
+       `audio.playNewBest()`. Leave the chain's own entries as they are, numbers passed through cssHex: the
+       milestone, biome and objective toasts keep their text, colour and sound when no new best happens that frame.
+    Daily Slalom, VS Computer, 2P Race and Zen get no new-best toast: the Daily best lives on the Daily screen, races
+    have no saved best, and Zen bypasses this loop. Nothing in src/game/ changes, and no score, credit, mission or saved
+    value changes; leaderboard.bestRun() is only read, and it does not change mid-run because the board is written at
+    the crash. A player with sound off still sees the toast and the glow; a player who asked for less motion gets no
+    shake from it, because it adds none.
+    src/utils/__tests__/new_best.test.ts tests crossedBest with these exact titles:
+    "NEONDRIFT-T17 crossedBest fires when the score first passes a saved best",
+    "NEONDRIFT-T17 crossedBest does not fire again once shown",
+    "NEONDRIFT-T17 crossedBest stays quiet with no saved best".
+    INVARIANT milestone-toast-kept: a milestone with no new best that frame still shows its label in magenta.
+  acceptance:
+    - claim: "The first time the live score passes a saved best, the run marks a new best."
+      proof: "unit test: NEONDRIFT-T17 crossedBest fires when the score first passes a saved best"
+    - claim: "The new best fires once per run, not on every frame after it."
+      proof: "unit test: NEONDRIFT-T17 crossedBest does not fire again once shown"
+    - claim: "frame() in src/main.ts calls crossedBest, so the toast comes from the game loop and not only from the test."
+      proof: "grep: crossedBest( in src/main.ts"
+    - claim: "The run shows NEW BEST! as its toast."
+      proof: "grep: showToast('NEW BEST!' in src/main.ts"
+    - claim: "A new best plays its own fanfare."
+      proof: "grep: audio.playNewBest( in src/main.ts"
+    - claim: "The sound engine has its own new-best fanfare method, playNewBest, beside playMilestone."
+      proof: "grep: playNewBest(): void in src/audio/AudioEngine.ts"
+    - claim: "A first-ever run, with no saved best, shows no new-best toast."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T17 crossedBest stays quiet with no saved best"
+    - claim: "invariant:milestone-toast-kept a milestone still shows its label in magenta."
+      kind: guard
+      proof: "grep: text: milestoneLabel, color: PALETTE.magenta in src/main.ts"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something. "A close pass, a pickup, a milestone, a new best and a
+    wipeout each have their own look and sound, and a rare one feels bigger than a common one."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in a Classic run, the moment the score passes their best, "NEW BEST!" lights up in green,
+    the screen glows once and a four-note fanfare plays, one note longer than a milestone. They know they are on a record
+    run while it is still going, which is the reason to push for one more pass.
+    Settled by lookup: is this already filed or built? -> no; the only "NEW BEST!" is the badge on the WIPEOUT screen
+    (src/ui/Shell.ts), mid-run main.ts toasts only milestones, NEW BIOME, objectives and GHOST BEATEN!, and no shard in
+    plan/tasks.d nor the open PRs #317-#321 (crash key, start menu, Zen hint, closest mission, miles in toasts) touches it.
+    Settled by lookup: do goals 1-7 still have open work? -> no; T2-T9 are merged, T11-T14 are open in #317-#320, and the
+    roadmap marks goals 5 and 7 built.
+    Settled by lookup: what is left of goal 8? -> the miles part is filed as T15/T16 in #321; the close pass (near-miss
+    crescendo), pickup (glow and chime), milestone (toast and fanfare) and wipeout (flash, shards, crash sound) each have a
+    look and sound in src/main.ts, and the new best is the one moment with neither.
+    Settled by lookup: does the best change during a run? -> no; leaderboard.submit runs only in the crash block of
+    src/main.ts, and the HUD already reads leaderboard.bestRun() every frame.
+    Settled by lookup: which colour? -> CSS_PALETTE.ahead (#39ff14), already used for good news; the roadmap's "Always
+    true" keeps orange and red for danger and cyan for the player's car (src/utils/constants.ts).
+    Settled by lookup: does an existing test change? -> no; no test calls showToast, the toast chain or AudioEngine's
+    fanfares (shell tests stub AudioEngine with setEnabled and setMuted only).
+    Settled by lookup: does it touch scoring, saved progress or determinism? -> no; it only reads the score and the
+    saved best, and nothing in src/game/ changes.
+    Roadmap goal 9 ("NEW BIOME" names the world) edits the same toast chain in src/main.ts, so it is left for the round
+    after this one rather than filed beside it.

@@ -1,0 +1,72 @@
+- id: NEONDRIFT-T20
+  title: "run: entering a new world names it, such as MIDNIGHT or TOXIC, not NEW BIOME"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule across the game loop and a new pure helper in src/utils (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/main.ts
+    - src/utils/biomeName.ts
+    - src/utils/__tests__/biome_name.test.ts
+  design: |
+    When a run crosses into the next world, src/main.ts shows the toast `{ text: 'NEW BIOME', color: PALETTE.cyan,
+    fanfare: true }`. The player is told that something changed but never which world they are in, although every entry
+    of BIOMES in src/utils/constants.ts already carries a displayName (Sunset, Midnight, Toxic, Dawn).
+    Milestones.ts sets lastEvents.biomeChanged when game.biome.from moves to a new index, so on that frame
+    game.biome.from is the world just entered.
+    1. New pure module src/utils/biomeName.ts (no DOM, no three; it imports only BIOMES from './constants') exports
+       `biomeToastLabel(index: number): string`. It wraps the index into 0..BIOMES.length-1 the same way Biome.ts
+       does (`((index % n) + n) % n`, so a negative or too-large index still names a real world) and returns that
+       entry's displayName in upper case: 'SUNSET', 'MIDNIGHT', 'TOXIC', 'DAWN'. None is longer than 'NEW BIOME', so
+       the toast (white-space: nowrap) fits on a phone exactly as today.
+    2. In src/main.ts import biomeToastLabel from './utils/biomeName' and, in the toast chain, replace the text
+       'NEW BIOME' with `biomeToastLabel(game.biome.from)`. Keep that entry on one line, and keep its colour, its
+       fanfare and its place in the priority order (milestone > biome > objective). Change nothing else in the chain.
+    A run that starts in a chosen starting world already gets the biome toast on its first frame (lastBiomeFrom starts
+    at 0); it now names that world, which is the point of goal 9. Nothing in src/game/ changes, so recorded runs,
+    the daily course and the ghost stay valid. No CSS, sound or colour changes. A player with sound off or less motion
+    sees the same toast, because it adds no sound and no motion.
+    src/utils/__tests__/biome_name.test.ts tests biomeToastLabel with these exact titles:
+    "NEONDRIFT-T20 biomeToastLabel names every world in upper case",
+    "NEONDRIFT-T20 biomeToastLabel wraps an index past the last world".
+    INVARIANT biome-fanfare-kept: entering a world still plays the milestone fanfare and shows the toast in cyan.
+  acceptance:
+    - claim: "biomeToastLabel returns each world's display name in upper case, e.g. MIDNIGHT for index 1."
+      proof: "unit test: NEONDRIFT-T20 biomeToastLabel names every world in upper case"
+    - claim: "biomeToastLabel wraps an index past the last world (or below zero) to a real world's name."
+      proof: "unit test: NEONDRIFT-T20 biomeToastLabel wraps an index past the last world"
+    - claim: "The game loop names the world just entered, so the rule runs in the game and not only in the test."
+      proof: "grep: biomeToastLabel(game.biome.from) in src/main.ts"
+    - claim: "invariant:biome-fanfare-kept the world toast is still cyan and still plays the fanfare."
+      kind: guard
+      proof: "grep: biomeToastLabel(game.biome.from), color: PALETTE.cyan, fanfare: true in src/main.ts"
+  rationale: |
+    Roadmap goal 9 (decided): every world is a place. "Entering one names it, where the game now says only
+    'NEW BIOME'."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: when the sky and grid change mid-run, the banner reads MIDNIGHT, TOXIC, DAWN or SUNSET
+    instead of NEW BIOME, so they learn the worlds by name and can tell how far a run took them; the start-world
+    reward on the missions page ("Start in Toxic") now matches what the run says.
+    Settled by lookup: is this already filed or built? -> no; src/main.ts on main still has `text: 'NEW BIOME'`, no
+    shard in plan/tasks.d names biomes, and the open PRs #325 (NEONDRIFT-T17, new best) and #326 (NEONDRIFT-T16,
+    missions page) do not change the biome toast. NEONDRIFT-T17's rationale left goal 9 "for the round after this one".
+    Settled by lookup: are goals 1-8 done or already in flight? -> goals 1-7 have no open work (T2-T9, T11-T14 merged);
+    goal 8's remaining parts are T15 (merged), T16 and T17 (open PRs), and the queued less-motion shards T18 and T19
+    cover goal 5. So goal 9 is the earliest goal with unfiled work.
+    Settled by lookup: is there a name to show? -> yes; BiomeDef has displayName in src/utils/constants.ts, already
+    used on the missions page as `Start in ${BIOMES[...].displayName}` in src/main.ts.
+    Settled by lookup: which index is the world just entered? -> game.biome.from; src/game/Milestones.ts sets
+    events.biomeChanged when biomeFrom differs from ms.lastBiomeFrom.
+    Settled by lookup: does an existing test change? -> no; src/game/__tests__/milestones.test.ts checks only the
+    biomeChanged flag, and no e2e spec or unit test contains "NEW BIOME".
+    Settled by lookup: does it touch the simulation or saved runs? -> no; only the presentation in src/main.ts reads
+    the index.
+    Merge note: NEONDRIFT-T17 (#325) edits the same toast chain in src/main.ts but keeps its entries as they are; this
+    task changes only the one biome line, so whichever lands second rebases a single line.
+    The other half of goal 9 (each world's own roadside shapes and horizon) is a larger rendering change
+    (src/rendering/BiomeView.ts changes colours only) and is left for a later round.

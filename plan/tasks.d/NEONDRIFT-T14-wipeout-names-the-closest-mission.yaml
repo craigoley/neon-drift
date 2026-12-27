@@ -1,0 +1,78 @@
+- id: NEONDRIFT-T14
+  title: "crash screen: name the mission the player is closest to and how much is left"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/Shell.ts
+    - src/style.css
+    - src/ui/__tests__/crash_next_mission.test.ts
+    - e2e/visual.spec.ts-snapshots/wipeout-chromium-linux.png
+  design: |
+    After a run the WIPEOUT screen only celebrates a mission that was just finished. The progress toward the three active
+    missions shows only on the MISSIONS page (renderMissions in src/ui/Shell.ts), so a player who wants one more run is not
+    told what is next to aim for.
+    1. In src/ui/Shell.ts export a pure function `nearestMission(views: readonly MissionView[]): MissionView | null`. It
+       skips a view that is done or has `have <= 0`, and returns the one with the largest `have / need`. On a tie the
+       earlier one wins. With nothing left it returns null.
+    2. In buildCrash add `<p class="shell-crash-next"></p>` right after `.shell-crash-target`, and cache it in the
+       constructor as the other crash nodes are.
+    3. In showCrash read `this.opts.missions?.active()`. main.ts commits the run before it calls showCrash, and active()
+       reads the live state, so the counts already include this run. When nearestMission gives a view, write
+       `NEXT: <label> · <left> to go`, where left is fmtNum(need - Math.floor(have)), and show the line. Otherwise empty it
+       and hide it with display 'none', as renderPlacement does with the target line.
+    4. In src/style.css add `.shell-crash-next` to the selector list of the `.shell-crash-target` rule, so the line reads
+       like the chase line above it.
+    5. src/ui/__tests__/crash_next_mission.test.ts runs under jsdom (`// @vitest-environment jsdom`). It tests
+       nearestMission directly, and builds a Shell with a `missions` option whose active() returns fixed views.
+    Change nothing in src/main.ts, src/state/ or src/game/: no mission, count, credit or saved value changes. The visual
+    baseline is a fresh seed-21 crash with no mission begun, so the line stays hidden there. If the Playwright smoke still
+    reports a changed `wipeout` picture, follow CLAUDE.md: look at `wipeout-actual.png` from that run and commit it as
+    e2e/visual.spec.ts-snapshots/wipeout-chromium-linux.png in the same pull request.
+    INVARIANT no-goal-before-progress: a crash with no mission begun, or a Shell made without missions, shows no next line.
+    INVARIANT celebration-kept: the MISSION COMPLETE, RANK UP and UNLOCKED lines still show in their own block.
+  acceptance:
+    - claim: "After a crash the WIPEOUT screen names the closest mission and how many are left."
+      proof: "unit test: NEONDRIFT-T14 the wipeout screen names the closest mission and how much is left"
+    - claim: "The closest mission is the one with the largest share done, skipping finished ones."
+      proof: "unit test: NEONDRIFT-T14 nearestMission picks the largest share done and skips finished ones"
+    - claim: "showCrash in src/ui/Shell.ts calls nearestMission, so the next line comes from the program and not only from the test."
+      proof: "grep: nearestMission( in src/ui/Shell.ts"
+    - claim: "The next line is styled like the chase line."
+      proof: "grep: shell-crash-next in src/style.css"
+    - claim: "invariant:no-goal-before-progress no next line shows when no mission has begun."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T14 no next line when no mission has begun"
+    - claim: "invariant:celebration-kept the completed-mission lines keep their own block."
+      kind: guard
+      proof: "grep: shell-crash-mission-line in src/ui/Shell.ts"
+  rationale: |
+    Roadmap goal 6 (decided): a clear next goal. "The screen after a run shows the one mission or rank the player is
+    closest to and how much is left. Today that is only on the missions page."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on the WIPEOUT screen, above PLAY AGAIN, a line such as "NEXT: Thread 25 near-misses · 7 to
+    go" tells them what the next run can finish, without opening MISSIONS.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d puts mission progress on the crash
+    screen, open PRs #313-#315 cover the start menu, the crash key, the Zen hint and WebGL, and showCrash in
+    src/ui/Shell.ts shows only completions passed from main.ts (MISSION COMPLETE / RANK UP / UNLOCKED).
+    Settled by lookup: do goals 1-5 have open work? -> each is built or in flight; the crash, pause, start and Zen hints
+    branch on isTouch (src/ui/Shell.ts, src/zen/ZenSession.ts) and T6 is merged (goal 1), T3 is open in #315 and
+    connect failures already get a plain message in src/net/connectionStatus.ts (goal 2), T7 and T9 are merged and
+    T11-T13 are open in #313 (goal 3), src/game/__tests__/determinism.test.ts and replay.test.ts guard the seed (goal 4),
+    and the roadmap marks goal 5 built.
+    Settled by lookup: mission or rank? -> mission; a rank is reached only by finishing missions (rankForCompleted in
+    src/state/Missions.ts), so the closest mission is always the nearer step, and a rank-up is already celebrated.
+    Settled by lookup: are the counts up to date when the screen opens? -> yes; main.ts calls missions.commitRun before
+    shell.showCrash, and the missions option's active() maps missions.state() live (src/main.ts).
+    Settled by lookup: does an existing test change? -> no; makeShell in src/ui/__tests__/shell.test.ts passes no missions
+    option, so its crash screens keep no next line.
+    Settled by lookup: does it touch scoring or saved progress? -> no; it only reads missionProgress views, which the
+    roadmap's "Not now" list leaves with the owner.
+    T12 (open in #313) may also edit src/ui/Shell.ts for the crash keys. This task stays inside buildCrash, showCrash and
+    the constructor's node cache, so the two should not touch the same lines.

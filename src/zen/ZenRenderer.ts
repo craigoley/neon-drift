@@ -13,6 +13,8 @@ import * as THREE from 'three';
 import { ZEN, ZEN_SLIDE, type CarDef } from '../utils/constants';
 import { clamp, smoothFollow, wrapToPi } from '../utils/math';
 import { CarMesh } from '../rendering/CarMesh';
+import type { ZenLights } from './ZenLights';
+import { ZenLightsView } from './ZenLightsView';
 import { zenFraming, zenLookHeight } from './ZenCamera';
 import { ZenScenery } from './ZenScenery';
 import { ZenTerrain } from './ZenTerrain';
@@ -70,6 +72,7 @@ export class ZenRenderer {
   private slideMesh: THREE.Group | null = null;
   /** Speed-streak field for the ARCH boost; `boost` ∈ [0,1] eases its opacity (0 = hidden). */
   private readonly streaks: ZenSpeedStreaks;
+  private readonly lights: ZenLightsView;
   private boost = 0;
   /** The world seed the STREAMED world (terrain/scenery/landmarks) + the per-frame surface/biome reads
    *  key off — the SESSION seed for the whole session (incl. the tunnel cavern). It is never switched:
@@ -117,6 +120,7 @@ export class ZenRenderer {
 
     // ARCH speed-boost streaks (hidden until a boost is active).
     this.streaks = new ZenSpeedStreaks(this.scene);
+    this.lights = new ZenLightsView(this.scene);
 
     this.car = new CarMesh(car);
     // YXZ so the slope PITCH (rotation.x) is applied about the already-yawed lateral
@@ -157,6 +161,10 @@ export class ZenRenderer {
         sceneChildren: this.scene.children.length,
       },
     };
+  }
+
+  updateLights(lights: ZenLights, v: ZenVehicle, dt: number): void {
+    this.lights.update(lights, v, dt);
   }
 
   /** Resolve the car's position out of solid props AND solid landmark parts (DEFLECT/SLIDE).
@@ -350,6 +358,7 @@ export class ZenRenderer {
     this.cavern.dispose();
     this.stars.dispose();
     this.streaks.dispose();
+    this.lights.dispose();
     this.post.dispose();
   }
 }

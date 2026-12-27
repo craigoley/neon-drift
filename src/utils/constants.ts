@@ -2456,6 +2456,7 @@ export const AUDIO = {
    *  "achievement" than a pickup). Frequencies (Hz), per-note gain, gap between
    *  notes (s), and note decay/stop (s). */
   milestoneHz: [660, 880, 1320] as readonly number[],
+  newBestHz: [660, 880, 1320, 1760] as readonly number[],
   milestoneGain: 0.16,
   milestoneNoteGap: 0.085,
   milestoneDecay: 0.2,

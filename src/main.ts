@@ -62,6 +62,7 @@ import { BotRace } from './net/BotRace';
 import { mountBotRaceUI } from './net/BotRaceUI';
 import { Telemetry } from './utils/Telemetry';
 import { lerp } from './utils/math';
+import { crossedBest } from './utils/newBest';
 import {
   BIOMES,
   CARS,
@@ -69,6 +70,7 @@ import {
   cosmeticById,
   type CosmeticSlot,
   CREDITS,
+  CSS_PALETTE,
   STORE_CARS,
   carById,
   cssHex,
@@ -296,6 +298,7 @@ let ghostDeploySet = new Set<number>();
 let ghostFrame = 0;
 let ghostActive = false; // still feeding recorded intents (false once the recording ends)
 let ghostBeaten = false; // latched the moment the live run out-scores the ghost's final score
+let newBestShown = false;
 const ghostScratchIntent = createIntent(); // reused each sub-step (no per-frame allocation)
 
 /**
@@ -311,6 +314,7 @@ function setupRunGhost(mode: GameMode, defaultSeed: number): number {
   ghostRec = null;
   ghostActive = false;
   ghostBeaten = false;
+  newBestShown = false;
   ghostRenderer.setVisible(false);
 
   const rec = settings.get('ghostRace') ? ghosts.get(mode) : null;
@@ -790,6 +794,10 @@ function frame(now: number): void {
   }
   controls.endFrame();
 
+  const newBest = playing && !mpActive && !botActive && !isSlalom(game) &&
+    crossedBest(game.score.score, leaderboard.bestRun().score, newBestShown);
+  if (newBest) newBestShown = true;
+
   const crashed = game.phase === Phase.Crashed && prevPhase === Phase.Playing;
 
   // Near-miss CRESCENDO (OPP-13+04): feedback escalates across 4 combo bands —
@@ -951,21 +959,25 @@ function frame(now: number): void {
     if (unlockedNames.length > 0 || missionLines.length > 0) audio.playMilestone();
   }
 
-  // Milestone / biome / objective celebration: a brief, non-intrusive toast plus
-  // a fanfare (milestones + biome) or a lighter chime (objectives). Priority:
-  // milestone > biome > objective — only one toast shows per frame.
-  const toast = milestoneLabel
-    ? { text: milestoneLabel, color: PALETTE.magenta, fanfare: true }
-    : biomeCelebrate
-      ? { text: 'NEW BIOME', color: PALETTE.cyan, fanfare: true }
-      : objectiveLabel
-        ? { text: objectiveLabel, color: PALETTE.cyan, fanfare: false }
-        : null;
-  if (toast) {
-    hud.showToast(toast.text, cssHex(toast.color));
-    if (audio.started) {
-      if (toast.fanfare) audio.playMilestone();
-      else audio.playPickup();
+  // Celebration priority: new best > milestone > biome > objective.
+  if (newBest) {
+    hud.showToast('NEW BEST!', CSS_PALETTE.ahead);
+    screenFx.pulsePickup(CSS_PALETTE.ahead);
+    if (audio.started) audio.playNewBest();
+  } else {
+    const toast = milestoneLabel
+      ? { text: milestoneLabel, color: PALETTE.magenta, fanfare: true }
+      : biomeCelebrate
+        ? { text: 'NEW BIOME', color: PALETTE.cyan, fanfare: true }
+        : objectiveLabel
+          ? { text: objectiveLabel, color: PALETTE.cyan, fanfare: false }
+          : null;
+    if (toast) {
+      hud.showToast(toast.text, cssHex(toast.color));
+      if (audio.started) {
+        if (toast.fanfare) audio.playMilestone();
+        else audio.playPickup();
+      }
     }
   }
   prevPhase = game.phase;

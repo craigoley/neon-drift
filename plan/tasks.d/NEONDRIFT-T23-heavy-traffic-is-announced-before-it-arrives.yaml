@@ -1,0 +1,129 @@
+- id: NEONDRIFT-T23
+  title: "run: heavy traffic is announced before it arrives, and a clear stretch when the road thins"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one road-ahead rule across a new pure helper in src/game, the tuning table, the HUD, its stylesheet and the loop (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/game/RoadAhead.ts
+    - src/utils/constants.ts
+    - src/rendering/HUD.ts
+    - src/style.css
+    - src/main.ts
+    - src/game/__tests__/road_ahead.test.ts
+    - src/rendering/__tests__/hud_road_cue.test.ts
+  design: |
+    A Classic run already alternates dense stretches with calm ones: Traffic.pacedSpawnInterval multiplies the
+    density ramp (spawnInterval) by a seeded sine (pacingFactor, TRAFFIC.pacingAmplitude 0.32, pacingWavelength 2000),
+    clamped to [minSpawnInterval, baseSpawnInterval]. The player gets no warning; a dense stretch just happens.
+    Because of the clamp the story already changes over a run: early on only dense stretches exist (the interval sits
+    at the base, so a calm one is clamped away), mid-run both, and once the interval reaches its floor (about 7,000
+    units) only calm stretches remain. This task SHOWS that story ahead of time. It reads the pacing; it changes none.
+    1. src/utils/constants.ts: right after TRAFFIC add
+       `export const ROAD_CUE = { lookahead: 200, heavyRatio: 0.8, clearRatio: 1.2, minDistance: 600, showMs: 1800 } as const`
+       with a doc comment for each field (lookahead in world units past the player; the two ratios of the paced
+       interval to the unpaced one; no cue before minDistance, so the opening stays clean; showMs the cue's time on
+       screen including fades).
+    2. New pure module src/game/RoadAhead.ts (no DOM, no three; imports pacedSpawnInterval and spawnInterval from
+       './Traffic' and ROAD_CUE from '../utils/constants'; it calls no Rng and changes no state) exports
+       `type RoadStretch = 'heavy' | 'clear' | 'normal'`,
+       `stretchAt(seed: number, distance: number): RoadStretch`: ratio = pacedSpawnInterval(seed, distance) /
+       spawnInterval(distance); 'heavy' when ratio <= ROAD_CUE.heavyRatio, 'clear' when ratio >= ROAD_CUE.clearRatio,
+       otherwise 'normal'; and
+       `roadAheadCue(seed: number, fromDistance: number, toDistance: number): 'heavy' | 'clear' | null`: null when
+       toDistance <= fromDistance (a restart or a paused frame) or toDistance < ROAD_CUE.minDistance; otherwise
+       a = stretchAt(seed, fromDistance + ROAD_CUE.lookahead), b = stretchAt(seed, toDistance + ROAD_CUE.lookahead),
+       and the result is b when b !== a and b !== 'normal', else null. So each stretch is named once, as its leading
+       edge comes within lookahead of the car; the new obstacles spawn TRAFFIC.spawnAhead (420) further on, so the
+       warning lands before the first of them is close.
+    3. src/rendering/HUD.ts: add one reused element `hud-roadcue` (built once in the constructor, appended to root,
+       opacity 0) and `showRoadCue(cue: 'heavy' | 'clear'): void` that sets the text to "HEAVY TRAFFIC AHEAD" (colour
+       CSS_PALETTE.accent, the orange that means danger) or "CLEAR ROAD" (a soft white, quieter than the toast), sets
+       a `data-cue` attribute to the cue, and fades it in and out over ROAD_CUE.showMs with the Web Animations API
+       (guarded like showToast). The keyframes animate opacity only, never transform, so the cue does not move and a
+       player who asked for less motion sees the same steady text. In sync(), hide it (display none) when not playing,
+       so it never lingers over the WIPEOUT screen.
+    4. src/style.css: `.hud-roadcue` centred (left 50%, translate(-50%, 0)), its top just under the toast's line
+       (`calc(clamp(96px, 22vh, 200px) + clamp(30px, 8vw, 54px))`), white-space nowrap, pointer-events none, a smaller
+       font than the toast (about clamp(12px, 3.4vw, 18px)), letter-spacing 0.14em and a dark text-shadow for
+       contrast. It stays in the sky above the horizon, so it covers neither the car nor the traffic ahead.
+    5. src/main.ts: keep `let roadCueFrom = 0;` beside the loop's other per-frame state. Each frame, when
+       `playing && !mpActive && !botActive && !isSlalom(game)` (the same gate as newBest: Classic only, since Daily,
+       VS Computer and 2P Race use a fixed cadence or a shared course with no pacing wave), compute
+       `const roadCue = roadAheadCue(game.seed, roadCueFrom, game.distance);` and call `hud.showRoadCue(roadCue)` when
+       it is not null; then set `roadCueFrom = game.distance` every frame. No sound is added.
+    Nothing in src/game/ that the simulation runs changes: Traffic.ts, GameState.ts and the Rng are not edited, and
+    RoadAhead only reads pure functions of (seed, distance). Recorded runs, the rival ghost and the daily course stay
+    valid.
+    src/game/__tests__/road_ahead.test.ts has these exact titles:
+    "NEONDRIFT-T23 roadAheadCue warns of heavy traffic before the dense stretch reaches the car" (for a seed, step
+    the distance by 2 units from 0; the first 'heavy' cue fires at a distance d where stretchAt(seed, d) is not
+    'heavy' but stretchAt(seed, d + ROAD_CUE.lookahead) is),
+    "NEONDRIFT-T23 roadAheadCue names a clear stretch once the road thins mid-run" (over 0..12000 units a 'clear' cue
+    fires, and none fires before the density ramp lets a calm stretch exist),
+    "NEONDRIFT-T23 roadAheadCue names each stretch once, not every frame" (over 0..12000 units in 2-unit steps, the
+    number of 'heavy' cues equals the number of times stretchAt(seed, d + ROAD_CUE.lookahead) turns 'heavy' past
+    minDistance, likewise for 'clear', and no two consecutive steps both return a cue),
+    "NEONDRIFT-T23 roadAheadCue stays quiet in the opening and after a restart" (null below ROAD_CUE.minDistance and
+    whenever toDistance <= fromDistance),
+    "NEONDRIFT-T23 reading the road ahead leaves the traffic a seed spawns unchanged" (two updateTraffic runs of one
+    seed, one calling roadAheadCue every step, spawn the same kinds, lanes and distances).
+    src/rendering/__tests__/hud_road_cue.test.ts (// @vitest-environment jsdom, like hud_objectives.test.ts) has:
+    "NEONDRIFT-T23 the HUD road cue reads HEAVY TRAFFIC AHEAD and CLEAR ROAD".
+    INVARIANT course-unchanged: the traffic a seed spawns, and so every recorded run, is the same as before.
+  acceptance:
+    - claim: "A Classic player is warned of a dense stretch before it reaches the car."
+      proof: "unit test: NEONDRIFT-T23 roadAheadCue warns of heavy traffic before the dense stretch reaches the car"
+    - claim: "Once the run is far enough for calm stretches to exist, the player is told when the road clears."
+      proof: "unit test: NEONDRIFT-T23 roadAheadCue names a clear stretch once the road thins mid-run"
+    - claim: "Each stretch is named once as it comes up, not repeated every frame."
+      proof: "unit test: NEONDRIFT-T23 roadAheadCue names each stretch once, not every frame"
+    - claim: "No cue shows in the first moments of a run or on the frame a new run restarts the distance."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T23 roadAheadCue stays quiet in the opening and after a restart"
+    - claim: "The HUD shows the cue as HEAVY TRAFFIC AHEAD or CLEAR ROAD."
+      proof: "unit test: NEONDRIFT-T23 the HUD road cue reads HEAVY TRAFFIC AHEAD and CLEAR ROAD"
+    - claim: "The loop reads the road ahead each frame, so the cue reaches the game and not only the test."
+      proof: "grep: roadAheadCue(game.seed, roadCueFrom, game.distance) in src/main.ts"
+    - claim: "The loop hands the cue to the HUD."
+      proof: "grep: hud.showRoadCue( in src/main.ts"
+    - claim: "The cue has its own place on screen, under the toast line and above the horizon."
+      proof: "grep: hud-roadcue in src/style.css"
+    - claim: "invariant:course-unchanged reading the road ahead leaves the traffic a seed spawns unchanged, so recorded runs stay valid."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T23 reading the road ahead leaves the traffic a seed spawns unchanged"
+  rationale: |
+    Roadmap goal 10 (decided): a run that tells a story. "The road asks for something different as a run goes on,
+    such as a dense stretch, a calm one or a gap to thread, and the player can see it coming. The daily course stays
+    the same for everyone."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: a second or two before the traffic thickens, HEAVY TRAFFIC AHEAD glows in orange under
+    the toast line, and when a breather comes CLEAR ROAD shows in soft white. A run now reads as waves the player can
+    brace for and breathe through: early runs bring dense bursts, a long run brings breathers.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d mentions a road-ahead cue, a
+    dense or calm stretch, or pacing, and the open PRs #339 (T21), #340 (Zen) and #341 (T22) touch neither HUD.ts
+    nor style.css.
+    Settled by lookup: which goals come first? -> goals 1-8 have no unfiled work (T2-T9, T11-T20 merged); goal 9's
+    naming is merged (T20) and its horizon and roadside are open as #339 (T21) and #341 (T22), so goal 10 is the
+    earliest with work left.
+    Settled by lookup: does the road already vary? -> yes; Traffic.pacingFactor makes seeded dense and calm
+    stretches (src/game/Traffic.ts, pinned by src/game/__tests__/difficulty_variety.test.ts), but nothing on screen
+    tells the player one is coming.
+    Settled by lookup: does it change the simulation, the daily course or recorded runs? -> no; RoadAhead.ts only
+    calls the pure pacedSpawnInterval and spawnInterval and draws no random numbers, Traffic.ts is not edited, and
+    the guard test proves the spawned traffic is unchanged.
+    Settled by lookup: which modes have a pacing wave? -> Classic only; Daily (slalom) spawns gates on a fixed
+    cadence and VS Computer and 2P Race use the shared course (updateTrafficShared), so main gates the cue like
+    newBest (src/main.ts).
+    Settled by lookup: does an existing test change? -> no; hud_objectives.test.ts and hud_combo_funnel.test.ts
+    build a HUD and read other elements, and one more element does not change what they check.
+    Settled by lookup: does it break comfort or the always-true rules? -> no; the cue fades in opacity only, orange
+    keeps its danger meaning, and it sits in the sky above the horizon, clear of the car and the traffic ahead.
+    Merge note: NEONDRIFT-T21 and NEONDRIFT-T22 also edit src/utils/constants.ts (after ENV and in SCENERY) and T22
+    edits the scenery.update line of src/main.ts; this task adds ROAD_CUE after TRAFFIC and its loop lines near the
+    toast chain, separate hunks.

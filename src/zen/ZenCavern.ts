@@ -24,7 +24,10 @@ const grown = (i: number): number => lerp(ZEN_TUNNEL_CAVERN.shellGrown[0], ZEN_T
 export class ZenCavern {
   /** Placed at the foot of the spire; what it holds is relative to that. */
   private readonly group = new THREE.Group();
-  private readonly layout: CavernLayout;
+  private readonly crystals: THREE.Mesh<THREE.BufferGeometry, NeonMaterial>[];
+  readonly layout: CavernLayout;
+  /** What the car slides around. */
+  readonly solids: ReadonlyArray<{ x: number; z: number; radius: number }>;
   private readonly motes = new ZenMotes(ZEN_MOTES.caveColor);
 
   constructor(scene: THREE.Scene, seed: number) {
@@ -32,6 +35,8 @@ export class ZenCavern {
     const portal = tunnelReturnPortal(seed);
     this.layout = cavernLayout(seed, portal);
     const { center, monuments, shell, stalactites } = this.layout;
+    const spire = { x: center.x, z: center.z, radius: C.centerpieceBaseRadius * (C.centerpieceShootOut + C.centerpieceShootRadius) };
+    this.solids = [spire, ...monuments, ...shell.map((p, i) => ({ x: p.x, z: p.z, radius: p.radius * grown(i) }))];
     const at = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x - center.x, y - center.baseY, z - center.z);
     const [gold, amber, pale] = C.amberPalette.map(() => new NeonShape());
     const byHue = [gold, amber, pale];
@@ -64,8 +69,8 @@ export class ZenCavern {
       back.rod(at(x, center.baseY, z), at(x, center.baseY + C.portalMarkerHeight, z), C.portalMarkerTube, 1);
     }
 
-    for (const [i, shape] of byHue.entries()) this.group.add(new THREE.Mesh(shape.build(), new NeonMaterial(C.amberPalette[i], C.gem, false)));
-    this.group.add(new THREE.Mesh(back.build(), new NeonMaterial(C.portalMarkerColor, 0, false)));
+    this.crystals = byHue.map((shape, i) => new THREE.Mesh(shape.build(), new NeonMaterial(C.amberPalette[i], C.gem, false)));
+    this.group.add(...this.crystals, new THREE.Mesh(back.build(), new NeonMaterial(C.portalMarkerColor, 0, false)));
     for (const child of this.group.children) child.frustumCulled = false;
     this.group.position.set(center.x, center.baseY, center.z);
     this.group.visible = false; // shown only while inside the tunnel space
@@ -79,18 +84,18 @@ export class ZenCavern {
     this.motes.points.visible = active;
   }
 
-  update(x: number, y: number, z: number): void {
-    if (this.group.visible) this.motes.update(x, y, z);
+  /** `lit`: how brightly the crystals shine, 0 to 1. */
+  update(x: number, y: number, z: number, lit = 0): void {
+    if (!this.group.visible) return;
+    this.motes.update(x, y, z);
+    for (const crystals of this.crystals) crystals.material.lit = lit;
   }
 
   /** The crystals are solid, like the buildings outside: the car slides around them. */
   resolve(x: number, z: number): { x: number; z: number } {
     if (!this.group.visible) return { x, z };
-    const C = ZEN_TUNNEL_CAVERN;
-    const { center, monuments, shell } = this.layout;
-    let at = deflectPoint(x, z, center.x, center.z, C.centerpieceBaseRadius * (C.centerpieceShootOut + C.centerpieceShootRadius) + ZEN.deflectCarRadius);
-    for (const m of monuments) at = deflectPoint(at.x, at.z, m.x, m.z, m.radius + ZEN.deflectCarRadius);
-    for (let i = 0; i < shell.length; i++) at = deflectPoint(at.x, at.z, shell[i].x, shell[i].z, shell[i].radius * grown(i) + ZEN.deflectCarRadius);
+    let at = { x, z };
+    for (const solid of this.solids) at = deflectPoint(at.x, at.z, solid.x, solid.z, solid.radius + ZEN.deflectCarRadius);
     return at;
   }
 

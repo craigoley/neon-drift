@@ -11,7 +11,7 @@ import { AUDIO } from '../utils/constants';
 import { Music, type MusicMood } from './Music';
 
 /** What can happen in Zen: a boost through an arch, a warp, or a launch up a sky slide. */
-export type ZenMoment = 'boost' | 'warp' | 'slide';
+export type ZenMoment = 'boost' | 'warp' | 'slide' | 'lit';
 
 export class AudioEngine {
   private ctx: AudioContext | null = null;
@@ -192,6 +192,7 @@ export class AudioEngine {
   playZenMoment(moment: ZenMoment): void {
     if (moment === 'boost') this.whoosh(1, AUDIO.whooshSweep);
     else if (moment === 'warp') this.whoosh(AUDIO.whooshSweep, 1 / AUDIO.whooshSweep);
+    else if (moment === 'lit') this.playFanfare(AUDIO.zenLitHz);
     else this.playMilestone();
   }
 

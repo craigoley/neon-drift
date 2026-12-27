@@ -10,7 +10,7 @@
  */
 
 import type { WebGLRenderer } from 'three';
-import { ZEN, ZEN_BIOMES, ZEN_WORLD_PLACES, ZEN_HINT, ZEN_SECRET, ZEN_TUNNEL_SECRET, ZEN_LANDMARK, ZEN_SLIDE, ZEN_ARCH, ZEN_RING, type CarDef } from '../utils/constants';
+import { ZEN, ZEN_BIOMES, ZEN_WORLD_PLACES, ZEN_HINT, ZEN_SECRET, ZEN_TUNNEL_SECRET, ZEN_LANDMARK, ZEN_SLIDE, ZEN_ARCH, ZEN_RING, ZEN_GEMS, ZEN_TRAILS, type CarDef } from '../utils/constants';
 import type { ZenMoment } from '../audio/AudioEngine';
 import { clamp, lerp, wrapToPi } from '../utils/math';
 import { createZenVehicle, updateZen, updateVertical } from './ZenVehicle';
@@ -31,7 +31,10 @@ import { crossedAnyOfType, LANDMARK_ARCH, LANDMARK_RING, type Landmark } from '.
 import { coveringTunnel, passedDeepPoint, tunnelReturnPortal } from './ZenTunnelPayoff';
 import { ZenRenderer } from './ZenRenderer';
 import { ZenPlaceSign } from './ZenPlaceSign';
+import { hiddenSpot, spotNear, type GemSpot } from './ZenGems';
 import { ZenLights } from './ZenLights';
+import { circleTrail, slideTrail } from './ZenTrails';
+import { voidHeart } from './ZenVoid';
 import { ZenHint } from './ZenHint';
 import { ZenMinimap } from './ZenMinimap';
 import { biomeAt, createZenBiomeState } from './ZenBiome';
@@ -61,6 +64,9 @@ export interface ZenDebugSnapshot {
   counts: { props: number; terrainVerts: number; landmarks: number; sceneChildren: number };
   /** Lights in the current trail (0 = none). */
   lights: number;
+  /** Diamonds that fly with the car, and special places lit so far. */
+  diamonds: number;
+  litPlaces: number;
 }
 
 export interface ZenSound {
@@ -208,6 +214,8 @@ export class ZenSession {
   private readonly _dbgBiome = createZenBiomeState();
 
   private readonly lights: ZenLights;
+  /** Where diamonds go in the hidden place the car is in. */
+  private hiddenSpot: GemSpot | null = null;
   private readonly sign: ZenPlaceSign;
   /** What the soundtrack follows, as of the last tick. */
   readonly sound: ZenSound = { speed: 0, world: 0, tone: 0 };
@@ -412,6 +420,7 @@ export class ZenSession {
         if (this.tunnelPrevAlong === null) {
           this.tunnelEntry = snapshot(this.v); // just entered the tube → remember the entrance
           this.tunnelTriggeredId = null;
+          this.lights.descend(cover.tunnel, cover.along, this.v.heading);
         }
         if (
           this.warpPhase === 'none' &&
@@ -455,16 +464,54 @@ export class ZenSession {
     this.prevX = this.v.x;
     this.prevZ = this.v.z;
 
-    if (this.inSecret || this.inTunnelSpace) {
-      this.lights.clear(); // the hidden places keep their own mood
-    } else {
-      const note = this.lights.update(this.v.x, this.v.z, this.v.heading, dt);
-      if (note >= 0) this.opts.onNote(note);
-    }
-    this.renderer.updateLights(this.lights, this.v, dt);
+    this.collect(dt);
+    this.share();
     this.renderer.render(this.v, steer, dt);
     // Live radar: me-centered, rotates with heading (throttled biome/ramp resample inside).
     this.minimap.update(this.v.x, this.v.z, this.v.heading, dt);
+  }
+
+  /** The lights: a note for each one the car goes through, and a diamond that flies along. */
+  private collect(dt: number): void {
+    const { gems } = this.renderer;
+    gems.update(dt);
+    const note = this.lights.update(this.v.x, this.v.z, this.v.heading, dt);
+    if (note >= 0) {
+      this.opts.onNote(note);
+      gems.collect();
+    }
+    this.renderer.updateLights(this.lights, this.v, dt);
+  }
+
+  /** Near a special place, the diamonds fly over and light it up. */
+  private share(): void {
+    const { gems } = this.renderer;
+    if (gems.carried === 0) return;
+    const spot = spotNear(this.seed, this.v.x, this.v.z, this.hiddenSpot);
+    const gift = spot ? gems.give(spot) : 0;
+    if (!spot || gift === 0) return;
+    // One that comes in between just adds its light.
+    const { count } = gems.places.get(spot.id)!;
+    const full = count === ZEN_GEMS.most;
+    if (count > gift && !full) return;
+    this.opts.onMoment('lit');
+    this.sign.tell(spot.name, full ? 'fully lit' : `lit by ${gift} diamonds`);
+  }
+
+  /** The car arrived in a hidden place (or left it: null): lights lead to its middle, once around it,
+   *  and then back to the portal. */
+  private settle(place: 'void' | 'cave' | null): void {
+    this.hiddenSpot = null;
+    if (place === null) {
+      this.lights.enter(null);
+      return;
+    }
+    const inVoid = place === 'void';
+    const { solids, layout } = this.renderer.caveGround;
+    const home = inVoid ? this.returnPortal : this.tunnelPortal;
+    const { x, y, z } = inVoid ? voidHeart(this.seed, home) : { x: layout.center.x, y: layout.center.baseY, z: layout.center.z };
+    this.hiddenSpot = hiddenSpot(place, { x, y, z });
+    this.lights.enter({ home, solids: inVoid ? [] : solids }, circleTrail(this.v, { x, z }, inVoid ? ZEN_TRAILS.voidRadius : ZEN_TRAILS.caveRadius));
   }
 
   /** Look at the world the car is in, for the soundtrack and the sign. */
@@ -502,6 +549,8 @@ export class ZenSession {
       biome: { from: this._dbgBiome.from, to: this._dbgBiome.to, blend: this._dbgBiome.blend },
       counts: info.counts,
       lights: this.lights.count,
+      diamonds: this.renderer.gems.carried,
+      litPlaces: this.renderer.gems.places.size,
     };
   }
 
@@ -517,6 +566,7 @@ export class ZenSession {
     this.v.speed = Math.max(this.v.speed, ZEN_SLIDE.launchSpeed); // the catapult imparts launch speed
     this.onSlide = true;
     this.renderer.showSlide(this.slide);
+    this.lights.lay(slideTrail(this.slide), ZEN_TRAILS.slideCollectRadius);
   }
 
   /** THE RIDE: advance along the path by speed (gas/brake modulate within a band), set the car's
@@ -556,6 +606,7 @@ export class ZenSession {
     this.prevX = this.v.x;
     this.prevZ = this.v.z;
 
+    this.collect(dt);
     if (done) this.endSlide();
 
     this.renderer.render(this.v, steer, dt);
@@ -567,6 +618,7 @@ export class ZenSession {
    *  updateVertical eases it onto the real terrain (the #118 soft landing — no snap). */
   private endSlide(): void {
     this.renderer.hideSlide();
+    this.lights.clear();
     this.slide = null;
     this.onSlide = false;
     this.v.vy = Math.min(this.v.vy, 0); // ensure a downward (or zero) settle, never an upward kick
@@ -690,6 +742,7 @@ export class ZenSession {
       this.guardDist = ZEN_SECRET.returnGuardDistance;
     }
     this.renderer.snapCamera(this.v);
+    this.settle(this.inSecret ? 'void' : this.inTunnelSpace ? 'cave' : null);
     this.prevX = this.v.x;
     this.prevZ = this.v.z;
     // Arm the bounce guard from the arrival point — crossings re-enable only after driving clear.

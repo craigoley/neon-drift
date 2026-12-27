@@ -11,7 +11,7 @@ import { lerp } from '../utils/math';
 import { hashNoise } from '../utils/rng';
 import { heightAt } from './ZenHeight';
 import type { Landmark } from './ZenLandmarkModel';
-import { neonTime, NeonMaterial, NeonShape } from './ZenNeon';
+import { beamGeometry, BeamMaterial, neonTime, NeonMaterial, NeonShape } from './ZenNeon';
 import { ZenMotes } from './ZenMotes';
 import { smoothstep } from './ZenNoise';
 
@@ -33,6 +33,7 @@ export class ZenVoid {
   private readonly place = new THREE.Group();
   private readonly heart: THREE.Mesh<THREE.BufferGeometry, NeonMaterial>;
   private readonly rings: THREE.Mesh<THREE.BufferGeometry, NeonMaterial>[] = [];
+  private readonly beam = new THREE.Mesh(beamGeometry(), new BeamMaterial(ZEN_VOID.ringColor));
   private readonly shards: THREE.InstancedMesh<THREE.BufferGeometry, NeonMaterial>;
   private readonly motes = new ZenMotes(ZEN_MOTES.voidColor);
   private readonly dummy = new THREE.Object3D();
@@ -50,14 +51,15 @@ export class ZenVoid {
 
     for (const [radius] of V.rings) {
       const flow = (p: THREE.Vector3): number => (Math.atan2(p.z, p.x) / (2 * Math.PI)) * V.ringPulses;
-      const ring = new NeonShape().add(new THREE.TorusGeometry(radius, V.ringTube, 4, 96).rotateX(Math.PI / 2), HERE, 0.9, flow);
+      const ring = new NeonShape().add(new THREE.TorusGeometry(radius, V.ringTube, 4, V.ringSegments).rotateX(Math.PI / 2), HERE, 0.9, flow);
       this.rings.push(new THREE.Mesh(ring.build(), new NeonMaterial(V.ringColor)));
     }
     const pad = new NeonShape();
     for (const radius of V.padRadii) {
-      pad.add(new THREE.TorusGeometry(radius, V.ringTube, 4, 96).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, V.ringTube, 0), 0.7, () => -radius / V.padRadii[0] / 2);
+      pad.add(new THREE.TorusGeometry(radius, V.ringTube, 4, V.ringSegments).rotateX(Math.PI / 2), new THREE.Matrix4().makeTranslation(0, V.ringTube, 0), 0.7, () => -radius / V.padRadii[0] / 2);
     }
-    this.place.add(...this.rings, new THREE.Mesh(pad.build(), new NeonMaterial(V.padColor)));
+    this.beam.position.y = V.heartFloat + V.heartHeight;
+    this.place.add(this.beam, ...this.rings, new THREE.Mesh(pad.build(), new NeonMaterial(V.padColor)));
 
     const shard = new NeonShape().crystal(new THREE.Vector3(), V.shardMax * V.shardGirth, V.shardMax, V.shardSides, 0, V.shardWaist, 0.8);
     this.shards = new THREE.InstancedMesh(shard.build(), new NeonMaterial(V.shardColor, V.shardGem), V.shards);
@@ -73,33 +75,42 @@ export class ZenVoid {
     this.group.visible = active;
   }
 
-  update(x: number, y: number, z: number): void {
+  /** `lit`: how brightly the heart shines, 0 to 1. */
+  update(x: number, y: number, z: number, lit = 0): void {
     if (!this.group.visible) return;
     const V = ZEN_VOID;
     const time = neonTime.value;
     this.heart.position.y = V.heartFloat + V.heartBob * (1 + Math.sin(time * V.heartBobSpeed));
     this.heart.rotation.y = time * V.heartSpin;
-    for (const [i, ring] of this.rings.entries()) {
+    this.heart.material.lit = lit;
+    for (let i = 0; i < this.rings.length; i++) {
+      const ring = this.rings[i];
+      ring.material.lit = lit;
       ring.position.y = V.heartFloat + V.heartHeight * V.heartWaist;
       ring.rotation.set(V.rings[i][1], time * V.rings[i][2], 0, 'YXZ');
     }
+    this.beam.material.lit = lit;
+    this.beam.visible = lit > 0;
     this.motes.update(x, y, z);
     this.placeShards(x, y, z);
+  }
+
+  private random(i: number, k: number): number {
+    return (hashNoise(this.seed, 8 * i + k) + 1) / 2;
   }
 
   /** The splinters repeat in a square around the car: one that is left behind comes back ahead. */
   private placeShards(x: number, y: number, z: number): void {
     const V = ZEN_VOID;
     const { dummy } = this;
-    const random = (i: number, k: number): number => (hashNoise(this.seed, 8 * i + k) + 1) / 2;
     this.shards.position.set(x, y, z);
     for (let i = 0; i < V.shards; i++) {
-      const dx = wrap(random(i, 0) * V.shardField - x, V.shardField) - V.shardField / 2;
-      const dz = wrap(random(i, 1) * V.shardField - z, V.shardField) - V.shardField / 2;
+      const dx = wrap(this.random(i, 0) * V.shardField - x, V.shardField) - V.shardField / 2;
+      const dz = wrap(this.random(i, 1) * V.shardField - z, V.shardField) - V.shardField / 2;
       const toEdge = 1 - (2 * Math.max(Math.abs(dx), Math.abs(dz))) / V.shardField;
-      const size = lerp(V.shardMin / V.shardMax, 1, random(i, 2) ** 2);
-      dummy.position.set(dx, V.shardLow + (V.shardHigh - V.shardLow) * random(i, 3), dz);
-      dummy.rotation.set(random(i, 4) * 6, random(i, 5) * 6 + neonTime.value * V.shardSpin * (random(i, 6) - 0.5), 0);
+      const size = lerp(V.shardMin / V.shardMax, 1, this.random(i, 2) ** 2);
+      dummy.position.set(dx, V.shardLow + (V.shardHigh - V.shardLow) * this.random(i, 3), dz);
+      dummy.rotation.set(this.random(i, 4) * 6, this.random(i, 5) * 6 + neonTime.value * V.shardSpin * (this.random(i, 6) - 0.5), 0);
       dummy.scale.setScalar(size * smoothstep(0, V.shardEdge, toEdge) + 1e-4);
       dummy.updateMatrix();
       this.shards.setMatrixAt(i, dummy.matrix);
@@ -110,7 +121,7 @@ export class ZenVoid {
   dispose(): void {
     this.group.removeFromParent();
     this.motes.dispose();
-    for (const mesh of [...(this.place.children as THREE.Mesh<THREE.BufferGeometry, NeonMaterial>[]), this.shards]) {
+    for (const mesh of [...(this.place.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]), this.shards]) {
       mesh.geometry.dispose();
       mesh.material.dispose();
     }

@@ -8,8 +8,7 @@
  */
 
 import * as THREE from 'three';
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ZEN_NEON } from '../utils/constants';
+import { ZEN_FORMS, ZEN_NEON } from '../utils/constants';
 import { NEON_LINE } from '../rendering/glsl';
 
 /** Seconds, for everything that moves by itself in the special places. Stands still when the player
@@ -64,7 +63,7 @@ const NEON_FRAGMENT = /* glsl */ `
     float seen = opacity;
     if (vGlow > 0.001) {
       float pulse = pow(0.5 + 0.5 * cos(6.2832 * (vFlow - time * ${ZEN_NEON.pulseSpeed.toFixed(2)})), 6.0);
-      color = tint * vGlow * (0.5 + 0.7 * lit + pulse) + vec3(0.25 * pulse * (1.0 + lit));
+      color = tint * vGlow * (0.5 + 0.4 * lit + pulse) + vec3(0.25 * pulse * (1.0 + lit));
     } else {
       float edge = pow(1.0 - abs(dot(normalize(vNormal), normalize(vView))), 3.0);
       float seam = 1.0 - smoothstep(0.0, 0.05, abs(fract(vHeight / ${ZEN_NEON.seamSpacing.toFixed(1)}) - 0.5));
@@ -125,6 +124,7 @@ const BEAM_VERTEX = /* glsl */ `
 
 const BEAM_FRAGMENT = /* glsl */ `
   uniform vec3 tint;
+  uniform float rest;
   uniform float opacity;
   uniform float lit;
   varying float vUp;
@@ -134,7 +134,7 @@ const BEAM_FRAGMENT = /* glsl */ `
     // Brightest in the middle, nothing at the edge: a beam, not a pipe.
     float core = pow(abs(dot(normalize(vNormal), normalize(vView))), 4.0);
     float fade = (1.0 - vUp) * (1.0 - vUp) * smoothstep(${ZEN_NEON.beamNear[0].toFixed(1)}, ${ZEN_NEON.beamNear[1].toFixed(1)}, length(vView));
-    gl_FragColor = vec4(tint * core * fade * (${ZEN_NEON.beam.toFixed(2)} + ${ZEN_NEON.beamLit.toFixed(2)} * lit) * opacity, 1.0);
+    gl_FragColor = vec4(tint * core * fade * (rest + ${ZEN_NEON.beamLit.toFixed(2)} * lit) * opacity, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -217,9 +217,16 @@ export class VeilMaterial extends PlaceMaterial {
 
 /** A column of light, on an open cylinder. */
 export class BeamMaterial extends PlaceMaterial {
-  constructor(color: number) {
-    super(color, { vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }, {});
+  /** `rest`: its strength while the place is not lit. */
+  constructor(color: number, rest = 0) {
+    super(color, { vertexShader: BEAM_VERTEX, fragmentShader: BEAM_FRAGMENT, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }, { rest: { value: rest } });
   }
+}
+
+/** The column that BeamMaterial lights. */
+export function beamGeometry(): THREE.BufferGeometry {
+  const { beamRadius: r, beamHeight: h, beamSegments: n } = ZEN_FORMS;
+  return new THREE.CylinderGeometry(r, r, h, n, 1, true).translate(0, h / 2, 0);
 }
 
 /** The inside of a tube: dark panels, each vertex with its own colour. */
@@ -245,12 +252,11 @@ export class NeonShape {
   /** Add a solid: dark when `glow` is 0, else a light that bright. `flow` gives the place of a
    *  point along the strip: pulses run towards larger values, one per whole number. */
   add(solid: THREE.BufferGeometry, place: THREE.Matrix4, glow = 0, flow: (p: THREE.Vector3) => number = () => 0): this {
-    solid.deleteAttribute('uv');
-    const g = mergeVertices(solid.applyMatrix4(place)); // corners that faces share are kept once
+    const g = solid.applyMatrix4(place);
     const p = g.getAttribute('position');
     const n = g.getAttribute('normal');
     const first = this.glow.length;
-    for (const i of g.index!.array) this.index.push(first + i);
+    for (let i = 0; i < (g.index?.count ?? p.count); i++) this.index.push(first + (g.index?.getX(i) ?? i));
     for (let i = 0; i < p.count; i++) {
       this.at.fromBufferAttribute(p, i);
       this.position.push(this.at.x, this.at.y, this.at.z);
@@ -258,7 +264,6 @@ export class NeonShape {
       this.glow.push(glow);
       this.flow.push(flow(this.at));
     }
-    solid.dispose();
     g.dispose();
     return this;
   }
@@ -288,12 +293,15 @@ export class NeonShape {
     const mid = ring(waist, radius);
     const tip = new THREE.Vector3(foot.x, foot.y + height, foot.z);
     const corners: THREE.Vector3[] = [];
+    const order: number[] = [];
     for (let i = 0; i < sides; i++) {
       const j = (i + 1) % sides;
-      corners.push(low[i], mid[i], mid[j], low[i], mid[j], low[j], mid[i], tip, mid[j]);
+      const c = corners.length;
+      corners.push(low[i], mid[i], mid[j], low[j], mid[i], tip, mid[j]);
+      order.push(c, c + 1, c + 2, c, c + 2, c + 3, c + 4, c + 5, c + 6);
     }
-    if (height < 0) corners.reverse();
-    const faces = new THREE.BufferGeometry().setFromPoints(corners);
+    if (height < 0) order.reverse();
+    const faces = new THREE.BufferGeometry().setFromPoints(corners).setIndex(order);
     faces.computeVertexNormals();
     this.add(faces, new THREE.Matrix4());
     if (glow === 0) return this;

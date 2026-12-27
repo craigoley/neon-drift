@@ -12,12 +12,14 @@ import type { PowerupEffects } from '../game/Powerups';
 import { mph, usDistance } from '../utils/units';
 import {
   cssHex,
+  CSS_PALETTE,
   JUICE,
   OBJECTIVES,
   type ObjectiveId,
   POWERUP_DEFS,
   POWERUP_ORDER,
   PowerupKind,
+  ROAD_CUE,
   SLALOM,
 } from '../utils/constants';
 
@@ -42,6 +44,8 @@ export class HUD {
   private readonly objectiveRows: Record<ObjectiveId, { root: HTMLElement; label: HTMLElement }>;
   /** Transient milestone/biome toast. */
   private readonly toast: HTMLElement;
+  private readonly roadCue: HTMLElement;
+  private roadCueAnimation?: Animation;
   /** Dedicated transient near-miss callout ("CLOSE!"), separate from `toast` so
    *  frequent near-misses never collide with milestone/biome banners. */
   private readonly nearMiss: HTMLElement;
@@ -98,6 +102,9 @@ export class HUD {
     this.toast = el('div', 'hud-toast');
     this.toast.style.opacity = '0';
 
+    this.roadCue = el('div', 'hud-roadcue');
+    this.roadCue.style.opacity = '0';
+
     // Dedicated near-miss callout, sat just under the stats bar near the combo.
     this.nearMiss = el('div', 'hud-nearmiss');
     this.nearMiss.style.opacity = '0';
@@ -113,7 +120,7 @@ export class HUD {
     }
     this.lives.style.display = 'none';
 
-    root.append(this.stats, this.powerups, this.objectives, this.toast, this.nearMiss, this.lives);
+    root.append(this.stats, this.powerups, this.objectives, this.toast, this.roadCue, this.nearMiss, this.lives);
     parent.appendChild(root);
   }
 
@@ -151,6 +158,23 @@ export class HUD {
     );
   }
 
+  showRoadCue(cue: 'heavy' | 'clear'): void {
+    this.roadCue.textContent = cue === 'heavy' ? 'HEAVY TRAFFIC AHEAD' : 'CLEAR ROAD';
+    this.roadCue.style.color = cue === 'heavy' ? CSS_PALETTE.accent : '';
+    this.roadCue.dataset.cue = cue;
+    if (typeof this.roadCue.animate !== 'function') return;
+    this.roadCueAnimation?.cancel();
+    this.roadCueAnimation = this.roadCue.animate(
+      [
+        { opacity: 0 },
+        { opacity: 1, offset: 0.15 },
+        { opacity: 1, offset: 0.7 },
+        { opacity: 0 },
+      ],
+      { duration: ROAD_CUE.showMs, easing: 'ease-out' },
+    );
+  }
+
   sync(game: GameState, best: BestDisplay): void {
     // Show the stats bar only while playing (the shell overlays cover the menu /
     // crash states). The text is updated EVERY frame regardless of visibility so
@@ -161,6 +185,11 @@ export class HUD {
     this.stats.style.display = playing ? 'flex' : 'none';
     this.powerups.style.display = playing ? 'flex' : 'none';
     this.objectives.style.display = playing ? 'flex' : 'none';
+    this.roadCue.style.display = playing ? '' : 'none';
+    if (!playing && this.roadCueAnimation) {
+      this.roadCueAnimation.cancel();
+      this.roadCueAnimation = undefined;
+    }
     // Lives row: slalom-only, shown while playing. Pips dim (`.lost`) as lives go.
     this.lives.style.display = playing && slalom ? 'flex' : 'none';
     if (playing && slalom) {

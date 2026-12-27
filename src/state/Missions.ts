@@ -97,12 +97,12 @@ export function createProgressionState(): ProgressionState {
 export function missionProgress(
   m: ActiveMission,
   stats: MissionStats,
-): { label: string; have: number; need: number; done: boolean } {
+): { label: string; have: number; need: number; done: boolean; distance: boolean } {
   const def = defById(m.defId);
-  if (!def) return { label: '—', have: 0, need: 1, done: false };
+  if (!def) return { label: '—', have: 0, need: 1, done: false, distance: false };
   const raw = def.kind === 'cumulative' ? stats[def.metric] - m.baseline : m.best;
   const have = Math.max(0, Math.min(raw, def.target));
-  return { label: def.label, have, need: def.target, done: have >= def.target };
+  return { label: def.label, have, need: def.target, done: have >= def.target, distance: def.metric === 'distance' };
 }
 
 /** Is a mission complete given the run + updated stats? */

@@ -3729,7 +3729,7 @@ export const MISSION_POOL: readonly MissionDef[] = [
   { id: 'nm60', label: 'Thread 60 near-misses', target: 60, kind: 'cumulative', metric: 'nearMisses' },
   { id: 'pu40', label: 'Collect 40 powerups', target: 40, kind: 'cumulative', metric: 'powerups' },
   { id: 'sm15', label: 'Deploy 15 slow-mos', target: 15, kind: 'cumulative', metric: 'slowMosDeployed' },
-  { id: 'rd3k', label: 'Drive 3,000m in one run', target: 3000, kind: 'perRun', metric: 'distance' },
+  { id: 'rd3k', label: 'Drive 1.9 mi in one run', target: 3000, kind: 'perRun', metric: 'distance' },
 ] as const;
 
 /** A rank tier. `reward.startBiome` (a biome index) is an OPTIONAL cosmetic

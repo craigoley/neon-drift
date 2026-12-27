@@ -26,10 +26,13 @@ import { ZenBiomeView } from './ZenBiomeView';
 import { biomeAt, createZenBiomeState } from './ZenBiome';
 import { ZenLandmarks } from './ZenLandmarks';
 import { ZenCavern } from './ZenCavern';
+import { ZenVoid } from './ZenVoid';
+import { arrivalPose, findReturnPortal } from './ZenSecret';
+import type { HiddenPlace } from './ZenSky';
 import { advanceNeon } from './ZenNeon';
 import { ZenPost } from './ZenPost';
 import { drivableSurfaceY, surfaceSlopeAlong } from './ZenLandmarkSurface';
-import { buildSlideMesh, disposeSlideMesh } from './ZenSkySlide';
+import { buildSlideMesh, disposeSlideMesh, type SlideMesh } from './ZenSkySlide';
 import { ZenSlidePath } from './ZenSlidePath';
 import type { ZenVehicle } from './ZenVehicle';
 
@@ -45,6 +48,10 @@ export class ZenRenderer {
   /** The beautiful tunnel-payoff CAVERN (centerpiece + monuments + shell + ceiling) — built once,
    *  shown only while inside the tunnel space. Visual decoration on the existing ground. */
   private readonly cavern: ZenCavern;
+  /** What The Void holds; shown only while the car is there. */
+  private readonly void: ZenVoid;
+  /** The way the car faces when it arrives in The Void. */
+  private readonly voidHeading: number;
   private readonly shadow: ZenShadow;
   private readonly stars: ZenStarfield;
   private readonly biomeView: ZenBiomeView;
@@ -70,7 +77,7 @@ export class ZenRenderer {
    *  discontinuity (e.g. a landing settle) instead of whipping the whole view. */
   private lookY = 0;
   /** The Sky-Slide tube mesh while a slide is active (null otherwise). */
-  private slideMesh: THREE.Group | null = null;
+  private slideMesh: SlideMesh | null = null;
   /** Speed-streak field for the ARCH boost; `boost` ∈ [0,1] eases its opacity (0 = hidden). */
   private readonly streaks: ZenSpeedStreaks;
   private readonly lights: ZenLightsView;
@@ -110,6 +117,9 @@ export class ZenRenderer {
     // ground the car drives (no float), and the surrounding terrain/biomes/landmarks are the SAME world
     // Craig drove the tunnel in — not a regenerated different one (#191 "different world on warp" fix).
     this.cavern = new ZenCavern(this.scene, seed);
+    const voidPortal = findReturnPortal(seed);
+    this.void = new ZenVoid(this.scene, seed, voidPortal);
+    this.voidHeading = arrivalPose(voidPortal).heading;
 
     // Terrain-anchored air-shadow: a gap opens between car + shadow when airborne.
     this.shadow = new ZenShadow(this.scene);
@@ -173,7 +183,8 @@ export class ZenRenderer {
    *  rings + surface types are pass-through (no solid parts); arch + gateway pillars deflect. */
   resolve(x: number, z: number): { x: number; z: number } {
     const s = this.scenery.resolve(x, z);
-    return this.landmarks.resolve(s.x, s.z);
+    const c = this.cavern.resolve(s.x, s.z);
+    return this.landmarks.resolve(c.x, c.z);
   }
 
   /** Apply a car's cosmetic colours (selected car + its paint). */
@@ -196,6 +207,8 @@ export class ZenRenderer {
   setSecret(active: boolean): void {
     this.secretActive = active;
     this.terrain.setSecret(active); // force the GRID floor violet too (not just the backdrop)
+    this.void.setActive(active);
+    this.setHidden(active ? 'void' : null);
   }
 
   /** Toggle the TUNNEL-PAYOFF look — forces the deep-amber palette while the car is inside the
@@ -204,6 +217,13 @@ export class ZenRenderer {
     this.tunnelSecretActive = active;
     this.terrain.setTunnelSecret(active); // force the GRID floor amber too
     this.cavern.setActive(active); // reveal the cavern (centerpiece + monuments + ceiling)
+    this.setHidden(active ? 'cave' : null);
+  }
+
+  /** The hidden places have a sky of their own, and no city. */
+  private setHidden(place: HiddenPlace | null): void {
+    this.backdrop.setHidden(place, this.voidHeading);
+    this.scenery.setHidden(place !== null);
   }
 
   /** SNAP the chase camera to its resting pose behind the car's CURRENT position — used after a
@@ -276,6 +296,8 @@ export class ZenRenderer {
     const groundY = drivableSurfaceY(this.seed, v.x, v.z) + ZEN.rideHeight;
     this.shadow.update(v.x, groundY, v.z, v.y - groundY);
     // ARCH boost speed-streaks: stream past the car, opacity/flow eased by the boost intensity.
+    this.void.update(v.x, groundY, v.z);
+    this.cavern.update(v.x, groundY, v.z);
     this.streaks.update(v.x, v.y, v.z, v.heading, this.boost, dt);
 
     // Chase camera — MOSTLY STEADY with only a whisper of speed reactivity (calm, not
@@ -358,6 +380,7 @@ export class ZenRenderer {
     this.scenery.dispose();
     this.landmarks.dispose();
     this.cavern.dispose();
+    this.void.dispose();
     this.stars.dispose();
     this.streaks.dispose();
     this.lights.dispose();

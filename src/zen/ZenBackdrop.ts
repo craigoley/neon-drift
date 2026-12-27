@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 import { SUN, ZEN, type BiomeGradientStop, ZEN_SKY } from '../utils/constants';
 import { hashNoise } from '../utils/rng';
-import { ZenSky } from './ZenSky';
+import { ZenSky, type HiddenPlace } from './ZenSky';
 
 const TAU = Math.PI * 2;
 
@@ -79,6 +79,13 @@ export class ZenBackdrop {
   update(cameraX: number, cameraZ: number, dt: number): void {
     this.sky.update(dt);
     this.group.position.set(cameraX, 0, cameraZ);
+  }
+
+  /** In a hidden place the sun and the mountains make way for a sky of its own. `heading` is the
+   *  way the car faces when it arrives. */
+  setHidden(place: HiddenPlace | null, heading = 0): void {
+    this.group.visible = place === null;
+    this.sky.setHidden(place, heading);
   }
 
   /**

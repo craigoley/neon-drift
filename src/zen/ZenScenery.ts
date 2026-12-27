@@ -32,6 +32,7 @@ export class ZenScenery {
   /** Per-kind active instance count (reset + refilled on each rebuild). */
   private readonly counts: number[] = [];
   private neon = true;
+  private hidden = false;
   /** Per-kind instance capacity (the bounded prop budget). */
   readonly capacity: number;
   /** The world seed — the chunk field + per-prop terrain heights key off it. */
@@ -94,6 +95,12 @@ export class ZenScenery {
     }
   }
 
+  /** The hidden places have no city: nothing is drawn and nothing is in the way. */
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden;
+    for (const mesh of this.meshes) mesh.visible = !hidden;
+  }
+
   /** Re-key the world seed (tunnel-payoff warp): the chunk field + the per-prop terrain heights both
    *  switch to it, and the field re-streams on the next update. */
   setSeed(seed: number): void {
@@ -129,7 +136,7 @@ export class ZenScenery {
   /** Resolve the car's position out of solid props (DEFLECT/SLIDE). Bounded: the field
    *  scans only the 3×3 chunks around (x, z), not the whole world. */
   resolve(x: number, z: number): { x: number; z: number } {
-    return this.field.resolve(x, z);
+    return this.hidden ? { x, z } : this.field.resolve(x, z);
   }
 
   /** Bounded active prop count (debug / perf funnel). */

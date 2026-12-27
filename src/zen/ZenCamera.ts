@@ -37,3 +37,11 @@ export function zenFraming(speedFactor: number): ZenFraming {
   _scratch.fov = ZEN.camFov + ZEN.camFovSpeedGain * s;
   return _scratch;
 }
+
+/**
+ * How high above the car's base the camera looks. A tall screen looks higher: that lowers the
+ * horizon, so the sky fills the space above it and less of the screen is empty ground.
+ */
+export function zenLookHeight(aspect: number): number {
+  return aspect < 1 ? ZEN.camLookAtHeightTall : ZEN.camLookAtHeight;
+}

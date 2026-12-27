@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { ZEN, ZEN_SLIDE, type CarDef } from '../utils/constants';
 import { clamp, smoothFollow, wrapToPi } from '../utils/math';
 import { CarMesh } from '../rendering/CarMesh';
-import { zenFraming } from './ZenCamera';
+import { zenFraming, zenLookHeight } from './ZenCamera';
 import { ZenScenery } from './ZenScenery';
 import { ZenTerrain } from './ZenTerrain';
 import { ZenBackdrop } from './ZenBackdrop';
@@ -65,7 +65,7 @@ export class ZenRenderer {
   /** Eased look-at target height — tracks the car's Y at the SAME rate as position.y, so the
    *  rig moves as one smooth unit. Easing this (vs aiming at the raw v.y) absorbs any v.y
    *  discontinuity (e.g. a landing settle) instead of whipping the whole view. */
-  private lookY: number = ZEN.camLookAtHeight;
+  private lookY = 0;
   /** The Sky-Slide tube mesh while a slide is active (null otherwise). */
   private slideMesh: THREE.Group | null = null;
   /** Speed-streak field for the ARCH boost; `boost` ∈ [0,1] eases its opacity (0 = hidden). */
@@ -209,7 +209,7 @@ export class ZenRenderer {
       v.y + ZEN.camHeight,
       v.z + Math.cos(v.heading) * distance,
     );
-    this.lookY = v.y + ZEN.camLookAtHeight;
+    this.lookY = v.y + zenLookHeight(this.aspect);
     this.camera.lookAt(v.x, this.lookY, v.z);
   }
 
@@ -248,7 +248,7 @@ export class ZenRenderer {
     this.landmarks.update(v.x, v.z, dt);
     // Backdrop: horizon-lock the sunset sky/sun/mountains to the car so they stay on the
     // far horizon as you drive (cheap — just a group translate).
-    this.backdrop.update(v.x, v.z);
+    this.backdrop.update(v.x, v.z, dt);
     // Biome region: resolve the look at the car's position and apply it (throttled inside
     // — repaints fire a bounded number of times per transition, none at rest); keep the
     // star dome centred on the car. Inside a SECRET area, force the secret palette instead.
@@ -297,7 +297,7 @@ export class ZenRenderer {
     // Ease the look-at height at the SAME rate as position.y (was aimed at the raw v.y —
     // a landing snap whipped the view ~41°/frame). Now a v.y discontinuity is absorbed into
     // a smooth catch-up: position + look move as one unit, no whole-frame lurch.
-    this.lookY += (v.y + ZEN.camLookAtHeight - this.lookY) * f;
+    this.lookY += (v.y + zenLookHeight(this.aspect) - this.lookY) * f;
     this.camera.lookAt(v.x, this.lookY, v.z);
 
     // Apply the gentle FOV widen (only touch the projection when it actually moves).

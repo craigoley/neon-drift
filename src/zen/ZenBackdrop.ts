@@ -4,8 +4,7 @@
  * scanline RETROSUN and the wireframe mountain silhouette, plus a vertical gradient sky.
  * Reimplemented here (not imported) and ADAPTED for the free-facing zen camera, which can
  * look ANY direction — so everything is 360°-correct:
- *   - SKY: a screen-space vertical gradient (scene.background) — skyTop → horizon. Always
- *     fills the upper screen, whichever way you face. Zero draw calls / overdraw.
+ *   - SKY: a dome (ZenSky) — the horizon's glow, darkening overhead.
  *   - SUN: a billboarded disc fixed in a WORLD compass direction, horizon-locked to the
  *     camera (you drive PAST it, it never follows your facing).
  *   - MOUNTAINS: a full RING around the camera (not a forward-only ridge), so the horizon
@@ -15,17 +14,16 @@
  */
 
 import * as THREE from 'three';
-import { SUN, ZEN, type BiomeGradientStop } from '../utils/constants';
+import { SUN, ZEN, type BiomeGradientStop, ZEN_SKY } from '../utils/constants';
 import { hashNoise } from '../utils/rng';
+import { ZenSky } from './ZenSky';
 
 const TAU = Math.PI * 2;
-const hexStr = (n: number): string => '#' + (n >>> 0).toString(16).padStart(6, '0');
 
 export class ZenBackdrop {
   /** Sun + mountains, horizon-locked to the camera POSITION (not its rotation). */
   private readonly group = new THREE.Group();
-  private readonly sky: THREE.CanvasTexture;
-  private readonly skyCanvas: HTMLCanvasElement;
+  private readonly sky: ZenSky;
   private readonly sunTex: THREE.CanvasTexture;
   private readonly sunCanvas: HTMLCanvasElement;
   private readonly sunMat: THREE.MeshBasicMaterial;
@@ -34,12 +32,7 @@ export class ZenBackdrop {
   private readonly mtnMat: THREE.LineBasicMaterial;
 
   constructor(scene: THREE.Scene, seed: number) {
-    // Serene sunset sky — fills the void in every direction (screen-space gradient).
-    this.skyCanvas = document.createElement('canvas');
-    this.skyCanvas.width = 4;
-    this.skyCanvas.height = 256;
-    this.sky = this.makeSky(ZEN.skyTopColor, ZEN.horizonColor);
-    scene.background = this.sky;
+    this.sky = new ZenSky(scene);
 
     // Retrosun, fixed in a world compass direction, on the horizon.
     this.sunCanvas = document.createElement('canvas');
@@ -48,6 +41,7 @@ export class ZenBackdrop {
     this.sunTex = this.makeSunTexture(SUN.gradient);
     this.sunMat = new THREE.MeshBasicMaterial({
       map: this.sunTex,
+      color: new THREE.Color().setScalar(ZEN_SKY.sunBrightness),
       transparent: true,
       fog: false,
       depthWrite: false,
@@ -82,51 +76,32 @@ export class ZenBackdrop {
 
   /** Horizon-lock the backdrop to the camera position so the sun/mountains stay on the
    *  far horizon as you drive (they barely parallax; they never follow your facing). */
-  update(cameraX: number, cameraZ: number): void {
+  update(cameraX: number, cameraZ: number, dt: number): void {
+    this.sky.update(dt);
     this.group.position.set(cameraX, 0, cameraZ);
   }
 
   /**
    * Repaint the backdrop to a biome's blended palette (driven by ZenBiomeView, THROTTLED
    * by ZEN_BIOME.repaintBlendStep so this fires a bounded number of times per transition
-   * and zero at rest). Repaints the sky + sun CanvasTextures and the mountain-ring colour.
+   * and zero at rest). Repaints the sun CanvasTexture and recolours the sky + mountain ring.
    *   - sunStops: the blended sun gradient stops (top → base).
    *   - skyTop / horizon: the sky gradient ends (horizon = the biome fog, so floor + sky
    *     still meet seamlessly under the matching fog).
    *   - mountain: the wireframe mountain-ring colour.
+   *   - glow: the light over the horizon; aurora: how much of the curtains shows (0..1).
    */
   setPalette(
     sunStops: ReadonlyArray<BiomeGradientStop>,
     skyTop: number,
     horizon: number,
     mountain: number,
+    glow: number,
+    aurora: number,
   ): void {
-    this.repaintSky(skyTop, horizon);
+    this.sky.setPalette(skyTop, horizon, glow, aurora);
     this.repaintSun(sunStops);
     this.mtnMat.color.setHex(mountain);
-  }
-
-  /** Vertical sky gradient: skyTop (top) → horizon (bottom). The fog fades the floor to
-   *  the SAME horizon colour, so floor and sky meet seamlessly at the horizon line. */
-  private makeSky(skyTop: number, horizon: number): THREE.CanvasTexture {
-    this.paintSky(skyTop, horizon);
-    const tex = new THREE.CanvasTexture(this.skyCanvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
-  private paintSky(skyTop: number, horizon: number): void {
-    const ctx = this.skyCanvas.getContext('2d')!;
-    const g = ctx.createLinearGradient(0, 0, 0, 256);
-    g.addColorStop(0, hexStr(skyTop));
-    g.addColorStop(1, hexStr(horizon));
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 4, 256);
-  }
-
-  private repaintSky(skyTop: number, horizon: number): void {
-    this.paintSky(skyTop, horizon);
-    this.sky.needsUpdate = true;
   }
 
   private repaintSun(stops: ReadonlyArray<BiomeGradientStop>): void {

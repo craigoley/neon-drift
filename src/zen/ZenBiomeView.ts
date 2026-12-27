@@ -19,7 +19,7 @@
  */
 
 import * as THREE from 'three';
-import { ZEN_BIOMES, ZEN_BIOME, ZEN_SECRET_BIOME, ZEN_TUNNEL_SECRET_BIOME, cssHex, type BiomeDef } from '../utils/constants';
+import { ZEN_BIOMES, ZEN_BIOME, ZEN_SKY, ZEN_SECRET_BIOME, ZEN_TUNNEL_SECRET_BIOME, cssHex, type BiomeDef } from '../utils/constants';
 import { lerp, mixHex } from '../utils/math';
 import type { ZenBiomeState } from './ZenBiome';
 import type { ZenBackdrop } from './ZenBackdrop';
@@ -32,6 +32,8 @@ const SECRET_APPLIED = -2;
 /** Sentinel for the TUNNEL-PAYOFF palette (distinct from SECRET_APPLIED so switching between the two
  *  forced palettes — or back to a real biome — always repaints). */
 const TUNNEL_SECRET_APPLIED = -3;
+
+const auroraIn = (biome: BiomeDef): number => (biome.id === ZEN_SKY.auroraBiome ? 1 : 0);
 
 export class ZenBiomeView {
   private readonly scene: THREE.Scene;
@@ -116,7 +118,10 @@ export class ZenBiomeView {
     this.cFog.setHex(fog);
     if (this.scene.fog) this.scene.fog.color.copy(this.cFog);
 
-    this.backdrop.setPalette(this.stops, skyTop, fog, mountain);
+    // The light over the horizon takes the sun's lower colour.
+    const glow = mixHex(ga[ZEN_SKY.glowStop], gb[ZEN_SKY.glowStop], t);
+    const aurora = lerp(auroraIn(a), auroraIn(b), t);
+    this.backdrop.setPalette(this.stops, skyTop, fog, mountain, glow, aurora);
 
     // Star dome brightness (Midnight full → Sunset none).
     this.stars.setIntensity(lerp(a.starIntensity, b.starIntensity, t));

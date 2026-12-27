@@ -1614,6 +1614,34 @@ export const ZEN_STARS = {
   renderOrder: -3,
 } as const;
 
+/** Zen SKY dome (ZenSky). */
+export const ZEN_SKY = {
+  segments: 24,
+  /** Behind the stars, the mountains and the sun. */
+  renderOrder: -4,
+  /** Which stop of a world's sun gradient colours the light over its horizon. */
+  glowStop: 3,
+  /** Brightness of that light at the horizon, and how fast it fades with height. */
+  glowStrength: 0.2,
+  glowFalloff: 7,
+  /** The world with the curtains of light, their colours at the lower edge and higher up, and
+   *  their brightness. */
+  auroraBiome: 'aurora',
+  auroraLow: 0x3dffa8,
+  auroraHigh: 0x7a5cff,
+  auroraStrength: 0.35,
+  /** How bright the sun's disc is: at full brightness the pale suns wash out the sky. */
+  sunBrightness: 0.72,
+} as const;
+
+/** Zen GRID floor (ZenTerrain). */
+export const ZEN_GRID = {
+  /** Half-width (world units) of a line. */
+  lineHalfWidth: 0.05,
+  /** Dim enough to stay out of the bloom: thin lines that cross its threshold flicker. */
+  opacity: 0.5,
+} as const;
+
 /** Zen CONTROLS HINT — shown at the start of a session, gone once the player is driving. */
 export const ZEN_HINT = {
   /** Speed (world units/s) from which the player counts as driving. */
@@ -2877,8 +2905,9 @@ export const ZEN = {
   /** Camera height above the ground plane (steady — no speed term; raised so the car
    *  reads comfortably at rest). */
   camHeight: 6.5,
-  /** Look-at height above the car's base. */
-  camLookAtHeight: 1.2,
+  /** Look-at height above the car's base, on a wide and on a tall screen. Higher = more sky. */
+  camLookAtHeight: 2.6,
+  camLookAtHeightTall: 4.2,
   /** Per-second easing for the camera BOOM swinging behind the car as it TURNS (the calm
    *  turn-glide). Forward motion no longer adds distance lag, so this is decoupled from
    *  the speed feel. Lower = floatier/calmer. */
@@ -2964,9 +2993,6 @@ export const ZEN = {
    *  AND peaks (raised from 6 for PR4 mountains to read without spiking), more vertices.
    *  The windowed line-grid is rebuilt only on chunk crossings. */
   terrainSegmentsPerChunk: 8,
-  /** Opacity of the neon terrain wireframe. RAISED (was 0.42 — that read as an invisible
-   *  void on near-black) so the glowing grid floor + its rolling relief clearly read. */
-  terrainOpacity: 0.85,
   /** GENTLE slope effect: along-heading slope (rise/run) × this = the speed nudge accel
    *  (units/s²). Uphill bleeds a little, downhill adds a little. SUBTLE by default (well
    *  under the throttle accel) — set near 0 for a flat-feel, or up for more; THE knob

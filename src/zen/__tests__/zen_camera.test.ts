@@ -5,7 +5,7 @@
  * total swing that stays well under the resting distance (mostly steady, not adrenaline).
  */
 import { describe, expect, it } from 'vitest';
-import { zenFraming } from '../ZenCamera';
+import { zenFraming, zenLookHeight } from '../ZenCamera';
 import { ZEN } from '../../utils/constants';
 
 describe('Zen camera framing — gentle, mostly-steady speed reactivity', () => {
@@ -40,5 +40,11 @@ describe('Zen camera framing — gentle, mostly-steady speed reactivity', () => 
   it('clamps out-of-range factors (no overshoot past the capped band)', () => {
     expect(zenFraming(2)).toEqual(zenFraming(1));
     expect(zenFraming(-1)).toEqual(zenFraming(0));
+  });
+});
+
+describe('Zen camera look height', () => {
+  it('looks higher on a tall screen, so the sky fills more of it', () => {
+    expect(zenLookHeight(9 / 19.5)).toBeGreaterThan(zenLookHeight(16 / 9));
   });
 });

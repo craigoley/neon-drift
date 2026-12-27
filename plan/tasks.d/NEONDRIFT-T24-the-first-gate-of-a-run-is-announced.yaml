@@ -1,0 +1,104 @@
+- id: NEONDRIFT-T24
+  title: "run: the first gate of a Classic run is announced with THREAD THE GAP before the car reaches it"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one gate-ahead rule across the pure road-ahead helper in src/game, the tuning table, the HUD and the loop (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/game/RoadAhead.ts
+    - src/utils/constants.ts
+    - src/rendering/HUD.ts
+    - src/main.ts
+    - src/game/__tests__/road_ahead.test.ts
+    - src/rendering/__tests__/hud_road_cue.test.ts
+  design: |
+    A Classic run starts placing gates (ObstacleKind.Gate: a full-width orange barrier with one opening) once the
+    player passes OBSTACLE_DEFS.gate.startDistance (1500). Nothing tells the player. The first gate looks like a wall
+    across the road, and a player who tries to steer around it, as they would around a car, crashes. NEONDRIFT-T23
+    already names dense and calm stretches on the one `hud-roadcue` line. This task names the third stretch the
+    roadmap lists, a gap to thread, the first time a run brings one. It reads the traffic pool and changes nothing in it.
+    1. src/utils/constants.ts: in ROAD_CUE add `gateLookahead: 340` with a doc comment: the distance (world units)
+       from the car at which the first gate of a run is announced. Gates spawn TRAFFIC.spawnAhead (420) ahead and are
+       stationary, so 340 gives the player about five seconds' warning at cruising speed.
+    2. src/game/RoadAhead.ts: add `gateAhead(traffic: TrafficState, playerDistance: number): boolean` (import the
+       TrafficState type from './Traffic' and ObstacleKind from '../utils/constants'). It is true when some pool slot
+       is active, has kind ObstacleKind.Gate, is not passed, and has
+       `0 < o.distance - playerDistance <= ROAD_CUE.gateLookahead`. It only reads: it draws no random numbers and
+       writes no field. stretchAt and roadAheadCue are not changed.
+    3. src/rendering/HUD.ts: widen showRoadCue to `cue: 'heavy' | 'clear' | 'gate'`. 'gate' shows "THREAD THE GAP"
+       in CSS_PALETTE.accent (the gate bars are this orange, and orange means danger) and sets data-cue to 'gate'.
+       It uses the same opacity-only fade over ROAD_CUE.showMs, so a player who asked for less motion sees the same
+       steady text. 'heavy' and 'clear' keep their text and colour. No CSS change: it is the same element and place.
+    4. src/main.ts: add a run latch `let gateCueShown = false;` next to newBestShown and reset it in setupRunGhost
+       where newBestShown is reset. In the existing road-cue block (gated `playing && !mpActive && !botActive &&
+       !isSlalom(game)`, so Classic only; Daily is all gates and has its own feedback), first check
+       `!gateCueShown && gateAhead(game.traffic, game.distance)`. When true, set the latch and call
+       `hud.showRoadCue('gate')`, and skip the heavy or clear cue for that frame. The gate cue wins because the
+       gate is the nearer danger. Otherwise show roadCue as today. `roadCueFrom = game.distance` still runs every
+       frame. No sound is added.
+    The cue fires once per run. Later gates are not named, because by then the player has met one, and a gate
+    every few seconds would turn the line into noise. Nothing the simulation runs changes: Traffic.ts, Scoring.ts,
+    GameState.ts and the Rng are not edited. Recorded runs, the rival ghost and the daily course stay valid.
+    Add to src/game/__tests__/road_ahead.test.ts these exact titles:
+    "NEONDRIFT-T24 gateAhead finds a gate coming up within the lookahead" (step a Classic run's traffic for a
+    seed with updateTraffic until a Gate spawns, then advance the player distance: gateAhead is false while the gate
+    is more than ROAD_CUE.gateLookahead ahead and true once it is within it),
+    "NEONDRIFT-T24 gateAhead ignores a passed gate, a gate behind the car and other obstacles" (a pool holding only
+    Static, Mover and Ramp slots in range returns false, and so does a Gate marked passed or with distance <=
+    playerDistance),
+    "NEONDRIFT-T24 reading the gates ahead leaves the traffic a seed spawns unchanged" (two updateTraffic runs of one
+    seed, one calling gateAhead every step, spawn the same kinds, lanes and distances).
+    Add to src/rendering/__tests__/hud_road_cue.test.ts the title
+    "NEONDRIFT-T24 the HUD road cue reads THREAD THE GAP in the danger orange". Leave the T23 test unchanged.
+    INVARIANT course-unchanged: the traffic a seed spawns, and so every recorded run, is the same as before.
+    INVARIANT road-cue-kept: the HUD still reads HEAVY TRAFFIC AHEAD and CLEAR ROAD for the dense and calm stretches.
+  acceptance:
+    - claim: "The road-ahead reader sees the first gate once it is within the warning distance of the car."
+      proof: "unit test: NEONDRIFT-T24 gateAhead finds a gate coming up within the lookahead"
+    - claim: "A gate already passed, a gate behind the car, and cars or ramps are not read as a gap to thread."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T24 gateAhead ignores a passed gate, a gate behind the car and other obstacles"
+    - claim: "The HUD shows the gate cue as THREAD THE GAP in the danger orange."
+      proof: "unit test: NEONDRIFT-T24 the HUD road cue reads THREAD THE GAP in the danger orange"
+    - claim: "The loop checks the live traffic for a gate ahead, so the cue reaches the game and not only the test."
+      proof: "grep: gateAhead(game.traffic, game.distance) in src/main.ts"
+    - claim: "The loop hands the gate cue to the HUD."
+      proof: "grep: hud.showRoadCue('gate') in src/main.ts"
+    - claim: "The warning distance is a tuning value in the ROAD_CUE table."
+      proof: "grep: gateLookahead: in src/utils/constants.ts"
+    - claim: "invariant:course-unchanged reading the gates ahead leaves the traffic a seed spawns unchanged, so recorded runs stay valid."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T24 reading the gates ahead leaves the traffic a seed spawns unchanged"
+    - claim: "invariant:road-cue-kept the HUD still reads HEAVY TRAFFIC AHEAD and CLEAR ROAD for dense and calm stretches."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T23 the HUD road cue reads HEAVY TRAFFIC AHEAD and CLEAR ROAD"
+  rationale: |
+    Roadmap goal 10 (decided): a run that tells a story. "The road asks for something different as a run goes on,
+    such as a dense stretch, a calm one or a gap to thread, and the player can see it coming."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: a few seconds before the first orange gate of a Classic run, THREAD THE GAP glows on
+    the cue line under the toast. The player learns to steer for the opening instead of around the wall. That
+    wall is a crash that ends a two-minute run for a new player.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d and no source file mentions
+    a gate cue ("THREAD THE GAP", gateAhead), and HUD.showRoadCue knows only 'heavy' and 'clear' (src/rendering/HUD.ts).
+    Settled by lookup: which goals come first? -> goals 1-9 have no unfiled work: T2-T9 and T11-T22 are merged, and
+    the hints already name touch controls (src/ui/Shell.ts), the WIPEOUT names the closest mission (T14), and
+    worlds have names, horizons and roadsides (T20-T22). Goal 10's dense and calm stretches are merged as T23
+    (src/game/RoadAhead.ts), so its gap to thread is the earliest work left.
+    Settled by lookup: does Classic already have a gap to thread? -> yes; ObstacleKind.Gate ("Full-width barrier with
+    one passable opening") enters the mix at 1500 units (OBSTACLE_DEFS in src/utils/constants.ts). Threading one in
+    Classic gives no feedback by design (#64, comment in src/main.ts), and nothing announces it.
+    Settled by lookup: does it change the simulation, the daily course or recorded runs? -> no; gateAhead only reads
+    the pool's active, kind, passed and distance fields (set by Traffic.ts and Scoring.ts), and the guard test proves
+    the spawned traffic is unchanged.
+    Settled by lookup: which modes get it? -> Classic only, behind the T23 road-cue gate in src/main.ts; Daily spawns
+    only gates (Traffic.updateTraffic slalom path), and VS Computer and 2P Race use the shared course.
+    Settled by lookup: does an existing test change? -> no; hud_road_cue.test.ts and road_ahead.test.ts gain tests and
+    their T23 tests keep passing because 'heavy' and 'clear' are unchanged. No other test reads ROAD_CUE or showRoadCue.
+    Settled by lookup: does it break comfort or the always-true rules? -> no; the cue fades in opacity only on the
+    existing line in the sky, and orange keeps its danger meaning (the gate bars are PALETTE.accent).

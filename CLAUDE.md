@@ -20,7 +20,7 @@ Loop: input -> game.update() -> render -> repeat.
 - Node pinned to 24.x (engines + .nvmrc)
 
 ## Testing
-Vitest on the pure src/game/ layer. Tests in src/game/__tests__/.
+Vitest on the pure src/game/ layer. Vitest runs `src/**/*.test.ts`. A new test goes in an existing `__tests__` folder under src/game, src/net, src/rendering, src/state, src/ui, src/utils or src/zen.
 No WebGL tests needed — game logic is pure.
 
 ## Playing the game
@@ -33,7 +33,7 @@ scene is drawn in software there, so its frame times say nothing about how smoot
 
 ## Deployment
 Vercel auto-deploys on merge to main. Framework preset: Vite.
-No server routes, no API endpoints — this is a static client app.
+The game is a static client app with one server route, `api/signal.ts`, used only to connect a 2P RACE. It carries no game data. Its Redis URL and token come from `process.env` (`KV_REST_API_URL`/`KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`) and are never committed.
 
 ## PR workflow
 Branch from latest main, PR, never commit to main directly.

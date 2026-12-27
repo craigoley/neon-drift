@@ -146,7 +146,7 @@ export class ZenLandmarks {
   }
 
   /** `light` tells how brightly a landmark shines, 0 to 1, by its id. */
-  update(carX: number, carZ: number, dt: number, light: (id: number) => number = () => 0): void {
+  update(carX: number, carZ: number, dt: number, light: (id: number) => number = unlit): void {
     const inRange = landmarksInRadius(this.seed, carX, carZ, ZEN_LANDMARK.drawRadius);
 
     // Add newly-in-range landmarks.
@@ -641,6 +641,8 @@ const LANDMARK_COLORS: Record<LandmarkType, number> = {
   [LANDMARK_VISTA]: ZEN_LANDMARK.vistaColor,
   [LANDMARK_TUNNEL]: ZEN_LANDMARK.tunnelColor,
 };
+
+const unlit = (): number => 0;
 
 /** The second colour of the surface in an opening. */
 const VEIL_DEEP: Partial<Record<LandmarkType, number>> = {

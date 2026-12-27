@@ -52,12 +52,13 @@ export class ZenGems {
 
   /** The car is near a place: hand over what fits. Returns how many diamonds went there. */
   give(spot: GemSpot): number {
-    const place = this.places.get(spot.id) ?? { ...spot, count: 0, fresh: 0, since: 0 };
-    const gift = Math.min(this.carried, ZEN_GEMS.most - place.count);
-    if (gift === 0 || (place.count === 0 && gift < ZEN_GEMS.least)) return 0;
+    const had = this.places.get(spot.id);
+    const count = had ? had.count : 0;
+    const gift = Math.min(this.carried, ZEN_GEMS.most - count);
+    if (gift === 0 || (count === 0 && gift < ZEN_GEMS.least)) return 0;
     this.carried -= gift;
     // The other mouth of a tunnel may be the nearer one now.
-    this.places.set(spot.id, Object.assign(place, spot, { count: place.count + gift, fresh: gift, since: 0 }));
+    this.places.set(spot.id, { ...spot, count: count + gift, fresh: gift, since: 0 });
     return gift;
   }
 

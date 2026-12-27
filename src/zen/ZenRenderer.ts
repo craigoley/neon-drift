@@ -85,6 +85,7 @@ export class ZenRenderer {
   private readonly lights: ZenLightsView;
   /** The diamonds the car carries and has given away; the session changes them. */
   readonly gems = new ZenGems();
+  private readonly gemLight = (id: number): number => this.gems.light(id);
   private readonly gemsView: ZenGemsView;
   private boost = 0;
   /** The world seed the STREAMED world (terrain/scenery/landmarks) + the per-frame surface/biome reads
@@ -286,7 +287,7 @@ export class ZenRenderer {
     this.scenery.update(v.x, v.z);
     // Landmarks: stream the rare beacons + advance their reach pulses (dt-paced).
     advanceNeon(dt);
-    this.landmarks.update(v.x, v.z, dt, (id) => this.gems.light(id));
+    this.landmarks.update(v.x, v.z, dt, this.gemLight);
     // Backdrop: horizon-lock the sunset sky/sun/mountains to the car so they stay on the
     // far horizon as you drive (cheap — just a group translate).
     this.backdrop.update(v.x, v.z, dt);

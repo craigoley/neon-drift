@@ -2372,6 +2372,8 @@ export const JUICE = {
   nearMissGrazeBumpGap: 2.8,
   /** Powerup collection: brief screen glow flash (s) in the pickup's colour. */
   pickupFlash: 0.3,
+  /** Highest opacity of any full-screen flash or glow with reduced motion. */
+  lessMotionFxPeak: 0.3,
   /** Milestone / objective toast: total on-screen time (ms) including fades. */
   milestoneToastMs: 1900,
   /** Optional near-miss micro slow-mo: duration (s) and simulation time scale. */

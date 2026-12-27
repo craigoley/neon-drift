@@ -31,6 +31,9 @@ export class ZenPlacesStore {
   /** Note that the player is at a place. True the first time ever. */
   find(id: ZenPlaceId): boolean {
     if (this.found.has(id)) return false;
+    // Another tab may have found places since this one started: keep those too.
+    for (const other of this.load()) this.found.add(other);
+    if (this.found.has(id)) return false;
     this.found.add(id);
     try {
       this.storage?.setItem(ZEN_PLACES_STORAGE_KEY, JSON.stringify([...this.found]));
@@ -49,3 +52,6 @@ export class ZenPlacesStore {
     }
   }
 }
+
+/** One for the whole page, so that leaving Zen forgets nothing even when storage is blocked. */
+export const zenPlaces = new ZenPlacesStore();

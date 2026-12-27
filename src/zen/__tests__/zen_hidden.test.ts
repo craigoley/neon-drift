@@ -68,15 +68,15 @@ describe('the sky slide', () => {
   it('has its road under the path the car rides, all the way', () => {
     const path = new ZenSlidePath({ x: 640000, y: 50, z: -480000 }, 0.7);
     const mesh = buildSlideMesh(path);
-    const p = mesh.geometry.getAttribute('position');
-    const row = ZEN_SLIDE.arcSegments + 3;
-    const rings = p.count / row - 1;
-    for (let s = 0; s <= rings; s++) {
-      const { x, y, z } = path.pointAt(s / rings);
-      const [a, b] = [row * s + row - 2, row * s + row - 1]; // the corners of the road
-      expect((p.getX(a) + p.getX(b)) / 2 + mesh.position.x).toBeCloseTo(x, 2);
-      expect((p.getZ(a) + p.getZ(b)) / 2 + mesh.position.z).toBeCloseTo(z, 2);
-      expect(p.getY(a) + mesh.position.y).toBeCloseTo(y, 2);
+    mesh.material.side = THREE.DoubleSide;
+    mesh.updateMatrixWorld();
+    const ray = new THREE.Raycaster();
+    const down = new THREE.Vector3(0, -1, 0);
+    for (let u = 0.002; u < 1; u += 0.002) {
+      const { x, y, z } = path.pointAt(u);
+      ray.set(new THREE.Vector3(x, y + ZEN_SLIDE.tubeHeadroom / 2, z), down);
+      const road = Math.min(...ray.intersectObject(mesh).map((hit) => Math.abs(hit.point.y - y)));
+      expect(road, `u ${u.toFixed(3)}`).toBeLessThan(0.6);
     }
   });
 

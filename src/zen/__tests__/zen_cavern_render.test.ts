@@ -48,7 +48,7 @@ describe('Zen cavern — the render group (built once, hidden until you warp in,
       if ((mesh.material as NeonMaterial).color.getHex() === ZEN_TUNNEL_CAVERN.portalMarkerColor) hasCyanMarker = true;
     }
     expect(verts).toBeGreaterThan(0);
-    expect(verts).toBeLessThan(45000); // one region, built once — comfortably bounded (mobile-safe)
+    expect(verts).toBeLessThan(20000); // one region, built once — comfortably bounded (mobile-safe)
     expect(hasCyanMarker).toBe(true); // the return-portal marker is present (the way back reads)
   });
 

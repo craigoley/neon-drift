@@ -361,9 +361,10 @@ export class ZenSession {
     const slope = surfaceSlopeAlong(this.seed, this.v.x, this.v.z, Math.sin(this.v.heading), -Math.cos(this.v.heading));
     // The speed cap is RAISED while an ARCH boost is active (eased back to cruise as it decays).
     updateZen(this.v, steer, throttle, dt, this.v.airborne ? 0 : slope, boostedMaxSpeed(this.boostT));
-    // Props are SOLID — but only while GROUNDED: airborne, the car flies OVER them. Push
-    // the car back out of any prop circle it entered (slides around — no hard stop).
-    if (!this.v.airborne) {
+    // Props are SOLID — but only while GROUNDED: airborne, the car flies OVER them, but
+    // not over the crystals of the cave, which are taller than any hop. Push the car back out of any
+    // prop circle it entered (slides around — no hard stop).
+    if (!this.v.airborne || this.inTunnelSpace) {
       const solved = this.renderer.resolve(this.v.x, this.v.z);
       this.v.x = solved.x;
       this.v.z = solved.z;

@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ZEN_NEON } from '../utils/constants';
 import { NEON_LINE } from '../rendering/glsl';
 
@@ -238,14 +239,18 @@ export class NeonShape {
   private readonly normal: number[] = [];
   private readonly glow: number[] = [];
   private readonly flow: number[] = [];
+  private readonly index: number[] = [];
   private readonly at = new THREE.Vector3();
 
   /** Add a solid: dark when `glow` is 0, else a light that bright. `flow` gives the place of a
    *  point along the strip: pulses run towards larger values, one per whole number. */
   add(solid: THREE.BufferGeometry, place: THREE.Matrix4, glow = 0, flow: (p: THREE.Vector3) => number = () => 0): this {
-    const g = (solid.index ? solid.toNonIndexed() : solid).applyMatrix4(place);
+    solid.deleteAttribute('uv');
+    const g = mergeVertices(solid.applyMatrix4(place)); // corners that faces share are kept once
     const p = g.getAttribute('position');
     const n = g.getAttribute('normal');
+    const first = this.glow.length;
+    for (const i of g.index!.array) this.index.push(first + i);
     for (let i = 0; i < p.count; i++) {
       this.at.fromBufferAttribute(p, i);
       this.position.push(this.at.x, this.at.y, this.at.z);
@@ -307,6 +312,7 @@ export class NeonShape {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.normal, 3));
     g.setAttribute('glow', new THREE.Float32BufferAttribute(this.glow, 1));
     g.setAttribute('flow', new THREE.Float32BufferAttribute(this.flow, 1));
+    g.setIndex(this.index);
     return g;
   }
 }

@@ -1,0 +1,80 @@
+- id: NEONDRIFT-T16
+  title: "missions page: the distance mission reads in miles, and every count is a whole number"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one change across the files that must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/utils/constants.ts
+    - src/state/Missions.ts
+    - src/ui/Shell.ts
+    - src/ui/__tests__/mission_count.test.ts
+  design: |
+    renderMissions in src/ui/Shell.ts writes each count as `${v.have}/${v.need}`. For a per-run mission, `have` is the
+    best run's raw value (commitRun in src/state/Missions.ts keeps Math.max(m.best, run.distance) and run.score, and
+    main.ts passes game.distance and game.score unrounded), so the page can read "2847.3829/3000". The distance mission
+    is also labelled 'Drive 3,000m in one run' (MISSION_POOL id rd3k in src/utils/constants.ts), while the HUD, the
+    crash screen and the scores show distance in miles and feet through usDistance (src/utils/units.ts).
+    1. In src/utils/constants.ts change only the rd3k label to 'Drive 1.9 mi in one run' (usDistance(3000) is
+       '1.9 mi'). Keep its id, target, kind and metric.
+    2. In src/state/Missions.ts make missionProgress also return `distance: boolean`, true when the mission's metric
+       is 'distance' (false in the unknown-id fallback). Change nothing else in the file: no stat, target, completion
+       or saved value changes.
+    3. In src/ui/Shell.ts add `distance?: boolean` to MissionView, and export a pure function
+       `missionCount(v: MissionView): string`:
+         - a distance view that is done reads usDistance(v.need);
+         - a distance view not done reads `${usDistance(Math.max(1, v.need - v.have))} to go`, e.g. "492 ft to go";
+         - any other view reads `${fmtNum(Math.floor(v.have))}/${fmtNum(v.need)}`, so "0/25" stays "0/25" and a
+           score mission reads "4,523/6,000".
+       renderMissions writes missionCount(v) into `.shell-mission-count`. main.ts needs no change: its `active()` maps
+       missionProgress straight into MissionView, so the new field arrives on its own.
+       If src/ui/Shell.ts on main already has nearestMission and a NEXT line (NEONDRIFT-T14), give a distance view's
+       "to go" amount there the same usDistance form; if it does not, skip this.
+    4. Add src/ui/__tests__/mission_count.test.ts. It tests missionCount on fixed views and missionProgress on a
+       state whose active mission is rd3k, with the four test titles the acceptance list names.
+    The missions page in the visual baseline is a fresh profile (nm25, pu15, sh5 at 0), so its counts still read
+    "0/25", "0/15" and "0/5" and e2e/visual.spec.ts-snapshots/missions-chromium-linux.png stays as it is.
+    INVARIANT count-missions-kept: a count mission still reads have/need, such as 0/25.
+    INVARIANT distance-target-kept: the distance mission still completes at a 3000 run.
+  acceptance:
+    - claim: "The distance mission on the missions page says how far is left, in miles or feet."
+      proof: "unit test: NEONDRIFT-T16 the distance mission reads the miles or feet left"
+    - claim: "A score mission's count is a whole number with thousands separators."
+      proof: "unit test: NEONDRIFT-T16 a score mission count shows whole numbers"
+    - claim: "missionProgress marks the distance mission, so the page can tell it apart."
+      proof: "unit test: NEONDRIFT-T16 missionProgress marks the distance mission"
+    - claim: "renderMissions writes its counts through missionCount."
+      proof: "grep: missionCount( in src/ui/Shell.ts"
+    - claim: "The distance mission's name uses miles."
+      proof: "grep: Drive 1.9 mi in src/utils/constants.ts"
+    - claim: "invariant:count-missions-kept a count mission still reads have/need, such as 0/25."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T16 a count mission still reads have over need"
+    - claim: "invariant:distance-target-kept the distance mission still has target 3000 for one run."
+      kind: guard
+      proof: "grep: target: 3000, kind: 'perRun', metric: 'distance' in src/utils/constants.ts"
+  rationale: |
+    Roadmap goal 8 (decided): "distances use one unit everywhere".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on MISSIONS the distance goal reads "Drive 1.9 mi in one run" with "0.3 mi to go" beside
+    its bar, in the unit the HUD showed during the run, instead of "Drive 3,000m in one run" and "2847.3829/3000". A
+    score goal reads "4,523/6,000" instead of a long decimal.
+    Settled by lookup: is this already filed or decided? -> no; no shard in plan/tasks.d touches renderMissions,
+    missionProgress or the rd3k label. NEONDRIFT-T14 (#320) adds a NEXT line on the crash screen and reads MissionView
+    but does not change the missions page; this task does not depend on it.
+    Settled by lookup: is the count really a raw decimal? -> yes; commitRun keeps m.best = Math.max(m.best, v) with v =
+    run.distance or run.score (src/state/Missions.ts), main.ts passes game.distance and game.score, and renderMissions
+    prints `${v.have}` with no rounding (src/ui/Shell.ts).
+    Settled by lookup: does it change scoring or saved progress? -> no; only the label text and the way a count is
+    written change. The target, the completion check and the stored best stay, as the roadmap's "Not now" list asks.
+    Settled by lookup: does an existing test or baseline change? -> no; src/state/__tests__/missions.test.ts checks
+    missionProgress field by field (label, have, need), no test reads the rd3k label or .shell-mission-count, and the
+    missions baseline shows a fresh profile whose counts stay "0/25", "0/15" and "0/5".
+    Settled by lookup: why one task over three files? -> the label, the distance flag and the count format must land
+    together, or the page shows a mile label beside a metre count. Hence risk high, band_meaning span.
+    NEONDRIFT-T15 also edits src/utils/constants.ts, but only the MILESTONES labels; this task edits only the rd3k line.

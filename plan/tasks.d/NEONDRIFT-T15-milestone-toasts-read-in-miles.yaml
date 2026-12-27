@@ -1,0 +1,71 @@
+- id: NEONDRIFT-T15
+  title: "milestones: the distance toast reads in miles, like the HUD"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 1
+  files:
+    - src/utils/constants.ts
+    - src/utils/__tests__/units.test.ts
+  design: |
+    The HUD, the crash screen, the scores and the race card all show distance through usDistance in src/utils/units.ts
+    (feet below 160 world units, miles with one decimal above). The distance milestone toast is the one place that still
+    says metres: MILESTONES in src/utils/constants.ts has labels such as '1000m — +1000!', so the toast reads "1000m" while
+    the distance in the HUD reads "0.6 mi" at the same moment.
+    1. In src/utils/constants.ts change only the `label` of each MILESTONES entry, so it starts with usDistance(distance):
+         m1000  -> '0.6 mi — +1000!'
+         m2000  -> '1.2 mi — +2000!'
+         m3000  -> '1.9 mi — +3000!'
+         m4000  -> '2.5 mi — +4000!'
+         m5000  -> '3.1 mi — LEGEND'
+         m7500  -> '4.7 mi — +7500!'
+         m10000 -> '6.2 mi — +10,000!'
+       Fix the doc comment of `Milestone.label` to say the toast names the distance in the HUD's unit.
+    2. In the existing src/utils/__tests__/units.test.ts (it already imports usDistance and ../constants; add
+       MILESTONES to that import) add the test titled "NEONDRIFT-T15 every milestone toast names its distance the way
+       the HUD does". It checks, for every entry of MILESTONES, that the label starts with `${usDistance(m.distance)} — `,
+       and that no label contains a number followed by "m". Add no new test file and no new src module; leave the
+       existing tests in units.test.ts unchanged.
+    Change no `id`, `distance` or `reward` of a milestone: the thresholds and the score they add feed the simulation and
+    recorded runs (roadmap goal 4), and scoring stays with the owner. Change nothing in src/game/: Milestones.ts copies
+    the label into events.milestone, and main.ts shows it as the toast. The tests in src/game/__tests__/milestones.test.ts
+    compare against MILESTONES[i].label, so they keep passing unchanged.
+    INVARIANT thresholds-kept: each milestone fires at the same distance as before.
+    INVARIANT rewards-kept: a milestone adds the same score, once.
+  acceptance:
+    - claim: "Every distance milestone toast names its distance the way the HUD does, in miles."
+      proof: "unit test: NEONDRIFT-T15 every milestone toast names its distance the way the HUD does"
+    - claim: "The longest milestone toast reads 6.2 mi."
+      proof: "grep: 6.2 mi — +10,000! in src/utils/constants.ts"
+    - claim: "invariant:thresholds-kept the 7500 milestone still fires at distance 7500."
+      kind: guard
+      proof: "grep: id: 'm7500', distance: 7500, label: in src/utils/constants.ts"
+    - claim: "invariant:rewards-kept a score milestone still adds its score exactly once."
+      kind: guard
+      proof: "unit test: a score-reward milestone adds to the score exactly once"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something, and "distances use one unit everywhere".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: at the first milestone the toast says "0.6 mi — +1000!" while the HUD under it also says
+    0.6 mi, instead of "1000m" next to "0.6 mi". A US player no longer meets metres anywhere in a run.
+    Settled by lookup: is this already filed or decided? -> no; no shard in plan/tasks.d touches MILESTONES or units,
+    and open PRs #317-#320 (T11-T14) cover the start menu, the crash key, the Zen hint and the next-mission line.
+    Settled by lookup: is goal 8 the earliest goal with work left? -> yes; T14's lookups find goals 1-5 built or in
+    flight, goal 6 is in flight as T14 (#320), and the roadmap marks goal 7 built (T8 merged).
+    Settled by lookup: where does a player still read metres? -> MILESTONES labels and the mission 'Drive 3,000m in one
+    run' (src/utils/constants.ts); every other distance goes through usDistance (src/rendering/HUD.ts, src/ui/Shell.ts,
+    src/net/RaceHud.ts). The mission is NEONDRIFT-T16. The car unlock 'Drive 2,500m total' is never shown, because vapor
+    is in STARTING_CAR_IDS and carLock returns null for an owned car (src/main.ts).
+    Settled by lookup: does a label change touch the simulation or recorded runs? -> no; the label is only copied into
+    events.milestone (src/game/Milestones.ts), which no hash or replay reads (src/net/Desync.ts digests positions,
+    distance and score).
+    Settled by lookup: does an existing test change? -> no; src/game/__tests__/milestones.test.ts compares against
+    MILESTONES[i].label, and no e2e spec or visual baseline shows a milestone toast.
+    Settled by lookup: are the mile values right? -> yes; usDistance divides by UNITS.metersPerMile 1609.34 and rounds to
+    one decimal, and src/utils/__tests__/units.test.ts already expects usDistance(10000) to be '6.2 mi'.
+    Settled by lookup: where does the new test go? -> into the existing src/utils/__tests__/units.test.ts, which
+    already imports usDistance and UNITS from ../constants; the task changes only data and adds no src module, so it
+    has no new call site to prove (MILESTONES is already read by src/game/Milestones.ts).

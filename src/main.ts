@@ -61,6 +61,7 @@ import { mountMpRaceUI } from './net/MpRaceUI';
 import { BotRace } from './net/BotRace';
 import { mountBotRaceUI } from './net/BotRaceUI';
 import { Telemetry } from './utils/Telemetry';
+import { biomeToastLabel } from './utils/biomeName';
 import { lerp } from './utils/math';
 import { crossedBest } from './utils/newBest';
 import {
@@ -968,7 +969,7 @@ function frame(now: number): void {
     const toast = milestoneLabel
       ? { text: milestoneLabel, color: PALETTE.magenta, fanfare: true }
       : biomeCelebrate
-        ? { text: 'NEW BIOME', color: PALETTE.cyan, fanfare: true }
+        ? { text: biomeToastLabel(game.biome.from), color: PALETTE.cyan, fanfare: true }
         : objectiveLabel
           ? { text: objectiveLabel, color: PALETTE.cyan, fanfare: false }
           : null;

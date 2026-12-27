@@ -25,7 +25,25 @@ describe('The Void', () => {
   });
 
   it('floats high enough that the car drives under the heart', () => {
-    expect(ZEN_VOID.heartFloat).toBeGreaterThan(ZEN.camHeight * 1.5);
+    const scene = new THREE.Scene();
+    const place = new ZenVoid(scene, SEED, portal);
+    place.setActive(true);
+    const { x, y, z } = voidHeart(SEED, portal);
+    place.update(x, y, z);
+    scene.updateMatrixWorld(true);
+    // Everything drawn right over the car, apart from the thin lines on the ground.
+    const point = new THREE.Vector3();
+    let lowest = Infinity;
+    scene.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || part instanceof THREE.InstancedMesh || !part.visible) return;
+      const corners = part.geometry.getAttribute('position');
+      for (let i = 0; i < corners.count; i++) {
+        point.fromBufferAttribute(corners, i).applyMatrix4(part.matrixWorld);
+        if (Math.hypot(point.x - x, point.z - z) < 20 && point.y > y + 2) lowest = Math.min(lowest, point.y);
+      }
+    });
+    expect(lowest).toBeLessThan(Infinity);
+    expect(lowest - y).toBeGreaterThan(ZEN.camHeight * 1.5);
   });
 
   it('keeps splinters around the car wherever it goes, high over the road', () => {
@@ -53,13 +71,19 @@ describe('The Void', () => {
 
 describe('the city in a hidden place', () => {
   it('is gone: not drawn and not in the way', () => {
-    const scenery = new ZenScenery(new THREE.Scene(), SEED);
+    const scene = new THREE.Scene();
+    const scenery = new ZenScenery(scene, SEED);
+    const drawn = (): number => scene.children.filter((mesh) => mesh.visible).length;
     const prop = Array.from({ length: 40 }, (_, i) => chunkProps(SEED, i, 3, 3)).flat()[0];
     scenery.update(prop.x, prop.z);
     expect(scenery.resolve(prop.x, prop.z)).not.toEqual({ x: prop.x, z: prop.z });
+    const before = drawn();
+    expect(before).toBeGreaterThan(0);
     scenery.setHidden(true);
+    expect(drawn()).toBe(0);
     expect(scenery.resolve(prop.x, prop.z)).toEqual({ x: prop.x, z: prop.z });
     scenery.setHidden(false);
+    expect(drawn()).toBe(before);
     expect(scenery.resolve(prop.x, prop.z)).not.toEqual({ x: prop.x, z: prop.z });
   });
 });

@@ -1688,6 +1688,62 @@ export const ZEN_PLACE_SIGN = {
   settleSeconds: 1.2,
 } as const;
 
+/** The lights inside the special places (ZenTrails). */
+export const ZEN_TRAILS = {
+  /** Share of the way down the slide where the lights begin and end, how many, and how often and how
+   *  far (share of the room beside the car) they swing from side to side. */
+  slideFrom: 0.2,
+  slideTo: 0.94,
+  slideLights: 26,
+  slideSwings: 4,
+  slideReach: 0.8,
+  /** How close the car must come on the slide, where it can only move a little sideways. */
+  slideCollectRadius: 6.5,
+  circleSpacing: 42,
+  /** The circles around the heart of The Void and the spire of the cave. */
+  voidRadius: 105,
+  caveRadius: 90,
+  /** Room between a light and a crystal of the cave. */
+  solidClearance: 14,
+} as const;
+
+/** The diamonds that fly with the car and light up the special places (ZenGems). */
+export const ZEN_GEMS = {
+  /** The most the car can carry, and the most a place can hold: then it is fully lit. */
+  most: 12,
+  /** It takes this many to light a place; after that, every single one adds to it. */
+  least: 3,
+  /** How near the car must be to hand them over: to a landmark, and to the middle of a hidden place. */
+  giveDistance: 190,
+  giveHidden: 330,
+  /** How far off the middle of a landmark can be: half the longest tunnel, and the distance above. */
+  queryRadius: 1960,
+  /** Names on the sign, by LandmarkType, then for the hidden places. */
+  names: ['Warp Ring', 'Speed Arch', 'Void Gate', 'Sky Slide', 'Deep Tunnel'],
+  hiddenNames: { void: 'The Void', cave: 'The Amber Cave' },
+  // --- around the car ---
+  carriedSize: 0.36,
+  brightness: 0.7,
+  stretch: 1.35,
+  spin: 1.4,
+  orbit: 1.1,
+  orbitRadius: 3.8,
+  orbitHeight: 2.2,
+  orbitBob: 0.4,
+  joinSeconds: 0.4,
+  // --- on the way ---
+  flySeconds: 1.1,
+  flyGap: 0.07,
+  flyArc: 14,
+  // --- over a place ---
+  crownOver: 9,
+  crownRadius: 11,
+  crownSize: 2.2,
+  crownSpin: 0.5,
+  crownFade: [1200, 2200],
+  crownsShown: 8,
+} as const;
+
 /** Zen LIGHTS: the trail that leads to the next landmark (ZenLights). Distances in world units. */
 export const ZEN_LIGHTS = {
   /** Room for one trail. A longer one stops short and the next picks up from there. */
@@ -1704,6 +1760,8 @@ export const ZEN_LIGHTS = {
   searchRadius: 7500,
   minDistance: 500,
   turnCost: 900,
+  /** How many of the nearest are tried, to find a way that does not run through another tunnel. */
+  tries: 5,
   /** A trail does not go back to the last few landmarks. */
   remember: 6,
   /** How far the curve runs straight at both ends: a share of the way, up to a limit. */
@@ -2107,6 +2165,7 @@ export const ZEN_VOID = {
   /** Rings of light around it: radius, tilt, and turn (radians a second). */
   rings: [[62, 0.35, 0.22], [82, -0.5, -0.16], [106, 0.16, 0.1]],
   ringTube: 0.55,
+  ringSegments: 96,
   ringPulses: 5,
   ringColor: 0xff7ad9,
   /** The place on the ground below it. */
@@ -2779,6 +2838,8 @@ export const AUDIO = {
   /** Milestone fanfare: a brighter THREE-note ascending arpeggio (a bigger
    *  "achievement" than a pickup). Frequencies (Hz), per-note gain, gap between
    *  notes (s), and note decay/stop (s). */
+  /** Diamonds light up a place in Zen. */
+  zenLitHz: [440, 523.25, 659.25, 783.99, 880],
   milestoneHz: [660, 880, 1320] as readonly number[],
   newBestHz: [660, 880, 1320, 1760] as readonly number[],
   milestoneGain: 0.16,

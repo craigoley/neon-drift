@@ -6,14 +6,21 @@
  * PURE (no three.js, no DOM): where the lights are and which ones are lit. ZenLightsView draws.
  */
 
-import { SCENERY, ZEN, ZEN_LIGHTS } from '../utils/constants';
+import { SCENERY, ZEN, ZEN_LIGHTS, ZEN_TRAILS } from '../utils/constants';
 import { wrapToPi } from '../utils/math';
 import { clearProps } from './ZenClearing';
 import { landmarksInRadius, type Landmark } from './ZenLandmarkModel';
 import { drivableSurfaceY } from './ZenLandmarkSurface';
+import { leadTrail, tunnelTrail, type TrailPoint } from './ZenTrails';
+import { coveringTunnel } from './ZenTunnelPayoff';
 import { deflectPoint, propSolidRadius, worldToChunk } from './ZenWorld';
 
 const { maxLights } = ZEN_LIGHTS;
+
+export interface HiddenGround {
+  home: Landmark;
+  solids: ReadonlyArray<{ x: number; z: number; radius: number }>;
+}
 
 export class ZenLights {
   /** The trail: `count` lights, their position, and the seconds since each was collected
@@ -32,6 +39,9 @@ export class ZenLights {
   /** Lights collected in a row. */
   private streak = 0;
   private wait: number = ZEN_LIGHTS.pauseSeconds;
+  private collectRadius: number = ZEN_LIGHTS.collectRadius;
+  /** In a hidden place: the way back, and what the lights must stay clear of. */
+  private hidden: HiddenGround | null = null;
 
   constructor(seed: number) {
     this.seed = seed;
@@ -52,7 +62,7 @@ export class ZenLights {
     }
     let note = -1;
     for (let i = this.next; i < Math.min(this.count, this.next + ZEN_LIGHTS.reachAhead); i++) {
-      if (this.since[i] < 0 && Math.hypot(x - this.x[i], z - this.z[i]) < ZEN_LIGHTS.collectRadius) {
+      if (this.since[i] < 0 && Math.hypot(x - this.x[i], z - this.z[i]) < this.collectRadius) {
         this.since[i] = 0;
         note = this.climb();
       }
@@ -70,6 +80,36 @@ export class ZenLights {
     this.next = 0;
     this.streak = 0;
     this.wait = ZEN_LIGHTS.pauseSeconds;
+    this.collectRadius = ZEN_LIGHTS.collectRadius;
+  }
+
+  /** Lay a trail of its own through a special place, instead of the one there is. */
+  lay(points: readonly TrailPoint[], collectRadius: number = ZEN_LIGHTS.collectRadius): void {
+    this.clear();
+    this.collectRadius = collectRadius;
+    for (const point of points) this.place(point);
+  }
+
+  /** The car came into a tunnel: light the way down, unless this trail does so already, the car is on
+   *  its way out (back from the cave, it stands in the mouth and faces the world), or it was down
+   *  there a moment ago: a trail that turns round at the mouth must not lead down again. */
+  descend(tunnel: Landmark, along: number, heading: number): void {
+    const inwards = -Math.sign(along) * (Math.sin(heading) * Math.sin(tunnel.rotationY) - Math.cos(heading) * Math.cos(tunnel.rotationY));
+    if (inwards <= 0) return;
+    if (this.visited.includes(tunnel.id)) return;
+    this.lay(tunnelTrail(tunnel, along));
+    this.visit(tunnel.id);
+  }
+
+  private visit(id: number): void {
+    this.visited.push(id);
+    if (this.visited.length > ZEN_LIGHTS.remember) this.visited.shift();
+  }
+
+  /** The car arrived in a hidden place (or left it: null). There, trails lead back to the portal. */
+  enter(ground: HiddenGround | null, points: readonly TrailPoint[] = []): void {
+    this.hidden = ground;
+    this.lay(points);
   }
 
   /** Notes climb to the top of the scale and back down, for as long as the row lasts. */
@@ -81,6 +121,7 @@ export class ZenLights {
 
   /** Whether the car is beyond light `i`, seen along the trail. */
   private passed(i: number, x: number, z: number): boolean {
+    if (this.count < 2) return Math.hypot(x - this.x[i], z - this.z[i]) < this.collectRadius;
     const a = i + 1 < this.count ? i : i - 1;
     const dx = this.x[a + 1] - this.x[a];
     const dz = this.z[a + 1] - this.z[a];
@@ -90,72 +131,56 @@ export class ZenLights {
   /** Lay a new trail to the landmark that takes the least driving. */
   private lead(x: number, z: number, heading: number): void {
     this.clear();
-    const target = this.choose(x, z, heading);
-    if (!target) return;
-    this.visited.push(target.id);
-    if (this.visited.length > ZEN_LIGHTS.remember) this.visited.shift();
-
-    // A smooth curve that leaves along the car's heading and arrives straight at the opening.
-    const distance = Math.hypot(target.x - x, target.z - z);
-    const bend = Math.min(distance * ZEN_LIGHTS.bendShare, ZEN_LIGHTS.bendMax);
-    let axisX = Math.sin(target.rotationY);
-    let axisZ = Math.cos(target.rotationY);
-    if ((x - target.x) * axisX + (z - target.z) * axisZ < 0) {
-      axisX = -axisX;
-      axisZ = -axisZ;
-    }
-    const x1 = x + Math.sin(heading) * bend;
-    const z1 = z - Math.cos(heading) * bend;
-    const x2 = target.x + axisX * bend;
-    const z2 = target.z + axisZ * bend;
-    const steps = Math.ceil((distance + 2 * bend) / ZEN_LIGHTS.curveStep);
-    let lastX = x;
-    let lastZ = z;
-    let sinceLight = ZEN_LIGHTS.spacing - ZEN_LIGHTS.firstAt;
-    for (let s = 1; s <= steps && this.count < maxLights; s++) {
-      const t = s / steps;
-      const u = 1 - t;
-      const px = u * u * u * x + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * target.x;
-      const pz = u * u * u * z + 3 * u * u * t * z1 + 3 * u * t * t * z2 + t * t * t * target.z;
-      sinceLight += Math.hypot(px - lastX, pz - lastZ);
-      lastX = px;
-      lastZ = pz;
-      if (sinceLight < ZEN_LIGHTS.spacing) continue;
-      sinceLight = 0;
-      this.place(px, pz);
-    }
+    const targets = this.hidden ? [this.hidden.home] : this.targets(x, z, heading);
+    if (targets.length === 0) return;
+    // Not through some other tunnel: its deep point would take the car away.
+    const trails = targets.slice(0, ZEN_LIGHTS.tries).map((target) => ({ target, points: leadTrail({ x, z }, heading, target) }));
+    const { target, points } = trails.find((trail) => !this.crossesTunnel(trail.points, trail.target)) ?? trails[0];
+    if (!this.hidden) this.visit(target.id);
+    for (const point of points) this.place(point);
   }
 
-  private choose(x: number, z: number, heading: number): Landmark | null {
-    let best: Landmark | null = null;
-    let least = Infinity;
+  private crossesTunnel(points: readonly TrailPoint[], target: Landmark): boolean {
+    return points.some(({ x, z }) => {
+      const cover = coveringTunnel(this.seed, x, z);
+      return cover !== null && cover.tunnel.id !== target.id && Math.abs(cover.along) < cover.halfL / 2;
+    });
+  }
+
+  /** The landmarks a trail could lead to, the least driving first. */
+  private targets(x: number, z: number, heading: number): Landmark[] {
+    const costs = new Map<Landmark, number>();
     for (const landmark of landmarksInRadius(this.seed, x, z, ZEN_LIGHTS.searchRadius)) {
       const distance = Math.hypot(landmark.x - x, landmark.z - z);
       if (distance < ZEN_LIGHTS.minDistance || this.visited.includes(landmark.id)) continue;
       const turn = Math.abs(wrapToPi(Math.atan2(landmark.x - x, z - landmark.z) - heading));
-      const cost = distance + turn * ZEN_LIGHTS.turnCost;
-      if (cost < least) {
-        least = cost;
-        best = landmark;
-      }
+      costs.set(landmark, distance + turn * ZEN_LIGHTS.turnCost);
     }
-    return best;
+    return [...costs.keys()].sort((a, b) => costs.get(a)! - costs.get(b)!);
   }
 
-  /** Add a light at (x, z), pushed clear of the buildings and posts around it. */
-  private place(x: number, z: number): void {
-    const cx = worldToChunk(x, ZEN.chunkSize);
-    const cz = worldToChunk(z, ZEN.chunkSize);
-    for (let dz = -1; dz <= 1; dz++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        for (const prop of clearProps(this.seed, cx + dx, cz + dz, SCENERY.layers.length)) {
-          ({ x, z } = deflectPoint(x, z, prop.x, prop.z, propSolidRadius(prop) + ZEN_LIGHTS.propClearance));
+  /** Add a light, pushed clear of what stands around it. */
+  private place(point: TrailPoint): void {
+    if (this.count === maxLights) return;
+    let { x, z } = point;
+    if (this.hidden) {
+      for (const solid of this.hidden.solids) {
+        ({ x, z } = deflectPoint(x, z, solid.x, solid.z, solid.radius + ZEN_TRAILS.solidClearance));
+      }
+    } else if (point.y === undefined) {
+      const cx = worldToChunk(x, ZEN.chunkSize);
+      const cz = worldToChunk(z, ZEN.chunkSize);
+      for (let dz = -1; dz <= 1; dz++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          for (const prop of clearProps(this.seed, cx + dx, cz + dz, SCENERY.layers.length)) {
+            ({ x, z } = deflectPoint(x, z, prop.x, prop.z, propSolidRadius(prop) + ZEN_LIGHTS.propClearance));
+          }
         }
       }
     }
     const i = this.count++;
     this.x[i] = x;
-    this.y[i] = drivableSurfaceY(this.seed, x, z) + ZEN_LIGHTS.height;
+    this.y[i] = point.y ?? drivableSurfaceY(this.seed, x, z) + ZEN_LIGHTS.height;
     this.z[i] = z;
     this.since[i] = -1;
   }

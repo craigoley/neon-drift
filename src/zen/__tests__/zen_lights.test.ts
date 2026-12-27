@@ -1,8 +1,9 @@
 /** The trail of lights: it leads to a landmark, sings as you follow it, and lets you leave. */
 import { describe, expect, it } from 'vitest';
-import { ZEN_LIGHTS } from '../../utils/constants';
-import { landmarksInRadius } from '../ZenLandmarkModel';
+import { ZEN_LANDMARK, ZEN_LIGHTS } from '../../utils/constants';
+import { LANDMARK_TUNNEL, landmarksInRadius } from '../ZenLandmarkModel';
 import { ZenLights } from '../ZenLights';
+import { coveringTunnel } from '../ZenTunnelPayoff';
 
 const DT = 1 / 60;
 
@@ -76,5 +77,26 @@ describe('Zen lights', () => {
     expect(lights.count).toBe(0);
     for (let t = 0; t <= ZEN_LIGHTS.pauseSeconds + DT; t += DT) lights.update(away, away, 0, DT);
     expect(Math.hypot(lights.x[0] - away, lights.z[0] - away)).toBeLessThan(2 * ZEN_LIGHTS.firstAt);
+  });
+
+  it('does not lead through the deep point of a tunnel on the way to another place', () => {
+    for (const seed of [3, 7, 11, 42]) {
+      for (const tunnel of landmarksInRadius(seed, 0, 0, 12000).filter((l) => l.type === LANDMARK_TUNNEL)) {
+        // Back from the cave: in the mouth, facing out.
+        const out = (ZEN_LANDMARK.tunnelLength / 2) * tunnel.scale;
+        const x = tunnel.x + Math.sin(tunnel.rotationY) * out;
+        const z = tunnel.z + Math.cos(tunnel.rotationY) * out;
+        const heading = Math.atan2(Math.sin(tunnel.rotationY), -Math.cos(tunnel.rotationY));
+        const lights = new ZenLights(seed);
+        lights.descend(tunnel, out, heading + Math.PI);
+        lights.clear();
+        for (let t = 0; t <= ZEN_LIGHTS.pauseSeconds + DT; t += DT) lights.update(x, z, heading, DT);
+        expect(lights.count).toBeGreaterThan(0);
+        for (let i = 0; i < lights.count; i++) {
+          const cover = coveringTunnel(seed, lights.x[i], lights.z[i]);
+          if (cover?.tunnel.id === tunnel.id) expect(Math.abs(cover.along)).toBeGreaterThan(cover.halfL / 2);
+        }
+      }
+    }
   });
 });

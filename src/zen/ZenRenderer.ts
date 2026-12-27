@@ -14,6 +14,8 @@ import { ZEN, ZEN_SLIDE, type CarDef } from '../utils/constants';
 import { clamp, smoothFollow, wrapToPi } from '../utils/math';
 import { CarMesh } from '../rendering/CarMesh';
 import type { ZenLights } from './ZenLights';
+import { ZenGems } from './ZenGems';
+import { ZenGemsView } from './ZenGemsView';
 import { ZenLightsView } from './ZenLightsView';
 import { zenFraming, zenLookHeight } from './ZenCamera';
 import { ZenScenery } from './ZenScenery';
@@ -81,6 +83,9 @@ export class ZenRenderer {
   /** Speed-streak field for the ARCH boost; `boost` ∈ [0,1] eases its opacity (0 = hidden). */
   private readonly streaks: ZenSpeedStreaks;
   private readonly lights: ZenLightsView;
+  /** The diamonds the car carries and has given away; the session changes them. */
+  readonly gems = new ZenGems();
+  private readonly gemsView: ZenGemsView;
   private boost = 0;
   /** The world seed the STREAMED world (terrain/scenery/landmarks) + the per-frame surface/biome reads
    *  key off — the SESSION seed for the whole session (incl. the tunnel cavern). It is never switched:
@@ -132,6 +137,7 @@ export class ZenRenderer {
     // ARCH speed-boost streaks (hidden until a boost is active).
     this.streaks = new ZenSpeedStreaks(this.scene);
     this.lights = new ZenLightsView(this.scene);
+    this.gemsView = new ZenGemsView(this.scene);
 
     this.car = new CarMesh(car);
     // YXZ so the slope PITCH (rotation.x) is applied about the already-yawed lateral
@@ -172,6 +178,11 @@ export class ZenRenderer {
         sceneChildren: this.scene.children.length,
       },
     };
+  }
+
+  /** What the car slides around in the Amber Cave. */
+  get caveGround(): Pick<ZenCavern, 'solids' | 'layout'> {
+    return this.cavern;
   }
 
   updateLights(lights: ZenLights, v: ZenVehicle, dt: number): void {
@@ -275,7 +286,7 @@ export class ZenRenderer {
     this.scenery.update(v.x, v.z);
     // Landmarks: stream the rare beacons + advance their reach pulses (dt-paced).
     advanceNeon(dt);
-    this.landmarks.update(v.x, v.z, dt);
+    this.landmarks.update(v.x, v.z, dt, (id) => this.gems.light(id));
     // Backdrop: horizon-lock the sunset sky/sun/mountains to the car so they stay on the
     // far horizon as you drive (cheap — just a group translate).
     this.backdrop.update(v.x, v.z, dt);
@@ -296,8 +307,9 @@ export class ZenRenderer {
     const groundY = drivableSurfaceY(this.seed, v.x, v.z) + ZEN.rideHeight;
     this.shadow.update(v.x, groundY, v.z, v.y - groundY);
     // ARCH boost speed-streaks: stream past the car, opacity/flow eased by the boost intensity.
-    this.void.update(v.x, groundY, v.z);
-    this.cavern.update(v.x, groundY, v.z);
+    this.void.update(v.x, groundY, v.z, this.gems.light('void'));
+    this.cavern.update(v.x, groundY, v.z, this.gems.light('cave'));
+    this.gemsView.update(this.gems, v);
     this.streaks.update(v.x, v.y, v.z, v.heading, this.boost, dt);
 
     // Chase camera — MOSTLY STEADY with only a whisper of speed reactivity (calm, not
@@ -384,6 +396,7 @@ export class ZenRenderer {
     this.stars.dispose();
     this.streaks.dispose();
     this.lights.dispose();
+    this.gemsView.dispose();
     this.post.dispose();
   }
 }

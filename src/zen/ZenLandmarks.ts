@@ -16,8 +16,9 @@
 
 import * as THREE from 'three';
 import { ZEN_FORMS, ZEN_LANDMARK, ZEN_NEON, ZEN_TUNNEL_VISUAL } from '../utils/constants';
+import { landmarkTop } from './ZenGems';
 import { landmarkShapes, landmarkVeils, tunnelSkin } from './ZenLandmarkForms';
-import { BeamMaterial, NeonMaterial, TubeMaterial, VeilMaterial } from './ZenNeon';
+import { beamGeometry, BeamMaterial, NeonMaterial, TubeMaterial, VeilMaterial } from './ZenNeon';
 import { smoothstep } from './ZenNoise';
 import { heightAt } from './ZenHeight';
 import { deflectPoint } from './ZenWorld';
@@ -144,7 +145,8 @@ export class ZenLandmarks {
     this.active.clear();
   }
 
-  update(carX: number, carZ: number, dt: number): void {
+  /** `light` tells how brightly a landmark shines, 0 to 1, by its id. */
+  update(carX: number, carZ: number, dt: number, light: (id: number) => number = () => 0): void {
     const inRange = landmarksInRadius(this.seed, carX, carZ, ZEN_LANDMARK.drawRadius);
 
     // Add newly-in-range landmarks.
@@ -226,7 +228,13 @@ export class ZenLandmarks {
         ZEN_LANDMARK.drawRadius,
         dist,
       );
-      for (const part of a.parts) part.material.opacity = a.material.opacity;
+      const lit = light(lm.id);
+      if (a.material instanceof NeonMaterial) a.material.lit = lit;
+      for (const part of a.parts) {
+        part.material.opacity = a.material.opacity;
+        part.material.lit = lit;
+        if (part.material instanceof BeamMaterial) part.visible = lit > 0 || lm.type === LANDMARK_VISTA;
+      }
       // The tunnel road + the wall crystals fade with the tube (same distance emerge).
       if (a.floorMaterial) a.floorMaterial.opacity = a.material.opacity;
       if (a.decorMaterial) a.decorMaterial.opacity = a.material.opacity;
@@ -312,9 +320,12 @@ export class ZenLandmarks {
     if (lm.type === LANDMARK_TUNNEL) {
       parts.push(new THREE.Mesh(this.tunnelMouths, new NeonMaterial(colorHex)), new THREE.Mesh(this.tunnelSkin, new TubeMaterial()));
     }
-    if (lm.type === LANDMARK_VISTA) {
-      parts.push(new THREE.Mesh(this.beam, new BeamMaterial(colorHex)));
-      parts[parts.length - 1].position.y = ZEN_LANDMARK.vistaHeight;
+    // A beam of light: over a vista always, over the others once diamonds light them.
+    const half = ZEN_LANDMARK.tunnelLength / 2;
+    for (const z of lm.type === LANDMARK_TUNNEL ? [-half, half] : [0]) {
+      const beam = new THREE.Mesh(this.beam, new BeamMaterial(colorHex, lm.type === LANDMARK_VISTA ? ZEN_NEON.beam : 0));
+      beam.position.set(0, landmarkTop(lm.type), z);
+      parts.push(beam);
     }
     for (const part of parts) {
       part.frustumCulled = false;
@@ -637,9 +648,3 @@ const VEIL_DEEP: Partial<Record<LandmarkType, number>> = {
   [LANDMARK_GATEWAY]: ZEN_FORMS.gatewayDeep,
   [LANDMARK_TUNNEL]: ZEN_FORMS.tunnelDeep,
 };
-
-/** The column that BeamMaterial lights. */
-function beamGeometry(): THREE.BufferGeometry {
-  const { beamRadius: r, beamHeight: h, beamSegments: n } = ZEN_FORMS;
-  return new THREE.CylinderGeometry(r, r, h, n, 1, true).translate(0, h / 2, 0);
-}

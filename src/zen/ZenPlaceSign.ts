@@ -61,13 +61,18 @@ export class ZenPlaceSign {
     this.show(id, false);
   }
 
+  /** Say something about a place. */
+  tell(name: string, note: string): void {
+    this.name.textContent = name;
+    this.note.textContent = note;
+    this.root.classList.add('on');
+    this.left = ZEN_PLACE_SIGN.showSeconds;
+  }
+
   private show(id: ZenPlaceId, always: boolean): void {
     const isNew = this.store.find(id);
     if (!isNew && !always) return;
     const total = Object.keys(ZEN_PLACES).length;
-    this.name.textContent = ZEN_PLACES[id];
-    this.note.textContent = isNew ? `new place · ${this.store.count} of ${total} found` : '';
-    this.root.classList.add('on');
-    this.left = ZEN_PLACE_SIGN.showSeconds;
+    this.tell(ZEN_PLACES[id], isNew ? `new place · ${this.store.count} of ${total} found` : '');
   }
 }

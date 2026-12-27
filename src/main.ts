@@ -33,6 +33,7 @@ import { ScreenFx } from './rendering/ScreenFx';
 import { HUD } from './rendering/HUD';
 import { DebugOverlay } from './rendering/DebugOverlay';
 import { Shell } from './ui/Shell';
+import { orStartupNotice } from './ui/startupNotice';
 import { LeaderboardStore, type RunPlacement } from './state/Leaderboard';
 import { DailyStore, type DailyResult } from './state/DailyStore';
 import { Sharpness } from './utils/sharpness';
@@ -177,7 +178,7 @@ window.addEventListener('pointerdown', resumeAudio, { once: true });
 window.addEventListener('touchstart', resumeAudio, { once: true });
 
 // Rendering layer.
-const scene = new SceneManager(app, isTouch);
+const scene = orStartupNotice(app, () => new SceneManager(app, isTouch));
 const post = new PostProcessing(scene.scene, scene.camera, scene.renderer, isTouch);
 // Honour the persisted "Retro FX" setting (off = disable the cinematic pass).
 post.setQuality(!settings.get('lowFx')); // Retro FX off = LOW quality (skips bloom — the perf lever)

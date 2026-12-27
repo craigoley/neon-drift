@@ -74,6 +74,39 @@ for (const vp of VIEWPORTS) {
   });
 }
 
+for (const viewport of [{ width: 960, height: 600 }, { width: 1366, height: 650 }]) {
+  test.describe(`${viewport.width}×${viewport.height}`, () => {
+    test.use({ viewport });
+
+    test('NEONDRIFT-T11 the start menu fits a short computer window', async ({ page }) => {
+      await boot(page);
+
+      const start = page.locator('.shell-start');
+      const settings = start.locator('.shell-settings-open');
+      const titleBox = await start.locator('.shell-title').boundingBox();
+      const settingsBox = await settings.boundingBox();
+      if (!titleBox || !settingsBox) throw new Error('The title and Settings button must have boxes');
+
+      expect(titleBox.y, 'title starts inside the viewport').toBeGreaterThanOrEqual(0);
+      expect(titleBox.y, 'title starts below Settings').toBeGreaterThanOrEqual(settingsBox.y + settingsBox.height);
+      await expect(settings).toBeInViewport({ ratio: 1 });
+      await expect(start.locator('.shell-play')).toBeInViewport({ ratio: 1 });
+
+      // Pause the WebGL loop after boot so software rendering cannot delay the tile checks.
+      await page.evaluate(() => {
+        window.requestAnimationFrame = () => 0;
+      });
+
+      const tiles = start.locator('.shell-tile');
+      await expect(tiles).toHaveCount(8);
+      for (const tile of await tiles.all()) {
+        await tile.scrollIntoViewIfNeeded();
+        await expect(tile).toBeInViewport({ ratio: 1 });
+      }
+    });
+  });
+}
+
 test('a11y: interactive elements are keyboard-focusable', async ({ page }) => {
   await boot(page);
   // The PLAY button can take focus (it's a real <button>, focusable by default).

@@ -9,6 +9,7 @@
 
 import './style.css';
 import { createGameState, type GameState, GameMode, isSlalom, pause, Phase, resume, returnToMenu, startRun, update } from './game/GameState';
+import { roadAheadCue } from './game/RoadAhead';
 import { nearMissTier } from './game/Scoring';
 import { normalizedSpeed } from './game/Vehicle';
 import { Controls } from './input/Controls';
@@ -671,6 +672,7 @@ const sharpness =
 let last = performance.now();
 let accumulator = 0;
 let prevPhase = game.phase;
+let roadCueFrom = 0;
 let slowmo = 0;
 let ready = false; // flips true after the first rendered frame (test hook)
 const NO_UNLOCKS: string[] = [];
@@ -989,6 +991,11 @@ function frame(now: number): void {
       }
     }
   }
+  if (playing && !mpActive && !botActive && !isSlalom(game)) {
+    const roadCue = roadAheadCue(game.seed, roadCueFrom, game.distance);
+    if (roadCue !== null) hud.showRoadCue(roadCue);
+  }
+  roadCueFrom = game.distance;
   prevPhase = game.phase;
 
   // Visuals advance on real time (only the simulation slows in slow-mo).

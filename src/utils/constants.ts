@@ -186,6 +186,20 @@ export const TRAFFIC = {
   swayRate: 1.1,
 } as const;
 
+/** Classic road-ahead cue tuning. */
+export const ROAD_CUE = {
+  /** World units ahead of the player to check for a new stretch. */
+  lookahead: 200,
+  /** At or below this ratio of paced to unpaced interval, traffic is heavy. */
+  heavyRatio: 0.8,
+  /** At or above this ratio of paced to unpaced interval, the road is clear. */
+  clearRatio: 1.2,
+  /** Minimum distance travelled before giving cues, in world units. */
+  minDistance: 600,
+  /** Time on screen in milliseconds, including both fades. */
+  showMs: 1800,
+} as const;
+
 /**
  * OPENING SEED — one easy obstacle placed at run start so the very first PLAY has
  * an immediate, low-stakes decision (steer around it), instead of ~6-11s of empty

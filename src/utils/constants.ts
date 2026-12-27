@@ -1106,9 +1106,8 @@ export const SUN = {
  * `parallax` (<1) makes far layers drift slower than near ones; props fade with
  * the scene fog so they melt into the horizon haze.
  *
- * BOUNDED: total meshes = layers.length * count * 2 sides, allocated once; the
- * streaming is pure index math (utils/parallax.ts), so the active count is
- * constant for any distance (no per-frame allocation, no growth).
+ * BOUNDED: each layer keeps a constant count across both sides of the road.
+ * The near layer groups those slots by world into pools allocated once.
  */
 export const SCENERY = {
   layers: [
@@ -1123,6 +1122,8 @@ export const SCENERY = {
     // Dimmed a touch further so it reads as pure background haze.
     { kind: 'block', parallax: 0.28, offsetX: 46, count: 10, gap: 80, height: 26, width: 9, color: 0x281842, opacity: 0.35 },
   ],
+  /** Near roadside silhouettes in racing BIOMES order. */
+  nearShapes: ['palm', 'mast', 'deadTree', 'cactus'],
   /** Slots kept behind the camera before a prop wraps to the front (the +z
    *  margin of the streaming window). */
   behind: 1,
@@ -1132,8 +1133,7 @@ export const SCENERY = {
    * HIGH-quality silhouettes/accents (gfx). Each layer keeps its MUTED body colour +
    * low opacity (BUG-01: decor must stay quieter than the orange/red hazards); the only
    * bright bits are SMALL accents (a lamp cap, a few windows) that read as light without
-   * out-shouting obstacles. LOW falls back to the plain box pillar. Cheap: richer SHARED
-   * geometry per layer (1 instanced draw call each, unchanged) — no extra meshes.
+   * out-shouting obstacles. LOW falls back to the plain box pillar.
    */
   detail: {
     /** Near 'pylon' → an outrun PALM silhouette (trunk + a fan of frond triangles),
@@ -1159,6 +1159,30 @@ export const SCENERY = {
         [0.25, 1.0], [0.7, 0.85], [0.95, 0.5], [1.0, 0.1],
       ],
     },
+    // The new near silhouettes are strips of [x, fraction of layer height, half-width].
+    mast: [
+      [[-1.35, 0, 0.17], [0, 1.18, 0.10]],
+      [[1.35, 0, 0.17], [0, 1.18, 0.10]],
+      [[0, 1.17, 0.10], [0, 1.40, 0.06]],
+      [[-1.00, 0.30, 0.10], [1.00, 0.30, 0.10]],
+      [[-0.72, 0.55, 0.10], [0.72, 0.55, 0.10]],
+      [[-0.44, 0.80, 0.09], [0.44, 0.80, 0.09]],
+      [[-0.20, 1.01, 0.08], [0.20, 1.01, 0.08]],
+    ],
+    deadTree: [
+      [[0, 0, 0.46], [0, 0.19, 0.38], [0.46, 0.48, 0.30], [0.83, 0.73, 0.20], [1.56, 1.00, 0.03]],
+      [[0.38, 0.41, 0.24], [-0.79, 0.52, 0.18], [-1.58, 0.74, 0.03]],
+      [[-0.79, 0.52, 0.13], [-1.71, 0.57, 0.03]],
+      [[0.61, 0.58, 0.22], [1.72, 0.67, 0.15], [2.16, 0.87, 0.03]],
+      [[1.72, 0.67, 0.12], [2.48, 0.76, 0.03]],
+      [[0.83, 0.73, 0.17], [-0.12, 0.84, 0.12], [-0.49, 1.06, 0.03]],
+      [[-0.12, 0.84, 0.09], [-0.88, 0.94, 0.03]],
+    ],
+    cactus: [
+      [[0, 0, 0.55], [0, 0.91, 0.58], [0, 0.98, 0.51], [0, 1.01, 0.30], [0, 1.02, 0]],
+      [[-0.36, 0.40, 0.30], [-1.09, 0.41, 0.31], [-1.44, 0.46, 0.34], [-1.49, 0.70, 0.34], [-1.49, 0.75, 0.27], [-1.49, 0.78, 0]],
+      [[0.36, 0.57, 0.32], [1.13, 0.58, 0.33], [1.47, 0.63, 0.36], [1.49, 0.83, 0.36], [1.49, 0.88, 0.28], [1.49, 0.91, 0]],
+    ],
     /** Mid 'pole' → a thin light-pole + a SMALL bright cap (a lit lamp) that catches
      *  the bloom — a tiny accent, kept small so it stays subordinate. */
     pole: {

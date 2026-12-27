@@ -997,7 +997,7 @@ function frame(now: number): void {
   stars.update(scene.camera.position.x, scene.camera.position.z);
   // Anchor roadside scenery to the ROAD centre (not the camera/player lateral) so
   // props never slide onto the road when the player is at an edge. (Bug fix.)
-  scenery.update(game.distance, roadCenterAt(game.seed, game.distance)); // bounded roadside parallax props
+  scenery.update(game.distance, roadCenterAt(game.seed, game.distance), game.startBiome);
   biomeView.apply(game.biome); // environment palette + stars + traffic tint follow the active biome (self-throttled)
   road.setBands(!scene.lessMotion.matches);
   road.sync(game.seed, game.distance);

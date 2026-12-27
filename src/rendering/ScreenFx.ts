@@ -4,11 +4,13 @@
  */
 
 import { JUICE } from '../utils/constants';
+import { fxOpacity } from './fxOpacity';
 
 export class ScreenFx {
   private readonly edge: HTMLElement;
   private readonly flash: HTMLElement;
   private readonly pickup: HTMLElement;
+  private readonly lessMotion: MediaQueryList;
   private edgeTimer = 0;
   /** Peak opacity (0..1) of the current edge pulse — scaled by near-miss tier. */
   private edgePeak = 1;
@@ -16,6 +18,7 @@ export class ScreenFx {
   private pickupTimer = 0;
 
   constructor(parent: HTMLElement) {
+    this.lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.edge = document.createElement('div');
     this.edge.className = 'fx-edge';
     this.flash = document.createElement('div');
@@ -45,16 +48,17 @@ export class ScreenFx {
   }
 
   update(dt: number): void {
+    const lessMotion = this.lessMotion.matches;
     if (this.pickupTimer > 0) {
       this.pickupTimer -= dt;
-      this.pickup.style.opacity = String(Math.max(0, this.pickupTimer / JUICE.pickupFlash));
+      this.pickup.style.opacity = String(fxOpacity(this.pickupTimer, JUICE.pickupFlash, 1, lessMotion));
     } else if (this.pickup.style.opacity !== '0') {
       this.pickup.style.opacity = '0';
     }
 
     if (this.edgeTimer > 0) {
       this.edgeTimer -= dt;
-      this.edge.style.opacity = String(Math.max(0, (this.edgeTimer / JUICE.nearMissPulse) * this.edgePeak));
+      this.edge.style.opacity = String(fxOpacity(this.edgeTimer, JUICE.nearMissPulse, this.edgePeak, lessMotion));
     } else if (this.edge.style.opacity !== '0') {
       this.edge.style.opacity = '0';
     }
@@ -62,7 +66,7 @@ export class ScreenFx {
     if (this.flashTimer > 0) {
       this.flashTimer -= dt;
       this.flash.style.opacity = String(
-        Math.max(0, this.flashTimer / (JUICE.freezeFrame * JUICE.crashFlashMultiplier)),
+        fxOpacity(this.flashTimer, JUICE.freezeFrame * JUICE.crashFlashMultiplier, 1, lessMotion),
       );
     } else if (this.flash.style.opacity !== '0') {
       this.flash.style.opacity = '0';

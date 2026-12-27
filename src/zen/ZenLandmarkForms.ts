@@ -191,6 +191,8 @@ export interface TubeSection {
   arch: number[];
   wall: readonly [number, number, number];
   road: readonly [number, number, number];
+  /** Its place in the row of lines, if not its number: a section between two lines draws none. */
+  line?: number;
 }
 
 /** The skin of a tube through `sections`, for TubeMaterial. `middle` is the section of the deep
@@ -200,17 +202,21 @@ export function tubeGeometry(sections: readonly TubeSection[], middle: number): 
   const color: number[] = [];
   const uv: number[] = [];
   const index: number[] = [];
-  for (const [s, { arch, wall, road }] of sections.entries()) {
+  for (const [s, { arch, wall, road, line = s }] of sections.entries()) {
     const sides = arch.length / 3 - 1;
-    const row = sides + 3;
+    const row = sides + 4;
     const vertex = (i: number, across: number, rgb: readonly [number, number, number]): void => {
       position.push(arch[3 * i], arch[3 * i + 1], arch[3 * i + 2]);
       color.push(...rgb);
-      uv.push(across, s - middle);
+      uv.push(across, line - middle);
     };
     for (let i = 0; i <= sides; i++) vertex(i, i, wall);
-    // The road has its own two corners, so that its colour stops at the wall.
+    // The road has its own corners, so that its colour stops at the wall, and a middle, so that it
+    // stays under the car where the tube is steep and turns.
     vertex(sides, -ZEN_FORMS.roadPanels, road);
+    position.push((arch[0] + arch[3 * sides]) / 2, (arch[1] + arch[3 * sides + 1]) / 2, (arch[2] + arch[3 * sides + 2]) / 2);
+    color.push(...road);
+    uv.push(-ZEN_FORMS.roadPanels / 2, line - middle);
     vertex(0, 0, road);
     if (s === 0) continue;
     for (let i = 0; i < row - 1; i++) {

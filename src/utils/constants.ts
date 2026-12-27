@@ -1462,9 +1462,20 @@ export const ZEN_TUNNEL_CAVERN = {
   /** The CENTERPIECE spire: a tall tapering stack of amber rings + vertical edges + a base halo. */
   centerpieceHeight: 130,
   centerpieceBaseRadius: 34,
-  centerpieceRings: 7,
-  centerpieceSegments: 16,
+  centerpieceSegments: 8,
   centerpieceHaloRadius: 60,
+  /** Crystals that lean on the spire's foot: distance, radius and height as shares of the spire's. */
+  centerpieceShoots: 7,
+  centerpieceShootOut: 0.95,
+  centerpieceShootRadius: 0.3,
+  centerpieceShootHeight: 0.34,
+  /** How far the crystals reach into the ground (it is not level). */
+  bury: 4,
+  /** Widest point of the spire and of the crystals, as a share of their height. */
+  crystalWaist: 0.3,
+  /** How much light the crystals give off, and their edges. */
+  gem: 0.3,
+  edgeGlow: 0.75,
   /** MONUMENTS: structures scattered (seeded) around the centerpiece — landmarks to weave through. */
   monumentCount: 12,
   monumentMinRadius: 180, // keep them off the centerpiece...
@@ -1472,27 +1483,34 @@ export const ZEN_TUNNEL_CAVERN = {
   monumentMinHeight: 30,
   monumentMaxHeight: 92,
   monumentSegments: 6, // a faceted obelisk cross-section
-  /** Enclosing SHELL: a far ring of tall pillars that walls the vast space (visual only — no collision). */
+  /** Enclosing SHELL: a far ring of tall pillars that walls the vast space. */
   shellCount: 28,
   shellRadius: 1900,
   shellHeight: 260,
-  /** Overhead CEILING dome (line arcs converging above the centre) — the "roof" of the cavern. */
-  ceilingRadius: 2000,
-  ceilingHeight: 640,
-  ceilingRings: 4, // latitude arcs
-  ceilingMeridians: 16, // longitude arcs
-  ceilingSegments: 24,
+  /** STALACTITES hang from the roof: how many, where (from the centre), their length and thickness,
+   *  and how high their tips are over the ground. */
+  stalactites: 34,
+  stalactiteNear: 90,
+  stalactiteFar: 900,
+  stalactiteMinLength: 90,
+  stalactiteMaxLength: 260,
+  stalactiteRadius: 13,
+  stalactiteTipLow: 70,
+  stalactiteTipHigh: 150,
   /** Monument cross-section radius range (the footprint of each scattered obelisk). */
   monumentMinBaseRadius: 8,
   monumentMaxBaseRadius: 18,
-  /** Enclosing shell pillar cross-section radius + ring segment count. */
-  shellPillarRadius: 14,
+  /** Enclosing shell pillar cross-section radius + sides. */
+  shellPillarRadius: 46,
   shellPillarSegments: 5,
-  /** Meridian arc subdivision steps (how many segments each longitude arc uses). */
-  ceilingMeridianSteps: 6,
+  /** The crystal that hangs over a column: where it starts and how long it is, in column heights. */
+  shellHang: [2.2, 1.65],
+  /** The standing crystals vary between these shares of the full size. */
+  shellGrown: [0.45, 1.35],
   /** A bright halo ring around the RETURN PORTAL so it READS as the clear way back amid the amber. */
   portalMarkerRadius: 62,
-  portalMarkerSegments: 24,
+  portalMarkerSegments: 48,
+  portalMarkerTube: 0.5,
   portalMarkerUprights: 8,
   portalMarkerHeight: 16,
   portalMarkerColor: 0x00ffff, // cyan — pops against the all-amber cavern (= "the exit")
@@ -2071,6 +2089,82 @@ export const ZEN_LANDMARK = {
   surfaceQueryRadius: 1850,
 } as const;
 
+/** THE VOID, the hidden place behind a gateway: a crystal heart that floats over the plain. */
+export const ZEN_VOID = {
+  /** The heart: how far ahead of the arrival, how high its lower point floats, and its size. */
+  heartDistance: 620,
+  heartFloat: 26,
+  heartHeight: 120,
+  heartRadius: 34,
+  heartSides: 6,
+  heartWaist: 0.56,
+  heartGem: 0.34,
+  heartColor: 0xc9a8ff,
+  /** Radians a second, and how far it rises and sinks. */
+  heartSpin: 0.12,
+  heartBob: 4,
+  heartBobSpeed: 0.5,
+  /** Rings of light around it: radius, tilt, and turn (radians a second). */
+  rings: [[62, 0.35, 0.22], [82, -0.5, -0.16], [106, 0.16, 0.1]],
+  ringTube: 0.55,
+  ringPulses: 5,
+  ringColor: 0xff7ad9,
+  /** The place on the ground below it. */
+  padRadii: [30, 54, 84],
+  padColor: 0x8a7bff,
+  /** Splinters in the air around the car, wherever it goes: how many, the field they repeat in,
+   *  their height over the ground, and their size. */
+  shards: 44,
+  shardField: 900,
+  shardLow: 14,
+  shardHigh: 170,
+  shardMin: 7,
+  shardMax: 32,
+  /** Its shape: girth as a share of the length, sides, and where it is widest. */
+  shardGirth: 0.24,
+  shardSides: 5,
+  shardWaist: 0.4,
+  shardGem: 0.55,
+  shardSpin: 0.25,
+  shardColor: 0x9d8aff,
+  /** Share of the field over which a splinter grows from nothing at its edge. */
+  shardEdge: 0.3,
+} as const;
+
+/** Specks of light in the air of a hidden place. They repeat in a field around the car. */
+export const ZEN_MOTES = {
+  count: 260,
+  field: 260,
+  height: 90,
+  size: 0.55,
+  /** Speed upwards, and sideways sway. */
+  rise: 3.2,
+  sway: 5,
+  voidColor: 0xd9c8ff,
+  caveColor: 0xffb45a,
+  brightness: 0.8,
+} as const;
+
+/** What the sky dome shows in the hidden places. */
+export const ZEN_HIDDEN_SKY = {
+  /** THE VOID: clouds of light, and a planet with rings, ahead and to the left of the arrival. */
+  cloudLow: 0x2b1aa8,
+  cloudHigh: 0xd23fb0,
+  cloudStrength: 0.3,
+  planetTurn: 0.34,
+  planetUp: 0.2,
+  planetRadius: 0.11,
+  /** The plain mirrors the sky, this bright. */
+  mirror: 0.3,
+  planetLight: 0xc9b4ff,
+  planetDark: 0x5a2f9e,
+  planetRing: 0xff9ae0,
+  /** THE AMBER CAVE: rock with glowing veins. */
+  rock: 0x2a1405,
+  vein: 0xff9a2e,
+  veinStrength: 0.75,
+} as const;
+
 /** The ground around the landmarks where no building or post stands (ZenClearing). */
 export const ZEN_CLEARING = {
   /** The run before and behind a landmark: its length, and half its width (wider than any hill). */
@@ -2093,8 +2187,17 @@ export const ZEN_NEON = {
   /** Strength of a beam of light, and what a fully lit place adds. */
   beam: 0.3,
   beamLit: 0.6,
+  /** A beam is gone when the camera is this close, and whole from the second distance on. */
+  beamNear: [15, 80],
+  /** How far towards white a solid place turns when the car reaches it. */
+  reachWhite: 0.3,
   /** Depth below the ground over which a solid part fades out. */
   groundFade: 3,
+  /** A crystal's foot against its widest part, and the thickness of its lit edges (at least, and as
+   *  a share of the radius). */
+  crystalFoot: 0.62,
+  crystalEdge: 0.12,
+  crystalEdgeShare: 0.03,
   veilSegments: 48,
 } as const;
 
@@ -2333,9 +2436,12 @@ export const ZEN_SLIDE = {
   tubeHeadroom: 17,
   ringSpacing: 13, // longitudinal rib spacing along the path
   arcSegments: 10, // arch cross-section resolution
-  rungSpacing: 10, // floor rung spacing
-  tubeColor: 0xffcc33, // gold tube
-  floorColor: 0x00ffff, // cyan road
+  /** Sections of the tube per rib on the climb (a power of 2, so that the ribs stay whole numbers). */
+  climbSections: 16,
+  /** The glass of the tube from the launch to the landing, and the road. */
+  tubeColors: [0x2bd9ff, 0x8a5cff, 0xff4fc8, 0xffb84d],
+  floorColor: 0x00ffff,
+  floorBrightness: 0.55,
   // --- RE-ENTRANCY ---
   /** After landing, gateway-style guard: no re-launch until the car has driven this far from the
    *  landing point (mirrors ZEN_SECRET.returnGuardDistance) — landing near the vista can't re-fire. */

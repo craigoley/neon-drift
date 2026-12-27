@@ -16,6 +16,9 @@ import type { Landmark } from './ZenLandmarkModel';
 /** Decorrelate the cavern seed from placement/decor/etc. */
 const CAVERN_SEED_OFFSET = 0xca7e0;
 
+/** Where the slots of the stalactites start, clear of the monuments'. */
+const STALACTITE_SLOTS = 1000;
+
 /** One deterministic 0..1 value for (slot index, sub-slot) — same hash pattern the rest of Zen uses. */
 function unit(seed: number, i: number, sub: number): number {
   const idx = (Math.imul(i + 1, 0x9e3779b1) + sub) | 0;
@@ -43,6 +46,8 @@ export interface CavernLayout {
   centerpieceHeight: number;
   monuments: CavernStructure[];
   shell: CavernStructure[];
+  /** Hanging crystals: `baseY` is the tip, `height` the length upwards from it. */
+  stalactites: CavernStructure[];
 }
 
 /**
@@ -92,11 +97,30 @@ export function cavernLayout(seed: number, portal: Landmark): CavernLayout {
     });
   }
 
+  const center = { x: cx, z: cz, baseY: heightAt(seed, cx, cz) };
+  const stalactites: CavernStructure[] = [];
+  for (let i = 0; i < C.stalactites; i++) {
+    const n = STALACTITE_SLOTS + i;
+    const ang = unit(seed, n, 0) * Math.PI * 2;
+    const rad = lerp(C.stalactiteNear, C.stalactiteFar, unit(seed, n, 1));
+    const height = lerp(C.stalactiteMinLength, C.stalactiteMaxLength, unit(seed, n, 2));
+    stalactites.push({
+      x: cx + Math.cos(ang) * rad,
+      z: cz + Math.sin(ang) * rad,
+      baseY: center.baseY + lerp(C.stalactiteTipLow, C.stalactiteTipHigh, unit(seed, n, 3)),
+      height,
+      radius: (C.stalactiteRadius * height) / C.stalactiteMaxLength,
+      rot: unit(seed, n, 4) * Math.PI * 2,
+      hue: Math.floor(unit(seed, n, 5) * C.amberPalette.length) % C.amberPalette.length,
+    });
+  }
+
   return {
-    center: { x: cx, z: cz, baseY: heightAt(seed, cx, cz) },
+    center,
     axis: { x: ax, z: az },
     centerpieceHeight: C.centerpieceHeight,
     monuments,
     shell,
+    stalactites,
   };
 }

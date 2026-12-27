@@ -232,15 +232,17 @@ export class ZenTerrain {
       for (let i = 0; i <= N; i++) {
         const idx = j * stride + i;
         const p = idx * 3;
-        pos[p] = originX + i * seg;
+        pos[p] = i * seg;
         pos[p + 1] = h[idx];
-        pos[p + 2] = originZ + j * seg;
+        pos[p + 2] = j * seg;
         const a = ra[idx];
         col[p] = grgb[p] + (tr - grgb[p]) * a;
         col[p + 1] = grgb[p + 1] + (tg - grgb[p + 1]) * a;
         col[p + 2] = grgb[p + 2] + (tb - grgb[p + 2]) * a;
       }
     }
+    // The hidden places are too far out for exact positions on the graphics card.
+    this.mesh.position.set(originX, 0, originZ);
     this.geo.attributes.position.needsUpdate = true;
     this.geo.attributes.color.needsUpdate = true;
   }

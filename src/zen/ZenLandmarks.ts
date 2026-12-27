@@ -15,7 +15,7 @@
  */
 
 import * as THREE from 'three';
-import { ZEN_FORMS, ZEN_LANDMARK, ZEN_TUNNEL_VISUAL } from '../utils/constants';
+import { ZEN_FORMS, ZEN_LANDMARK, ZEN_NEON, ZEN_TUNNEL_VISUAL } from '../utils/constants';
 import { landmarkShapes, landmarkVeils, tunnelSkin } from './ZenLandmarkForms';
 import { BeamMaterial, NeonMaterial, TubeMaterial, VeilMaterial } from './ZenNeon';
 import { smoothstep } from './ZenNoise';
@@ -206,7 +206,7 @@ export class ZenLandmarks {
         // per-vertex gradient on the glow (bloom flares the lifted colours). At rest: scalar 1 = white.
         a.material.color.setScalar(1 + glow * ZEN_LANDMARK.pulseBrighten);
       } else {
-        a.material.color.copy(a.baseColor).lerp(_white, glow * ZEN_LANDMARK.pulseBrighten);
+        a.material.color.copy(a.baseColor).lerp(_white, glow * ZEN_NEON.reachWhite);
       }
       a.mesh.scale.setScalar(lm.scale * (1 + glow * ZEN_LANDMARK.pulseSwell));
 

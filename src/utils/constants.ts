@@ -994,6 +994,7 @@ export const HORIZON = {
     sampleCount: 96,
     broadWaves: 2,
     narrowWaves: 5,
+    narrowWeight: 0.25,
     heightFraction: 0.5,
   },
 } as const;

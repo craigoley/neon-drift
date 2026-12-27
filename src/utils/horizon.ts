@@ -58,18 +58,20 @@ export function horizonSegments(shape: HorizonShape, seed: number): number[] {
       break;
     }
     case 'hills': {
-      const { sampleCount, broadWaves, narrowWaves, heightFraction } = HORIZON.hills;
+      const { sampleCount, broadWaves, narrowWaves, narrowWeight, heightFraction } = HORIZON.hills;
       const turn = 2 * Math.PI;
       const broadPhase = hashNoise(seed, 0) * Math.PI;
       const narrowPhase = hashNoise(seed, 1) * Math.PI;
+      const broadWeight = 1 - narrowWeight;
+      const heightRange = heightFraction * maxHeight - base;
       let prevX = left;
       let prevY: number = base;
       for (let i = 0; i < sampleCount; i++) {
         const fraction = i / (sampleCount - 1);
         const x = left + spread * fraction;
-        const waves = Math.sin(turn * broadWaves * fraction + broadPhase)
-          + Math.sin(turn * narrowWaves * fraction + narrowPhase);
-        const y = (waves + 2) / 4 * heightFraction * maxHeight;
+        const waves = broadWeight * Math.sin(turn * broadWaves * fraction + broadPhase)
+          + narrowWeight * Math.sin(turn * narrowWaves * fraction + narrowPhase);
+        const y = base + heightRange * (waves + 1) / 2;
         if (i > 0) segments.push(prevX, prevY, x, y);
         prevX = x;
         prevY = y;

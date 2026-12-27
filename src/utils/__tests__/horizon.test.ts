@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { createBiomeState, updateBiome } from '../../game/Biome';
+import { createGameState, startRun, update } from '../../game/GameState';
+import { createIntent } from '../../game/Input';
 import { BIOMES, BIOME_CYCLE, ENV, HORIZON } from '../constants';
 import { horizonOpacity, horizonSegments, type HorizonShape } from '../horizon';
 import { hashNoise } from '../rng';
@@ -35,6 +36,12 @@ it("NEONDRIFT-T21 Sunset's horizon is the same ridge as before", () => {
 
 it("NEONDRIFT-T21 every world's horizon has its own outline", () => {
   expect(HORIZON.shapes).toHaveLength(BIOMES.length);
+  expect(BIOMES.map(({ id }, index) => [id, HORIZON.shapes[index]])).toEqual([
+    ['sunset', 'peaks'],
+    ['midnight', 'skyline'],
+    ['toxic', 'stacks'],
+    ['dawn', 'hills'],
+  ]);
   const seed = 21;
   const base = ENV.mountainBaseY;
   const [peaks, skyline, stacks, hills] = HORIZON.shapes.map((shape) => lines(shape, seed));
@@ -78,21 +85,26 @@ it('NEONDRIFT-T21 no horizon rises above the mountain height', () => {
 });
 
 it('NEONDRIFT-T21 horizonOpacity fades the old world out as the new one fades in', () => {
-  const last = BIOMES.length - 1;
   const { span, transitionFraction } = BIOME_CYCLE;
-  const state = createBiomeState();
-  const opacitiesAt = (distance: number) => {
-    const { from, to, blend } = updateBiome(state, distance);
-    return HORIZON.shapes.map((_, i) => horizonOpacity(i, from, to, blend));
-  };
+  const intent = createIntent();
+  const restingOpacities = (world: number) => HORIZON.shapes.map((_, i) => i === world ? ENV.mountainOpacity : 0);
 
-  expect(opacitiesAt(last * span)).toEqual([0, 0, 0, ENV.mountainOpacity]);
-  for (const progress of [0.25, 0.5, 0.75]) {
-    const distance = (last + 1 - transitionFraction * (1 - progress)) * span;
-    const [incoming, other1, other2, outgoing] = opacitiesAt(distance);
-    expect(outgoing).toBeCloseTo(ENV.mountainOpacity * (1 - progress));
-    expect(incoming).toBeCloseTo(ENV.mountainOpacity * progress);
-    expect([other1, other2]).toEqual([0, 0]);
+  for (let from = 0; from < BIOMES.length; from++) {
+    const to = (from + 1) % BIOMES.length;
+    const opacitiesAt = (distance: number) => {
+      const game = startRun(createGameState(21), undefined, from);
+      game.distance = distance;
+      update(game, intent, 0);
+      return HORIZON.shapes.map((_, i) => horizonOpacity(i, game.biome.from, game.biome.to, game.biome.blend));
+    };
+
+    expect(opacitiesAt(0)).toEqual(restingOpacities(from));
+    for (const progress of [0.25, 0.5, 0.75]) {
+      const opacities = opacitiesAt((1 - transitionFraction * (1 - progress)) * span);
+      expect(opacities[from]).toBeCloseTo(ENV.mountainOpacity * (1 - progress));
+      expect(opacities[to]).toBeCloseTo(ENV.mountainOpacity * progress);
+      expect(opacities.filter((_, i) => i !== from && i !== to)).toEqual([0, 0]);
+    }
+    expect(opacitiesAt(span)).toEqual(restingOpacities(to));
   }
-  expect(opacitiesAt((last + 1) * span)).toEqual([ENV.mountainOpacity, 0, 0, 0]);
 });

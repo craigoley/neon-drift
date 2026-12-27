@@ -418,6 +418,12 @@ body,
   animation: hud-pulse 1.6s ease-in-out infinite;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .shell-hint {
+    animation: none;
+  }
+}
+
 /* Keep a token from breaking mid-word (e.g. the "slow-mo" hyphen). Used inline in
    hint copy — the nowrap-beats pattern (cf. BotRaceUI blurbs). */
 .nowrap {

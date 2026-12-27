@@ -8,10 +8,11 @@
  */
 
 import { MUSIC } from '../utils/constants';
+import { zenNotesAt } from './zenScore';
 import { midiToHz, notesAt, STEPS_PER_BAR, type Note } from './score';
 
 /** What the listener should hear the music through. */
-export type MusicMood = 'idle' | 'run' | 'slowMo';
+export type MusicMood = 'idle' | 'run' | 'slowMo' | 'zen';
 
 const STEP_SECONDS = 60 / MUSIC.bpm / 4;
 
@@ -29,6 +30,8 @@ export class Music {
   private stepTime = NaN;
   /** Intensity for the whole of the current bar, so layers join on the bar line. */
   private barIntensity = 0;
+  /** The Zen world whose chords play, also for a whole bar. */
+  private barWorld = 0;
   private mood: MusicMood | null = null;
 
   private readonly ctx: BaseAudioContext;
@@ -65,9 +68,11 @@ export class Music {
   }
 
   /** Book every step that falls due soon. Call once a frame. */
-  update(mood: MusicMood, intensity: number): void {
+  update(mood: MusicMood, intensity: number, zenWorld = 0): void {
     const now = this.ctx.currentTime;
     if (mood !== this.mood) {
+      // Zen starts on its first chord; the run's loop carries on under the menu.
+      if (mood === 'zen') this.step = 0;
       this.mood = mood;
       this.filter.frequency.setTargetAtTime(MUSIC.cutoff[mood], now, MUSIC.cutoffGlide);
     }
@@ -78,8 +83,12 @@ export class Music {
     // First call, or the game stood still for longer than was booked: carry on from now.
     if (!(this.stepTime >= now)) this.stepTime = now + MUSIC.startDelay;
     while (this.stepTime < now + MUSIC.lookahead) {
-      if (this.step % STEPS_PER_BAR === 0) this.barIntensity = intensity;
-      for (const note of notesAt(this.step, this.barIntensity)) this.play(note, this.stepTime);
+      if (this.step % STEPS_PER_BAR === 0) {
+        this.barIntensity = intensity;
+        this.barWorld = zenWorld;
+      }
+      const notes = mood === 'zen' ? zenNotesAt(this.step, this.barWorld, this.barIntensity) : notesAt(this.step, this.barIntensity);
+      for (const note of notes) this.play(note, this.stepTime);
       this.step++;
       this.stepTime += STEP_SECONDS;
     }
@@ -99,6 +108,10 @@ export class Music {
         return this.held(midiToHz(note.midi), t, note.steps * STEP_SECONDS, MUSIC.pad, false);
       case 'arp':
         return this.arp(midiToHz(note.midi), t);
+      case 'sub':
+        return this.sub(midiToHz(note.midi), t, note.steps * STEP_SECONDS);
+      case 'bell':
+        return this.bell(midiToHz(note.midi), t);
       case 'lead':
         return this.held(midiToHz(note.midi), t, note.steps * STEP_SECONDS, MUSIC.lead, true);
     }
@@ -165,6 +178,38 @@ export class Music {
     amp.connect(this.echo);
     osc.start(t);
     osc.stop(t + A.decay);
+  }
+
+  /** The deep note under a Zen chord. */
+  private sub(hz: number, t: number, seconds: number): void {
+    const S = MUSIC.sub;
+    const amp = this.ctx.createGain();
+    amp.gain.setValueAtTime(0, t);
+    amp.gain.linearRampToValueAtTime(S.gain, t + S.attack);
+    amp.gain.setValueAtTime(S.gain, t + seconds - S.release);
+    amp.gain.linearRampToValueAtTime(0, t + seconds);
+    const osc = this.ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = hz;
+    osc.connect(amp).connect(this.filter);
+    osc.start(t);
+    osc.stop(t + seconds);
+  }
+
+  /** A soft bell: a sine with a quieter, shorter one above it. */
+  private bell(hz: number, t: number): void {
+    const B = MUSIC.bell;
+    const ring = (at: number, gain: number, decay: number): void => {
+      const osc = this.ctx.createOscillator();
+      osc.frequency.value = at;
+      const amp = this.pluck(t, gain, B.attack, decay);
+      osc.connect(amp).connect(this.pumped);
+      amp.connect(this.echo);
+      osc.start(t);
+      osc.stop(t + decay);
+    };
+    ring(hz, B.gain, B.decay);
+    ring(hz * B.overtone, B.gain * B.overtoneGain, B.decay * B.overtoneDecay);
   }
 
   /** A held note: two slightly detuned saws through a low-pass. */

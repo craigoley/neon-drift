@@ -10,7 +10,7 @@
 
 import { MUSIC } from '../utils/constants';
 
-export type Voice = 'kick' | 'snare' | 'hat' | 'bass' | 'pad' | 'arp' | 'lead';
+export type Voice = 'kick' | 'snare' | 'hat' | 'bass' | 'pad' | 'arp' | 'lead' | 'sub' | 'bell';
 
 export interface Note {
   voice: Voice;
@@ -25,7 +25,7 @@ export const LOOP_STEPS = MUSIC.bars.length * STEPS_PER_BAR;
 const OCTAVE = 12;
 
 /** Whether a layer plays at this intensity. */
-export function layerOn(voice: Voice, intensity: number): boolean {
+export function layerOn(voice: keyof typeof MUSIC.layerFrom, intensity: number): boolean {
   return intensity >= MUSIC.layerFrom[voice];
 }
 

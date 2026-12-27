@@ -10,6 +10,9 @@
 import { AUDIO } from '../utils/constants';
 import { Music, type MusicMood } from './Music';
 
+/** What can happen in Zen: a boost through an arch, a warp, or a launch up a sky slide. */
+export type ZenMoment = 'boost' | 'warp' | 'slide';
+
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -63,8 +66,8 @@ export class AudioEngine {
 
   /** Keep the soundtrack going: once a frame, with what the run feels like (0..1). It
    *  rests while the game is silent and picks up again after. */
-  updateMusic(mood: MusicMood, intensity: number): void {
-    if (this.enabled && !this.muted) this.music?.update(mood, intensity);
+  updateMusic(mood: MusicMood, intensity: number, zenWorld = 0): void {
+    if (this.enabled && !this.muted) this.music?.update(mood, intensity, zenWorld);
   }
 
   /** Effective master gain = on only when sound is enabled AND not transiently muted. */
@@ -152,29 +155,39 @@ export class AudioEngine {
     this.engineFilter.frequency.setTargetAtTime(hz, this.ctx.currentTime, AUDIO.biomeToneGlide);
   }
 
-  /** Near-miss: a short upward whoosh plus a bright combo-tick blip. */
-  playNearMiss(pitch = 1): void {
-    if (!this.ctx || !this.noiseBuffer || !this.master) return;
-    const ctx = this.ctx;
+  /** A rush of air: `pitch` sets how high it starts, `sweep` where it ends (above 1 = rising). */
+  private whoosh(pitch: number, sweep: number): void {
+    const { ctx, noiseBuffer, master } = this;
+    if (!ctx || !noiseBuffer || !master) return;
     const t = ctx.currentTime;
-
-    // `pitch` (default 1 = unchanged) raises the whoosh + blip with the combo
-    // tier, so a high streak's near-miss reads as a higher, brighter riser.
-    const whooshGain = ctx.createGain();
-    whooshGain.gain.setValueAtTime(0, t);
-    whooshGain.gain.linearRampToValueAtTime(AUDIO.whooshGain, t + AUDIO.whooshAttack);
-    whooshGain.gain.exponentialRampToValueAtTime(0.0001, t + AUDIO.whooshDecay);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(AUDIO.whooshGain, t + AUDIO.whooshAttack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + AUDIO.whooshDecay);
     const band = ctx.createBiquadFilter();
     band.type = 'bandpass';
     band.frequency.setValueAtTime(AUDIO.whooshHz * pitch, t);
-    band.frequency.exponentialRampToValueAtTime(AUDIO.whooshHz * pitch * AUDIO.whooshSweep, t + AUDIO.whooshDecay);
+    band.frequency.exponentialRampToValueAtTime(AUDIO.whooshHz * pitch * sweep, t + AUDIO.whooshDecay);
     const src = ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    src.connect(band).connect(whooshGain).connect(this.master);
+    src.buffer = noiseBuffer;
+    src.connect(band).connect(gain).connect(master);
     src.start(t);
     src.stop(t + AUDIO.whooshStop);
+  }
 
+  /** Near-miss: a short upward whoosh plus a bright combo-tick blip. `pitch` (default 1 =
+   *  unchanged) raises both with the combo tier, so a high streak's riser is brighter. */
+  playNearMiss(pitch = 1): void {
+    if (!this.ctx) return;
+    this.whoosh(pitch, AUDIO.whooshSweep);
     this.blip(AUDIO.comboBlipHz * pitch, AUDIO.comboBlipGain);
+  }
+
+  /** Something happened to the car in Zen. */
+  playZenMoment(moment: ZenMoment): void {
+    if (moment === 'boost') this.whoosh(1, AUDIO.whooshSweep);
+    else if (moment === 'warp') this.whoosh(AUDIO.whooshSweep, 1 / AUDIO.whooshSweep);
+    else this.playMilestone();
   }
 
   /** Crash: white-noise burst plus a low sine thump. */

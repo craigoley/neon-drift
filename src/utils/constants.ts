@@ -974,6 +974,30 @@ export const ENV = {
   mountainRenderOrder: -2,
 } as const;
 
+/** Racing horizons, in BIOMES order. Heights are fractions of ENV.mountainMaxHeight. */
+export const HORIZON = {
+  shapes: ['peaks', 'skyline', 'stacks', 'hills'],
+  skyline: {
+    towerCount: 18,
+    minHeightFraction: 0.32,
+    maxHeightFraction: 0.92,
+    towerWidthFraction: 0.68,
+  },
+  stacks: {
+    plantHeightFraction: 0.17,
+    chimneyCount: 10,
+    chimneyHalfWidth: 9,
+    minHeightFraction: 0.58,
+    maxHeightFraction: 0.94,
+  },
+  hills: {
+    sampleCount: 96,
+    broadWaves: 2,
+    narrowWaves: 5,
+    heightFraction: 0.5,
+  },
+} as const;
+
 /**
  * HORIZON SCRIM (audit #191, F7) — a calm dark band across the horizon, drawn as a
  * BACKGROUND layer (over the mountain ridge at renderOrder -2, UNDER all gameplay at 0),

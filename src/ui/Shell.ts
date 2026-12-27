@@ -92,6 +92,21 @@ export interface MissionView {
   need: number;
   done: boolean;
 }
+
+export function nearestMission(views: readonly MissionView[]): MissionView | null {
+  let nearest: MissionView | null = null;
+  let largestShare = 0;
+  for (const view of views) {
+    if (view.done || view.have <= 0) continue;
+    const share = view.have / view.need;
+    if (nearest === null || share > largestShare) {
+      nearest = view;
+      largestShare = share;
+    }
+  }
+  return nearest;
+}
+
 export interface RankView {
   name: string;
   completed: number;
@@ -201,6 +216,7 @@ export class Shell {
   private readonly crashComboEl: HTMLElement;
   private readonly crashPlacementEl: HTMLElement;
   private readonly crashTargetEl: HTMLElement;
+  private readonly crashNextEl: HTMLElement;
   private readonly crashBestEl: HTMLElement;
   private readonly crashUnlockEl: HTMLElement;
   private readonly crashMissionsEl: HTMLElement;
@@ -282,6 +298,7 @@ export class Shell {
     this.crashComboEl = this.crashScreen.querySelector('.shell-crash-combo')!;
     this.crashPlacementEl = this.crashScreen.querySelector('.shell-crash-placement')!;
     this.crashTargetEl = this.crashScreen.querySelector('.shell-crash-target')!;
+    this.crashNextEl = this.crashScreen.querySelector('.shell-crash-next')!;
     this.crashBestEl = this.crashScreen.querySelector('.shell-crash-best')!;
     this.crashUnlockEl = this.crashScreen.querySelector('.shell-crash-unlock')!;
     this.crashMissionsEl = this.crashScreen.querySelector('.shell-crash-missions')!;
@@ -391,6 +408,10 @@ export class Shell {
     // Placement callout: for a DAILY run a daily badge (OPP-09); otherwise the
     // OPP-15 board placement + nearest target. Both hide when nothing's earned.
     this.renderPlacement(placement, daily);
+
+    const next = nearestMission(this.opts.missions?.active() ?? []);
+    this.crashNextEl.textContent = next ? `NEXT: ${next.label} · ${fmtNum(next.need - Math.floor(next.have))} to go` : '';
+    this.crashNextEl.style.display = next ? '' : 'none';
 
     // For a daily run `best` is TODAY's best (chase-your-own); else the all-time #1.
     const bestLabel = daily ? 'today' : 'best';
@@ -1262,6 +1283,7 @@ export class Shell {
       `<p class="shell-crash-line shell-crash-best"></p>` +
       `<p class="shell-crash-credits"></p>` +
       `<p class="shell-crash-target"></p>` +
+      `<p class="shell-crash-next"></p>` +
       `<button class="shell-btn shell-play-again" type="button">PLAY AGAIN</button>` +
       `<div class="shell-row">` +
       `<button class="shell-btn shell-btn--ghost shell-menu" type="button">MENU</button>` +

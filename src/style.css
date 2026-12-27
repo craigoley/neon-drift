@@ -893,8 +893,9 @@ body,
     0 0 10px #00ffff,
     0 0 26px #ff00ff;
 }
-/* The nearest beatable score to chase — a quiet "one more run" nudge. */
-.shell-crash-target {
+/* The score and mission goals to chase on another run. */
+.shell-crash-target,
+.shell-crash-next {
   margin: 0 0 2px;
   font-size: clamp(12px, 3vw, 16px);
   font-weight: 700;

@@ -2548,20 +2548,20 @@ export interface Milestone {
   readonly id: string;
   /** Distance threshold in metres; fires once when distance first reaches it. */
   readonly distance: number;
-  /** Toast text shown when hit. */
+  /** Toast text naming the distance in the HUD's unit. */
   readonly label: string;
   /** Reward, routed through the existing powerup/score systems. */
   readonly reward: MilestoneReward;
 }
 
 export const MILESTONES: ReadonlyArray<Milestone> = [
-  { id: 'm1000', distance: 1000, label: '1000m — +1000!', reward: { kind: 'score', amount: 1000 } },
-  { id: 'm2000', distance: 2000, label: '2000m — +2000!', reward: { kind: 'score', amount: 2000 } },
-  { id: 'm3000', distance: 3000, label: '3000m — +3000!', reward: { kind: 'score', amount: 3000 } },
-  { id: 'm4000', distance: 4000, label: '4000m — +4000!', reward: { kind: 'score', amount: 4000 } },
-  { id: 'm5000', distance: 5000, label: '5000m — LEGEND', reward: { kind: 'score', amount: 5000 } },
-  { id: 'm7500', distance: 7500, label: '7500m — +7500!', reward: { kind: 'score', amount: 7500 } },
-  { id: 'm10000', distance: 10000, label: '10,000m — +10,000!', reward: { kind: 'score', amount: 10000 } },
+  { id: 'm1000', distance: 1000, label: '0.6 mi — +1000!', reward: { kind: 'score', amount: 1000 } },
+  { id: 'm2000', distance: 2000, label: '1.2 mi — +2000!', reward: { kind: 'score', amount: 2000 } },
+  { id: 'm3000', distance: 3000, label: '1.9 mi — +3000!', reward: { kind: 'score', amount: 3000 } },
+  { id: 'm4000', distance: 4000, label: '2.5 mi — +4000!', reward: { kind: 'score', amount: 4000 } },
+  { id: 'm5000', distance: 5000, label: '3.1 mi — LEGEND', reward: { kind: 'score', amount: 5000 } },
+  { id: 'm7500', distance: 7500, label: '4.7 mi — +7500!', reward: { kind: 'score', amount: 7500 } },
+  { id: 'm10000', distance: 10000, label: '6.2 mi — +10,000!', reward: { kind: 'score', amount: 10000 } },
 ];
 
 /**

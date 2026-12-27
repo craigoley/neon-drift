@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { mph, usDistance } from '../units';
-import { UNITS } from '../constants';
+import { MILESTONES, UNITS } from '../constants';
 
 describe('units — speed → mph (display-only)', () => {
   it('shows a whole mph number that reads like a plausible fast car (not absurd km/s)', () => {
@@ -27,5 +27,12 @@ describe('units — distance → US miles/feet (display-only)', () => {
     expect(usDistance(UNITS.feetThresholdMeters - 1)).toMatch(/ft$/);
     expect(usDistance(UNITS.feetThresholdMeters + 1)).toMatch(/mi$/);
     expect(usDistance(-707)).toBe(usDistance(707)); // magnitude (RaceHud prepends ahead/behind)
+  });
+  it('NEONDRIFT-T15 every milestone toast names its distance the way the HUD does', () => {
+    for (const milestone of MILESTONES) {
+      const prefix = `${usDistance(milestone.distance)} — `;
+      expect(milestone.label.startsWith(prefix), milestone.label).toBe(true);
+      expect(milestone.label).not.toMatch(/\d\s*m\b/);
+    }
   });
 });

@@ -1,0 +1,110 @@
+- id: NEONDRIFT-T22
+  title: "worlds: each world lines the road with its own shape: palms, radio masts, dead trees or cacti"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one roadside rule across a new pure helper in src/utils, the tuning table, the scenery renderer and the loop (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/roadsideWorld.ts
+    - src/utils/constants.ts
+    - src/rendering/ParallaxScenery.ts
+    - src/main.ts
+    - src/rendering/__tests__/roadside_worlds.test.ts
+  design: |
+    Today the near roadside layer is a palm in every world (ParallaxScenery: SCENERY.layers[0], kind 'pylon'); a world
+    change only recolours the sky and grid. Without colours, Midnight's roadside looks exactly like Sunset's.
+    1. src/utils/constants.ts: in SCENERY.detail add the tuning for three new near-layer shapes, each a flat silhouette
+       in the layer's muted body colour (no bright accent, never orange or red): `mast` (Midnight: a tall tapered
+       radio mast, two legs meeting near the top with three or four cross bars), `deadTree` (Toxic: a bare leaning
+       trunk with three or four forked branches angled up) and `cactus` (Dawn: a saguaro, a thick trunk with one arm
+       out and up on each side at different heights). Add `nearShapes: ['palm', 'mast', 'deadTree', 'cactus']` to
+       SCENERY, one per world in BIOMES order. Do NOT add or change an entry of SCENERY.layers: Zen builds its props
+       from SCENERY.layers through fancyGeometry, and src/zen/__tests__/zen_contact.test.ts counts that list.
+    2. New pure module src/utils/roadsideWorld.ts (no DOM, no three; imports only BIOMES and BIOME_CYCLE from
+       './constants') exports
+       `slotTrackDistance(distance, parallax, gap, index, behind): number`, the track distance a streaming slot stands
+       at: `(Math.floor((distance * parallax) / gap) + index - behind) * gap / parallax`, which is the point
+       parallaxRenderZ (src/utils/parallax.ts) draws that slot at; and
+       `roadsideWorldAt(trackDistance: number): number`, the world whose props stand there:
+       `Math.floor((trackDistance + BIOME_CYCLE.span * BIOME_CYCLE.transitionFraction / 2) / BIOME_CYCLE.span)`
+       wrapped into 0..BIOMES.length-1 (`((k % n) + n) % n`), so the props change in the middle of the colour blend.
+    3. src/rendering/ParallaxScenery.ts: export `worldPropGeometry(world: number, layer: SceneryLayer, body: THREE.Color)`
+       that returns palmGeometry for 'palm' (unchanged, exactly fancyGeometry's palm) and new builders for the other
+       shapes, made with the existing pushStrip/pushBox helpers. Keep fancyGeometry and plainGeometry as they are.
+       For the near layer only, build one InstancedMesh per world (capacity layer.count * 2 each, the same material
+       recipe, frustumCulled false). `update(distance, roadCenter, startBiome = 0)`: for each near slot compute
+       `roadsideWorldAt(slotTrackDistance(...) + startBiome * BIOME_CYCLE.span)`, place the prop into that world's mesh
+       at its next free instance, then set each world mesh's `count` to the props placed and `visible = count > 0`.
+       The mid and far layers stay as they are. The near window (14 slots x 26 units) is far shorter than a world
+       (2600 units), so at most two near meshes draw at once: one extra draw call, only while crossing a boundary.
+       setNeon(false) (LOW) swaps every world mesh to plainGeometry, as today. activeCount stays the sum of
+       layer.count * 2. dispose frees every mesh, geometry and material.
+    4. src/main.ts: pass the run's starting world:
+       `scenery.update(game.distance, roadCenterAt(game.seed, game.distance), game.startBiome);` (one line, the existing
+       call). main.ts needs no new import; ParallaxScenery applies the offset.
+    Nothing in src/game/ changes, so recorded runs, the daily course and the ghost stay valid; game.startBiome is only
+    read. A player who asked for less motion sees no new motion: the props stream exactly as before, only their shape
+    changes. Zen's props (src/zen/ZenScenery.ts) do not change.
+    src/rendering/__tests__/roadside_worlds.test.ts (geometry is built without a GL context, as ground_scenery.test.ts
+    does) has these exact titles:
+    "NEONDRIFT-T22 slotTrackDistance matches where parallaxRenderZ draws the prop" (for parallax 1:
+    slotTrackDistance === distance - parallaxRenderZ(...) within 1e-6, over several distances and slots),
+    "NEONDRIFT-T22 roadsideWorldAt switches world in the middle of the colour blend",
+    "NEONDRIFT-T22 each world's roadside prop has its own outline" (the four geometries differ pairwise in vertex count
+    or bounding box, and SCENERY.nearShapes.length equals BIOMES.length),
+    "NEONDRIFT-T22 each world's roadside prop stays off the road" (the ground_scenery palm check, applied to every world
+    on both sides),
+    "NEONDRIFT-T22 Sunset's roadside prop is still the palm" (worldPropGeometry(0, ...) has the same positions as
+    fancyGeometry for the near layer).
+    INVARIANT sunset-palm-kept: Sunset's roadside prop is the same palm as today.
+    INVARIANT zen-props-kept: fancyGeometry stays exported from ParallaxScenery.ts with the same signature, so Zen (src/zen/ZenScenery.ts, not edited) still builds its props from it unchanged.
+  acceptance:
+    - claim: "A roadside slot's world is read from where the slot really stands on the track."
+      proof: "unit test: NEONDRIFT-T22 slotTrackDistance matches where parallaxRenderZ draws the prop"
+    - claim: "The roadside props change world in the middle of the colour blend, so new props appear ahead before the player arrives."
+      proof: "unit test: NEONDRIFT-T22 roadsideWorldAt switches world in the middle of the colour blend"
+    - claim: "Midnight, Toxic and Dawn each line the road with a shape unlike every other world's."
+      proof: "unit test: NEONDRIFT-T22 each world's roadside prop has its own outline"
+    - claim: "No new roadside shape hangs over the drivable road, on either side."
+      proof: "unit test: NEONDRIFT-T22 each world's roadside prop stays off the road"
+    - claim: "The scenery renderer picks each prop's world with roadsideWorldAt, so the shapes reach the game and not only the test."
+      proof: "grep: roadsideWorldAt( in src/rendering/ParallaxScenery.ts"
+    - claim: "The loop passes the run's starting world, so a run started in Toxic shows Toxic's roadside."
+      proof: "grep: roadCenterAt(game.seed, game.distance), game.startBiome) in src/main.ts"
+    - claim: "invariant:sunset-palm-kept Sunset's roadside prop is still the same palm."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T22 Sunset's roadside prop is still the palm"
+    - claim: "invariant:zen-props-kept fancyGeometry, which Zen builds its props from, is still exported with the same signature."
+      kind: guard
+      proof: "grep: export function fancyGeometry(layer: SceneryLayer, body: THREE.Color) in src/rendering/ParallaxScenery.ts"
+  rationale: |
+    Roadmap goal 9 (decided): every world is a place. "A player can tell each world from a picture without its
+    colors: its own roadside shapes and horizon."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the palms of Sunset give way to tall radio masts in Midnight, bare dead trees in Toxic
+    and saguaro cacti at Dawn. The new shapes appear on the road ahead before the car reaches the world, so the
+    player sees the next place coming, and a screenshot tells the worlds apart without colour.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d mentions roadside shapes,
+    NEONDRIFT-T20 (queued) leaves "each world's own roadside shapes and horizon" for a later round, NEONDRIFT-T21
+    (this run) covers only the horizon in Environment.ts and BiomeView.ts, and the open PRs #326-#329 do not touch
+    ParallaxScenery.ts.
+    Settled by lookup: which goals come first? -> goals 1-8 have no unfiled work (see NEONDRIFT-T21's rationale);
+    goal 9 is the earliest with work left.
+    Settled by lookup: is the roadside the same in every world today? -> yes; ParallaxScenery builds one palm,
+    pole and block mesh for every distance, and BiomeView recolours only the sky, grid, fog, stars and traffic tint.
+    Settled by lookup: does it redo the palms, which the roadmap says not to? -> no; the palm geometry and
+    fancyGeometry stay as they are and Sunset keeps the palm (guarded); the other worlds get their own shapes,
+    which is what goal 9 asks for.
+    Settled by lookup: does an existing test change? -> no; src/rendering/__tests__/ground_scenery.test.ts checks the
+    palm from fancyGeometry, which is unchanged, and src/zen/__tests__/zen_contact.test.ts counts SCENERY.layers,
+    which gets no new entry.
+    Settled by lookup: does a chosen starting world move the props? -> it must; GameState offsets the biome by
+    startBiome * BIOME_CYCLE.span (src/game/GameState.ts) while game.distance starts at 0, so update takes
+    game.startBiome.
+    Merge note: NEONDRIFT-T20 also edits src/main.ts (the toast chain, about 20 lines above the scenery.update call),
+    and NEONDRIFT-T18 and NEONDRIFT-T21 edit other sections of src/utils/constants.ts; each change is a separate hunk.

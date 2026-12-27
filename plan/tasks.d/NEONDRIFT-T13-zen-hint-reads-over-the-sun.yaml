@@ -1,0 +1,43 @@
+- id: NEONDRIFT-T13
+  title: "Zen: the hint at the top stays readable over the sun"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/zen/ZenSession.ts
+  design: |
+    In Zen the two hint lines at the top centre ("← → / A D to steer ..." and "explore — drive toward the beacons on the
+    horizon") are faint text (opacity 0.7 and 0.6, 12 to 13 px) with no backing. The sun's bright blue bands pass right
+    behind them, and the bands cross the letters.
+    1. In the `.zen-hint` rule of the scoped style in src/zen/ZenSession.ts add
+       `padding: 4px 12px; border-radius: 8px; background: rgba(8, 0, 20, 0.6);`.
+    2. In the `.zen-hint p` rule add `text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);`.
+    Do not move the hint, change its text, colour or size, or touch the sun. The phone rule that puts the hint below the
+    minimap stays as it is, so the checks in e2e/ux_tier1.spec.ts still hold.
+    INVARIANT hint-below-minimap-on-phone: on a phone the hint still sits below the minimap.
+  acceptance:
+    - claim: "The Zen hint has a dark backing."
+      proof: "grep: background: rgba(8, 0, 20, 0.6) in src/zen/ZenSession.ts"
+    - claim: "The Zen hint lines have a dark shadow."
+      proof: "grep: text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9) in src/zen/ZenSession.ts"
+    - claim: "invariant:hint-below-minimap-on-phone the phone rule still puts the hint below the minimap."
+      kind: guard
+      proof: "grep: top: 150px; max-width: calc(100vw - 28px); in src/zen/ZenSession.ts"
+  rationale: |
+    note-95008938a1b43c3b. Owner's ask of 2026-12-24 for a better interface (plan/roadmap.md), and roadmap "Always true":
+    scenery stays quieter than what the player must read.
+    Seen: computer-keyboard-zen-4-zen-after-20-seconds.jpg and computer-keyboard-zen-5-zen-after-30-seconds.jpg show the
+    sun's bright blue bands behind both hint lines. The bands cross "to steer · ↑ ↓ to accelerate" and "drive toward the
+    beacons on", and the grey letters are hard to read on them. In computer-keyboard-zen-2-zen-at-the-start.jpg and
+    -3-zen-after-10-seconds.jpg the same lines are on dark sky and read clearly.
+    Concluded: the only line that tells a Zen player what to do fades into the sky whenever they face the sun.
+    Cause: src/zen/ZenSession.ts styles the hint lines inline (opacity 0.7 and 0.6) and gives .zen-hint no background
+    or shadow. The sun (src/zen/ZenBackdrop.ts) is drawn at the top centre, behind the hint.
+    Settled by lookup: is this already filed or decided? -> no; no task in plan/tasks.d/ touches the Zen hint.
+    Settled by lookup: do the browser tests still hold? -> yes; e2e/ux_tier1.spec.ts checks that the lines do not overlap
+    each other or the minimap and that the desktop hint stays near the top. Padding inside the box changes neither.
+    Settled by lookup: did a commit after the play change this? -> no; none of the 11 touches src/zen/.

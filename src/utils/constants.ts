@@ -2014,7 +2014,7 @@ export const ZEN_LANDMARK = {
    *  Y drop. Shared by the floor mesh + the followed surface via tunnelDepthFactor (#149), so both deepen
    *  together — the car still rides exactly on the road. */
   tunnelDepth: 40,
-  tunnelHeadroom: 13,
+  tunnelHeadroom: 26,
   /** The tunnel's gentle LATERAL CURVE: peak sideways offset of the centreline (world units, pre-scale)
    *  + how many sine half-bends span the length. A calm sweeping S (waves 1), windowed to be straight +
    *  tangent at the mouths (see tunnelBendShape). REDUCED 26→14 so a STRAIGHT drive stays well within
@@ -2029,8 +2029,8 @@ export const ZEN_LANDMARK = {
   /** Fraction of halfWidth where the lateral floor starts easing up to the terrain. */
   tunnelLateralEaseStart: 0.7,
   tunnelColor: 0xffcc33,
-  /** Tube cross-section ribs + their spacing (world units) — the neon passage walls/ceiling. */
-  tunnelRibSpacing: 12,
+  /** Tube cross-section ribs + their spacing (world units): accents on the skin. */
+  tunnelRibSpacing: 65,
   tunnelArcSegments: 10,
   // --- FLOOR (the ROAD you drive on): the tube was a ceiling arch with edge lines at the walls but
   //     NOTHING under the car — so you drove on your glow-disc over a void. A visible CYAN neon road
@@ -2038,9 +2038,9 @@ export const ZEN_LANDMARK = {
   //     descending with the floor. Cyan contrasts the gold tube → reads instantly as "drive here". ---
   /** Road colour — cyan (the palette's #00ffff), distinct from the gold tube walls. */
   tunnelFloorColor: 0x00ffff,
-  /** Spacing (world units) of the floor's lateral RUNGS — tighter than the wall ribs so the road
-   *  reads as a dense, fast-moving track underfoot. */
-  tunnelFloorRungSpacing: 9,
+  /** Spacing (world units) of the floor's lateral RUNGS. Wide apart: the panels of the
+   *  tube's skin (TubeMaterial) carry the speed, and dense rungs melted into a white glare. */
+  tunnelFloorRungSpacing: 65,
   // --- MOUTH arch taper: the ceiling height eases to 0 at the mouths (tracking the floor's depth
   //     ease) so the tube does NOT poke an awkward ~headroom-tall arch above flat ground — the
   //     entrance reads as a clean descending SLOT under the beacon, the tube forming as you sink. ---
@@ -2053,7 +2053,7 @@ export const ZEN_LANDMARK = {
   //     (14–46u tall) types — and a distinct silhouette (no other type has down-arrows). ---
   /** Height (world units) the entrance portal rises above the mouth — in the beacon range so it
    *  reads from a distance (bloom-lit, #128). */
-  tunnelBeaconHeight: 30,
+  tunnelBeaconHeight: 38,
   /** Number of downward chevrons stacked inside the portal frame (the "descend" cue) + how far each
    *  V dips (world units) + its half-span as a fraction of the tunnel half-width. */
   tunnelBeaconChevrons: 3,
@@ -2069,6 +2069,83 @@ export const ZEN_LANDMARK = {
    *  found from the far mouth (1850 leaves headroom). (Cost is a slightly larger cell scan per query —
    *  still a handful of cells; throttled callers aside, it's a bounded scalar scan.) */
   surfaceQueryRadius: 1850,
+} as const;
+
+/** The ground around the landmarks where no building or post stands (ZenClearing). */
+export const ZEN_CLEARING = {
+  /** The run before and behind a landmark: its length, and half its width (wider than any hill). */
+  approach: 420,
+  halfWidth: 70,
+  /** Free ground beside a tunnel. */
+  margin: 30,
+  /** How far off a landmark can still reach a chunk: half the longest tunnel, its run, and a chunk. */
+  queryRadius: 2500,
+} as const;
+
+/** Zen's special places: the look of their solid parts and lights (ZenNeon). */
+export const ZEN_NEON = {
+  /** The dark of the solid parts. */
+  body: 0x07030f,
+  /** Pulses that pass a point of a strip each second. */
+  pulseSpeed: 0.55,
+  /** Height (world units) between the seams in a solid part. */
+  seamSpacing: 6,
+  /** Strength of a beam of light, and what a fully lit place adds. */
+  beam: 0.3,
+  beamLit: 0.6,
+  /** Depth below the ground over which a solid part fades out. */
+  groundFade: 3,
+  veilSegments: 48,
+} as const;
+
+/** The shapes of the landmarks (ZenLandmarkForms), before a landmark's scale. Sizes are
+ *  [across, up, along]. */
+export const ZEN_FORMS = {
+  /** How far solid parts reach below the ground. */
+  bury: 10,
+  /** Thickness of a strip of light, and the height of one pulse on a pylon. */
+  strip: 0.45,
+  pulseLength: 14,
+  bowPulses: 2,
+  ringTube: 1.5,
+  ringPulses: 6,
+  ringBlocks: 8,
+  ringBlock: [3.4, 6, 5],
+  archPylon: [6, 8],
+  archBeam: [2.6, 6],
+  /** Bows of light before and behind the arch. */
+  archEchoes: 3,
+  archEchoGap: 11,
+  archEchoShrink: 0.07,
+  gatewayPylon: [11, 13],
+  gatewayBeam: [5, 9],
+  gatewayFin: [3, 22, 7],
+  gatewayFinLean: 0.22,
+  gatewayStone: 5,
+  vistaSteps: 14,
+  /** The hill is drawn this much below the surface the car drives on. */
+  vistaSink: 0.35,
+  vistaRings: 6,
+  vistaPad: [0.7, 0.4, 0.15],
+  tunnelPost: [5, 40, 8],
+  tunnelLintel: 5,
+  tunnelChevron: 1.2,
+  /** Lines of light down both walls: pieces, share of the half-width, height over the road. */
+  tunnelLineSteps: 120,
+  tunnelLineOut: 0.9,
+  tunnelLineHeight: 4,
+  tunnelPulseLength: 90,
+  /** The skin of a tube lies this far outside its lines; the road is this many panels wide. */
+  skinOut: 0.6,
+  roadPanels: 6,
+  /** The beam of light over a place: radius and height. */
+  beamRadius: 5,
+  beamHeight: 420,
+  beamSegments: 20,
+  /** Colours deep in the openings of the ring, the gateway and the tunnel. */
+  ringDeep: 0xff00aa,
+  gatewayDeep: 0x2a3cff,
+  tunnelDeep: 0xff7a1a,
 } as const;
 
 /**

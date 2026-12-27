@@ -26,6 +26,7 @@ import { ZenBiomeView } from './ZenBiomeView';
 import { biomeAt, createZenBiomeState } from './ZenBiome';
 import { ZenLandmarks } from './ZenLandmarks';
 import { ZenCavern } from './ZenCavern';
+import { advanceNeon } from './ZenNeon';
 import { ZenPost } from './ZenPost';
 import { drivableSurfaceY, surfaceSlopeAlong } from './ZenLandmarkSurface';
 import { buildSlideMesh, disposeSlideMesh } from './ZenSkySlide';
@@ -253,6 +254,7 @@ export class ZenRenderer {
     this.terrain.update(v.x, v.z);
     this.scenery.update(v.x, v.z);
     // Landmarks: stream the rare beacons + advance their reach pulses (dt-paced).
+    advanceNeon(dt);
     this.landmarks.update(v.x, v.z, dt);
     // Backdrop: horizon-lock the sunset sky/sun/mountains to the car so they stay on the
     // far horizon as you drive (cheap — just a group translate).

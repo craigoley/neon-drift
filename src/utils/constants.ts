@@ -2591,6 +2591,8 @@ export const OBJECTIVES: ReadonlyArray<Objective> = [
 export const UI = {
   /** How long the "link copied" toast stays visible (ms). */
   toastDurationMs: 1800,
+  /** How long WIPEOUT ignores retry keys and backdrop taps so inputs during a crash cannot skip it (ms). */
+  crashRetryDelayMs: 600,
   /** Horizontal swipe distance (px) to cycle cars in the picker. */
   carSwipeThresholdPx: 40,
   /** Car-picker 3D preview: gentle auto-rotate speed (radians/second). */

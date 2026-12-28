@@ -41,6 +41,13 @@ and leave a goal alone once it is reached. If every goal here is reached, plan n
 The road, the ground grid, the palms, the soundtrack and the picture that gets less sharp on a weak phone were redone in
 December 2026; do not redo those.
 
+## Proposed
+
+11. **Good news reads as good news.** A goal met during a run says so. Today finishing "Collect 3 powerups" shows just those words in
+    large letters, which reads as an order. The same holds for every message that marks something done.
+12. **Zen holds its frame rate on a weak phone.** The race draws fewer pixels when a phone can't keep up, and Zen does not yet. Give
+    Zen the same, with the same switch to turn it off. The thin lines of the ground must not start to flicker.
+
 ## Always true
 
 - `src/game/` never imports three, tuning values live in `src/utils/constants.ts`, and shapes and sounds are made in code.
@@ -61,4 +68,6 @@ December 2026; do not redo those.
   `src/rendering/__tests__/`, `src/state/__tests__/`, `src/ui/__tests__/`, `src/utils/__tests__/` or
   `src/zen/__tests__/`. The fleet's review looks for tests only there.
 - Unit tests cannot see the canvas. Put the rule in a pure function and test that. The browser check covers drawing.
+- For each text or effect that you put on the screen, say in the task when it leaves again, and test that it does. A hint in Zen once stayed for
+  good, and every check passed, because all of them asked if it could be read and none asked if it went away.
 - The fleet cannot push `.github/workflows/` files. A person or a Claude Code session opens those pull requests.

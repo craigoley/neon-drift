@@ -3033,12 +3033,14 @@ export interface Objective {
   readonly target: number;
   /** True for a goal the gates-only Daily course can meet. A Daily run shows no other goal. */
   readonly inDaily: boolean;
+  /** Toast shown when a run meets this goal, phrased as something done, in uppercase and ending in "!". */
+  readonly doneLabel: string;
 }
 
 export const OBJECTIVES: ReadonlyArray<Objective> = [
-  { id: 'nearMiss', label: 'Thread 5 near-misses', target: 5, inDaily: false },
-  { id: 'collect', label: 'Collect 3 powerups', target: 3, inDaily: true },
-  { id: 'ramp', label: 'Ride 2 ramps', target: 2, inDaily: false },
+  { id: 'nearMiss', label: 'Thread 5 near-misses', target: 5, inDaily: false, doneLabel: 'NEAR-MISSES DONE!' },
+  { id: 'collect', label: 'Collect 3 powerups', target: 3, inDaily: true, doneLabel: 'POWERUPS COLLECTED!' },
+  { id: 'ramp', label: 'Ride 2 ramps', target: 2, inDaily: false, doneLabel: 'RAMPS RIDDEN!' },
 ];
 
 /** Front-end shell / overlay UI tuning. */

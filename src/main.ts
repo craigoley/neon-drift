@@ -65,6 +65,7 @@ import { Telemetry } from './utils/Telemetry';
 import { biomeToastLabel } from './utils/biomeName';
 import { lerp } from './utils/math';
 import { crossedBest } from './utils/newBest';
+import { objectiveDoneText } from './utils/objectiveDone';
 import {
   BIOMES,
   CARS,
@@ -983,7 +984,7 @@ function frame(now: number): void {
       : biomeCelebrate
         ? { text: biomeToastLabel(game.biome.from), color: PALETTE.cyan, fanfare: true }
         : objectiveLabel
-          ? { text: objectiveLabel, color: PALETTE.cyan, fanfare: false }
+          ? { text: objectiveDoneText(objectiveLabel), color: PALETTE.cyan, fanfare: false }
           : null;
     if (toast) {
       hud.showToast(toast.text, cssHex(toast.color));

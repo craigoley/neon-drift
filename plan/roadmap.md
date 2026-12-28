@@ -38,8 +38,18 @@ and leave a goal alone once it is reached. If every goal here is reached, plan n
 10. **A run that tells a story.** The road asks for something different as a run goes on, such as a dense stretch, a calm one
     or a gap to thread, and the player can see it coming. The daily course stays the same for everyone.
 
-The road, the ground grid, the palms, the soundtrack and the picture that gets less sharp on a weak phone were redone in
-December 2026; do not redo those.
+The road, the ground grid, the palms, the soundtrack and, in the race, the picture that gets less sharp on a weak phone were
+redone in December 2026; do not redo those.
+
+## Proposed
+
+11. **Good news reads as good news.** A goal met during a run says so. Today finishing "Collect 3 powerups" shows just those words in
+    large letters, which reads as an order. The others already say it: a new best, a new world and a finished mission.
+12. **No message lies over another.** The line for a close pass is drawn across the powerups that the player holds. The same line shows
+    `CLEAN xN` and `MISS · 1 LEFT` in the daily.
+13. **Zen holds its frame rate on a weak phone.** The race draws fewer pixels when a phone can't keep up. Zen never measures its own
+    frames, and keeps whatever the last race left. It should start sharp and adapt by itself, with the same switch to turn that off.
+    The thin lines of the ground must not start to flicker.
 
 ## Always true
 
@@ -61,4 +71,6 @@ December 2026; do not redo those.
   `src/rendering/__tests__/`, `src/state/__tests__/`, `src/ui/__tests__/`, `src/utils/__tests__/` or
   `src/zen/__tests__/`. The fleet's review looks for tests only there.
 - Unit tests cannot see the canvas. Put the rule in a pure function and test that. The browser check covers drawing.
+- For each text or effect that you put on the screen, say in the task when it leaves again, and test that it does. A hint in Zen once stayed for
+  good, and every check passed, because all of them asked if it could be read and none asked if it went away.
 - The fleet cannot push `.github/workflows/` files. A person or a Claude Code session opens those pull requests.

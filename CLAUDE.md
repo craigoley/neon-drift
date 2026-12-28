@@ -28,40 +28,36 @@ No WebGL tests needed — game logic is pure.
 slalom by keyboard, a zen drive) and writes what it saw to `play-report/`: `report.json`
 and pictures. It takes about two minutes. Run it when a change touches how the game looks
 or plays, and look at the pictures. `play.yml` runs the same on GitHub for every change to
-the game, and the fleet can start it there at any time. It is not a required check. The
-scene is drawn in software there, so its frame times say nothing about how smooth the game is.
+the game, and the fleet can start it there at any time. It is not a required check, but a
+Dependabot update waits for it. The scene is drawn in software there, so its frame times say
+nothing about how smooth the game is.
 
 ## Deployment
 Vercel auto-deploys on merge to main. Framework preset: Vite.
 The game is a static client app with one server route, `api/signal.ts`, used only to connect a 2P RACE. It carries no game data. Its Redis URL and token come from `process.env` (`KV_REST_API_URL`/`KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`) and are never committed.
 
 ## PR workflow
-Branch from latest main, PR, never commit to main directly.
-Copilot + Claude Code review on PRs. PR pipeline auto-merges
-iterative PRs after review passes.
+Branch from latest main, PR, never commit to main directly. The **Remudero fleet**
+builds the tasks in `plan/tasks.d/`, reviews every pull request and merges it when
+the required checks pass: `Lint`, `Test`, `Build`, `Playwright smoke` and
+`remudero-review`. A pull request needs an `Acceptance:` block (claim and proof)
+and a `Remudero-Task:` line, or that review cannot pass.
 
-Dependabot PRs auto-merge too, but on a different path: they are excluded
-from `claude-review.yml`'s `pull_request` trigger, and every Dependabot PR
-runs the Playwright smoke (`e2e.yml`). `dependabot-auto-merge.yml` then
-merges patch/minor dev, transitive and Actions bumps itself once every check,
-smoke included, is green; HELD bumps (majors, runtime deps like `three`) are
-dispatched to `claude-review.yml` via `workflow_dispatch` once green (#252),
-and `pr-sweeper.yml` dispatches anything stuck > 24h. So a dependency bump is
-gated on the browser smoke, not on a human. (The old #226 path — a
-`workflow_run` on the smoke that reviewed the bump — was removed 2026-10-29:
-every run failed in claude-code-action because Dependabot was the actor.)
+The Claude review only comments. The fleet cannot push `.github/workflows/` files,
+so a person or a session opens those PRs. Dependabot's minor and patch updates
+merge themselves once every check passes. The fleet decides on a major one and on any
+update of a package that ships in the game (`three`, `@upstash/redis`).
 Held-back deps live in `.github/dependabot.yml` — currently `typescript`
 majors (see the lessons below).
 
 When a check fails on `main`, `main-health.yml` opens one issue for that workflow, and the
 next run that passes closes it. Add a new scheduled workflow to its list.
 
-The reviewer's prompt lives in `.github/claude-review/prompt.md`, not in
-`claude-review.yml`, and the workflow always reads it from `main`. Edit it in
-a normal PR (it is reviewed and merged automatically); the change applies to
-reviews that run after it merges. Editing `claude-review.yml` itself still
-needs a hand merge, since claude-code-action refuses to run on a PR that
-changes its own workflow file.
+The Claude review's prompt lives in `.github/claude-review/prompt.md`, and the
+workflow always reads it from `main`, so a change applies to reviews that run
+after it merges. The review does not run on a PR that changes only
+`claude-review.yml`, and it fails on one that changes that file with others,
+because claude-code-action refuses an edited workflow. It is not a required check.
 
 ## Lessons from 2026-07-02
 - `npm install` rewrites `package-lock.json` on this toolchain (strips `libc`
@@ -133,8 +129,7 @@ changes its own workflow file.
 - Bot identities are spelled DIFFERENTLY depending on where you read them, and
   every mismatch fails silently. The webhook payload
   (`github.event.pull_request.user.login`) says `dependabot[bot]`; `gh pr view
-  --json author` says `app/dependabot`. `e2e.yml` matches the first,
-  `claude-review.yml` the second — on purpose. A wrong string fails CLOSED and
+  --json author` says `app/dependabot`. The workflows here match the first. A wrong string fails CLOSED and
   blocks every bump with no error anywhere. Verify against a real PR before
   trusting a spelling. Two related traps in the same wiring: a `workflow_run`
   whose only job was SKIPPED still reports `conclusion == 'success'` (so gate on

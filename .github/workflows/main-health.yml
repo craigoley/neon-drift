@@ -16,7 +16,6 @@ on:
       - Lighthouse (web productionization audit)
       - OSV-Scanner
       - Play
-      - PR sweeper
       - Semgrep (security + static analysis)
       - Validation sweep (L3 live/soak)
 

@@ -1,0 +1,110 @@
+- id: NEONDRIFT-T32
+  title: "Daily: passing today's best score mid-run shows NEW BEST! and plays the new-best fanfare, as Classic does"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one moment across a pure rule in src/utils and the game loop in src/main.ts (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/newBest.ts
+    - src/utils/__tests__/new_best.test.ts
+    - src/main.ts
+  design: |
+    The Daily is the mode a player replays to beat their own score on today's course, yet the moment they beat it
+    is silent. In frame() in src/main.ts the mid-run new best is gated off for the Daily:
+    `const newBest = playing && !mpActive && !botActive && !isSlalom(game) && crossedBest(game.score.score,
+    leaderboard.bestRun().score, newBestShown);`. The Daily HUD shows no best either (src/rendering/HUD.ts clears
+    hud-best in slalom). So a Daily player learns they beat today's best only on the WIPEOUT screen.
+    1. src/utils/newBest.ts: keep crossedBest exactly as it is and add
+       `bestToBeat(slalom: boolean, classicBest: number, dailyBest: number): number`, which returns dailyBest when
+       slalom is true and classicBest otherwise. No imports, no DOM, no three.
+    2. src/main.ts:
+       a. Import bestToBeat beside crossedBest from './utils/newBest'.
+       b. Beside `let newBestShown = false;` add `let dailyBest = 0; // today's Daily best when this run started`.
+       c. In the onPlayDaily callback, right after `const seed = setupRunGhost(GameMode.DailySlalom, ...)`, set
+          `dailyBest = daily.today(dailyDateKey(new Date()))?.bestScore ?? 0;`. It is read once per run, so the
+          target does not move mid-run, and it is the best of the same day whose seed the run uses. A retry goes
+          through the same callback (Shell.playDaily), so each Daily run reads the best the last run left.
+       d. Replace the newBest line with
+          `const newBest = playing && !mpActive && !botActive &&` and, on the next line,
+          `crossedBest(isSlalom(game) ? game.slalomScore.score : game.score.score, bestToBeat(isSlalom(game), leaderboard.bestRun().score, dailyBest), newBestShown);`
+          (keep the bestToBeat call on one line). Nothing else changes: the existing `if (newBest)` branch already
+          shows `hud.showToast('NEW BEST!', CSS_PALETTE.ahead)`, glows with screenFx.pulsePickup(CSS_PALETTE.ahead)
+          and plays audio.playNewBest(), and newBestShown is already reset in setupRunGhost, which both modes call.
+    VS Computer and 2P Race keep no new-best toast (the !mpActive && !botActive gate stays), and Zen bypasses this
+    loop. The first Daily run of a day has dailyBest 0, so crossedBest stays quiet, as it does for a first Classic run.
+    With the rival ghost on in the Daily, GHOST BEATEN! is shown in the sub-step loop and NEW BEST! replaces it on the
+    same frame when both happen, as it does in Classic; RIVAL GHOST BEATEN! still reads on the WIPEOUT screen.
+    When it leaves: NEW BEST! is the existing showToast element with its existing fade (JUICE.milestoneToastMs), the
+    glow is the existing pickup layer (JUICE.pickupFlash, 0.3 s), and the fanfare is four notes that end by
+    themselves. It fires at most once per run because of the newBestShown latch. No new element, timer or style is
+    added. A player who asked for less motion gets the glow capped at JUICE.lessMotionFxPeak through fxOpacity in
+    src/rendering/ScreenFx.ts and no shake; a player with sound off still reads NEW BEST! and sees the glow.
+    Nothing in src/game/ or src/state/ changes: the Daily store is only read, submitDaily still runs only at the
+    crash, and no score, credit, streak or saved value changes, so recorded runs, the rival ghost and the daily
+    course stay valid.
+    src/utils/__tests__/new_best.test.ts keeps its three NEONDRIFT-T17 tests unchanged and adds these exact titles:
+    "NEONDRIFT-T32 a Daily run is measured against today's Daily best" (bestToBeat(true, 50000, 1200) is 1200, and
+    crossedBest(1201, bestToBeat(true, 50000, 1200), false) is true while crossedBest(1200, ...) is false),
+    "NEONDRIFT-T32 a Classic run is still measured against the Classic best" (bestToBeat(false, 50000, 1200) is
+    50000, and crossedBest(1201, bestToBeat(false, 50000, 1200), false) is false),
+    "NEONDRIFT-T32 the first Daily run of the day shows no NEW BEST!" (crossedBest(900, bestToBeat(true, 50000, 0),
+    false) is false).
+    INVARIANT classic-best-kept: a Classic run's NEW BEST! still fires against the saved Classic best and nothing else.
+    INVARIANT races-excluded: VS Computer and 2P Race still get no mid-run new-best toast.
+    INVARIANT new-best-look-kept: the new best still shows NEW BEST! in green, glows once and plays playNewBest.
+  acceptance:
+    - claim: "In the Daily, the score that passes today's best is a new best."
+      proof: "unit test: NEONDRIFT-T32 a Daily run is measured against today's Daily best"
+    - claim: "frame() in src/main.ts measures a Daily run against today's Daily best, so the moment reaches the game and not only the test."
+      proof: "grep: bestToBeat(isSlalom(game), leaderboard.bestRun().score, dailyBest) in src/main.ts"
+    - claim: "Each Daily run reads today's best once, when it starts."
+      proof: "grep: dailyBest = daily.today( in src/main.ts"
+    - claim: "The first Daily run of a day, with no best yet, shows no NEW BEST!."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T32 the first Daily run of the day shows no NEW BEST!"
+    - claim: "invariant:classic-best-kept a Classic run is still measured against the Classic best."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T32 a Classic run is still measured against the Classic best"
+    - claim: "invariant:races-excluded the new-best check still leaves out VS Computer and 2P Race."
+      kind: guard
+      proof: "grep: const newBest = playing && !mpActive && !botActive in src/main.ts"
+    - claim: "invariant:new-best-look-kept the new best still shows NEW BEST! as its toast."
+      kind: guard
+      proof: "grep: showToast('NEW BEST!', CSS_PALETTE.ahead) in src/main.ts"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something. "A close pass, a pickup, a milestone, a new best and a
+    wipeout each have their own look and sound, and a rare one feels bigger than a common one. ... Players who asked
+    for less motion or no sound still see everything that happened." The roadmap is for "someone with a phone and two
+    minutes who wants one more run", and the Daily is the mode built for that.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on their second or later Daily run of the day, the moment the score passes the best they
+    set today, NEW BEST! lights up in green, the screen glows once and the four-note new-best fanfare plays, exactly
+    as in Classic. They know mid-run that this is the run to protect. The first Daily of the day stays quiet.
+    Settled by lookup: is this already filed or built? -> no; the newBest line in src/main.ts carries `!isSlalom(game)`,
+    NEONDRIFT-T17 left the Daily out ("the Daily best lives on the Daily screen"), and no shard in plan/tasks.d nor
+    open PR #366 (T31) or #367 (T30) touches src/utils/newBest.ts or the newBest line.
+    Settled by lookup: is leaving the Daily out an owner ruling? -> no; it is T17's scoping note, and the roadmap's
+    goal 8 asks that a new best have its own look and sound with no mode excepted.
+    Settled by lookup: do goals 1-7 have work left? -> no; T2-T9 and T14 are merged, start, crash, pause and Zen hints
+    branch on isTouch (src/ui/Shell.ts, src/zen/ZenSession.ts), and the roadmap marks goals 5 and 7 built.
+    Settled by lookup: what is left of goal 8? -> the close pass scales by tier, the shield save (T28) and far
+    milestones (T29) are merged, the rank up's look and sound are in open PRs #367 and #366, and the new best is
+    silent in the Daily. Goals 9-13 are covered by merged T20-T27.
+    Settled by lookup: where is today's Daily best? -> DailyStore.today(dateKey).bestScore (src/state/DailyStore.ts),
+    which main.ts already reads for the Daily panel via daily.today(dailyDateKey(new Date())); submitDaily's isBest
+    compares the same bestScore, so the mid-run toast and the WIPEOUT badge agree.
+    Settled by lookup: does the retry path set the target again? -> yes; Shell.playDaily calls opts.onPlayDaily on
+    every Daily start and retry (src/ui/Shell.ts), and setupRunGhost resets newBestShown there.
+    Settled by lookup: does an existing test change? -> no; the three NEONDRIFT-T17 tests in
+    src/utils/__tests__/new_best.test.ts keep their inputs because crossedBest is unchanged, and no other test or e2e
+    spec reads the mid-run NEW BEST! toast (e2e/screens.spec.ts checks only the WIPEOUT placement badge).
+    Settled by lookup: does it collide with open work? -> no; PR #366 (T31) edits the crash and audio blocks of
+    src/main.ts, and this task edits the newBest line and the onPlayDaily callback, separate hunks. PR #367 (T30)
+    edits src/ui/Shell.ts and src/style.css only.
+    Settled by lookup: does it touch scoring, saved progress or determinism? -> no; it reads the Daily store and the
+    live score, and edits nothing in src/game/ or src/state/.

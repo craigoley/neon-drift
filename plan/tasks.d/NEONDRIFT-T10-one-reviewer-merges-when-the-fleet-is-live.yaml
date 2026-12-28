@@ -3,7 +3,7 @@
   repo: neon-drift
   type: implement
   status: queued
-  dispatch_hold: true
+  operator_build: true
   attempts: 0
   origin: operator
   verify: auto
@@ -14,17 +14,22 @@
     - .github/claude-review/prompt.md
     - .github/workflows/pr-sweeper.yml
     - .github/workflows/dependabot-auto-merge.yml
+    - .github/workflows/e2e.yml
+    - .github/workflows/play.yml
     - .github/workflows/main-health.yml
     - CLAUDE.md
   design: |
-    HELD until the owner says that the fleet goes live here. A person or a Claude Code session opens this pull request,
-    because the fleet cannot push workflow files. The rules of main require `Playwright smoke` and `remudero-review` first.
+    The owner said on 2026-12-28 that the fleet goes live here. The fleet cannot push workflow files, so `operator_build` is
+    set: a person or a Claude Code session opens this pull request, and the fleet reviews it. The rules of main require
+    `Playwright smoke` and `remudero-review` before the fleet setting changes.
     Today the Claude review merges pull requests, and pr-sweeper.yml starts it again for old ones.
     1. The prompt loses its Merge Phase: the review posts inline comments and one summary. The job's contents permission
        becomes read, it checks out main and never the pull request's code, and its tool list refuses merges and pushes.
     2. pr-sweeper.yml is removed, because it only starts the merging review. It also leaves the list in main-health.yml.
     3. dependabot-auto-merge.yml queues minor and patch updates only when `Playwright smoke` and `remudero-review` are
-       required checks. A major update waits for a person.
+       required checks. The fleet's review decides on a major update and on a package that ships in the game (`three`).
+       The fleet merges an update when the required checks pass, so the wait for the other checks, such as `Play`, moves
+       into the browser smoke's job, which is required. `Play` also starts for a change to package-lock.json alone.
     4. The PR workflow part of CLAUDE.md says that the fleet reviews and merges here.
     INVARIANT dependabot-waits: a Dependabot pull request still waits for every check, the browser smoke included.
   acceptance:
@@ -32,6 +37,8 @@
       proof: "grep-absent: gh pr merge in .github/claude-review/prompt.md"
     - claim: "A dependency update waits for the fleet's review."
       proof: "grep: remudero-review in .github/workflows/dependabot-auto-merge.yml"
+    - claim: "A dependency update waits for the checks that are not required, too."
+      proof: "grep: name: Wait for the checks that are not required in .github/workflows/e2e.yml"
     - claim: "The PR workflow part says who reviews and merges."
       proof: "grep: The Claude review only comments in CLAUDE.md"
     - claim: "invariant:dependabot-waits the browser smoke is still waited for."

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
-import { roadAheadCue, stretchAt } from '../RoadAhead';
-import { createTrafficState, seedOpeningObstacle, spawnInterval, updateTraffic } from '../Traffic';
-import { ROAD_CUE, TIMESTEP, TRAFFIC } from '../../utils/constants';
+import { gateAhead, roadAheadCue, stretchAt } from '../RoadAhead';
+import { createTrafficState, seedOpeningObstacle, spawnInterval, updateTraffic, type TrafficState } from '../Traffic';
+import { ObstacleKind, ROAD_CUE, TIMESTEP, TRAFFIC } from '../../utils/constants';
 import { Rng } from '../../utils/rng';
 
 const SEED = 42;
@@ -64,15 +64,15 @@ it('NEONDRIFT-T23 roadAheadCue stays quiet in the opening and after a restart', 
   expect(roadAheadCue(SEED, END_DISTANCE, END_DISTANCE)).toBeNull();
 });
 
-function spawnedTraffic(readRoad: boolean) {
+function spawnedTraffic(readCue?: (traffic: TrafficState, distance: number) => void) {
   const traffic = createTrafficState();
   const rng = new Rng(SEED);
   seedOpeningObstacle(traffic, SEED);
   const sequence = [];
   for (let distance = STEP; distance <= END_DISTANCE; distance += STEP) {
-    if (readRoad) roadAheadCue(SEED, distance - STEP, distance);
     const spawned = traffic.spawned;
     updateTraffic(traffic, rng, SEED, distance, TIMESTEP);
+    readCue?.(traffic, distance);
     if (traffic.spawned === spawned) continue;
     const obstacle = traffic.pool.find(({ id }) => id === traffic.nextId - 1)!;
     sequence.push({ kind: obstacle.kind, lane: obstacle.laneOffset, distance: obstacle.distance });
@@ -81,7 +81,55 @@ function spawnedTraffic(readRoad: boolean) {
 }
 
 it('NEONDRIFT-T23 reading the road ahead leaves the traffic a seed spawns unchanged', () => {
-  const baseline = spawnedTraffic(false);
+  const baseline = spawnedTraffic();
   expect(baseline.length).toBeGreaterThan(20);
-  expect(spawnedTraffic(true)).toEqual(baseline);
+  expect(spawnedTraffic((_, distance) => roadAheadCue(SEED, distance - STEP, distance))).toEqual(baseline);
+});
+
+it('NEONDRIFT-T24 gateAhead finds a gate coming up within the lookahead', () => {
+  const traffic = createTrafficState();
+  const rng = new Rng(SEED);
+  seedOpeningObstacle(traffic, SEED);
+  let gate;
+  for (let distance = STEP; distance <= END_DISTANCE; distance += STEP) {
+    updateTraffic(traffic, rng, SEED, distance, TIMESTEP);
+    gate = traffic.pool.find((obstacle) => obstacle.active && obstacle.kind === ObstacleKind.Gate);
+    if (gate) break;
+  }
+  expect(gate).toBeDefined();
+  const cueDistance = gate!.distance - ROAD_CUE.gateLookahead;
+  expect(gateAhead(traffic, cueDistance - STEP)).toBe(false);
+  expect(gateAhead(traffic, cueDistance)).toBe(true);
+});
+
+it('NEONDRIFT-T24 gateAhead ignores a passed gate, a gate behind the car and other obstacles', () => {
+  const traffic = createTrafficState();
+  const playerDistance = 1500;
+  const ahead = playerDistance + STEP;
+  for (const [index, kind] of [ObstacleKind.Static, ObstacleKind.Mover, ObstacleKind.Ramp].entries()) {
+    Object.assign(traffic.pool[index], { active: true, kind, distance: ahead });
+  }
+  expect(gateAhead(traffic, playerDistance)).toBe(false);
+
+  const gate = traffic.pool[3];
+  Object.assign(gate, { active: true, kind: ObstacleKind.Gate, passed: true, distance: ahead });
+  expect(gateAhead(traffic, playerDistance)).toBe(false);
+  gate.passed = false;
+  gate.distance = playerDistance;
+  expect(gateAhead(traffic, playerDistance)).toBe(false);
+  gate.distance = playerDistance - STEP;
+  expect(gateAhead(traffic, playerDistance)).toBe(false);
+  gate.distance = ahead;
+  gate.active = false;
+  expect(gateAhead(traffic, playerDistance)).toBe(false);
+});
+
+it('NEONDRIFT-T24 reading the gates ahead leaves the traffic a seed spawns unchanged', () => {
+  const baseline = spawnedTraffic();
+  let sawGate = false;
+  const withGateReads = spawnedTraffic((traffic, distance) => {
+    if (gateAhead(traffic, distance)) sawGate = true;
+  });
+  expect(sawGate).toBe(true);
+  expect(withGateReads).toEqual(baseline);
 });

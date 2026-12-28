@@ -190,6 +190,8 @@ export const TRAFFIC = {
 export const ROAD_CUE = {
   /** World units ahead of the player to check for a new stretch. */
   lookahead: 200,
+  /** Distance in world units from the car at which the first gate is announced. */
+  gateLookahead: 340,
   /** At or below this ratio of paced to unpaced interval, traffic is heavy. */
   heavyRatio: 0.8,
   /** At or above this ratio of paced to unpaced interval, the road is clear. */

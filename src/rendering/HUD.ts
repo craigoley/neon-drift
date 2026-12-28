@@ -158,9 +158,13 @@ export class HUD {
     );
   }
 
-  showRoadCue(cue: 'heavy' | 'clear'): void {
-    this.roadCue.textContent = cue === 'heavy' ? 'HEAVY TRAFFIC AHEAD' : 'CLEAR ROAD';
-    this.roadCue.style.color = cue === 'heavy' ? CSS_PALETTE.accent : '';
+  showRoadCue(cue: 'heavy' | 'clear' | 'gate'): void {
+    this.roadCue.textContent = {
+      heavy: 'HEAVY TRAFFIC AHEAD',
+      clear: 'CLEAR ROAD',
+      gate: 'THREAD THE GAP',
+    }[cue];
+    this.roadCue.style.color = cue === 'clear' ? '' : CSS_PALETTE.accent;
     this.roadCue.dataset.cue = cue;
     if (typeof this.roadCue.animate !== 'function') return;
     this.roadCueAnimation?.cancel();

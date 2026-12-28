@@ -19,6 +19,7 @@ import type { DailyEntry, DailyResult } from '../state/DailyStore';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { carById, CARS, carStats, cssHex, handlingFor, SCORING, UI } from '../utils/constants';
 import { usDistance } from '../utils/units';
+import { crashLineClass } from './crashLines';
 import { share } from './share';
 
 type Screen =
@@ -463,7 +464,7 @@ export class Shell {
     const lines = missionLines.filter((l) => !shownUnlocks.has(l));
     if (lines.length > 0) {
       this.crashMissionsEl.innerHTML = lines
-        .map((l) => `<span class="shell-crash-mission-line">${l}</span>`)
+        .map((l) => `<span class="${crashLineClass(l)}">${l}</span>`)
         .join('');
       this.crashMissionsEl.style.display = '';
     } else {

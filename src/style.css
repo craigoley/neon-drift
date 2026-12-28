@@ -897,8 +897,15 @@ body,
   font-size: clamp(12px, 3vw, 16px);
   font-weight: 800;
   letter-spacing: 0.04em;
-  color: #ff8a3d;
-  text-shadow: 0 0 8px #ff6600;
+  color: #39ff14;
+  text-shadow: 0 0 8px rgba(57, 255, 20, 0.55);
+}
+.shell-crash-rank-line {
+  font-size: clamp(15px, 4.2vw, 22px);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ff00ff;
+  text-shadow: 0 0 10px #ff00ff, 0 0 24px rgba(255, 0, 255, 0.5);
 }
 
 /* Contained celebration block (audit #191, F6): wraps the unlock banner + mission

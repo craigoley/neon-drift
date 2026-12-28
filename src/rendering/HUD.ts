@@ -46,9 +46,9 @@ export class HUD {
   private readonly toast: HTMLElement;
   private readonly roadCue: HTMLElement;
   private roadCueAnimation?: Animation;
-  /** Dedicated transient near-miss callout ("CLOSE!"), separate from `toast` so
-   *  frequent near-misses never collide with milestone/biome banners. */
+  /** Transient near-miss and Daily Slalom callout. */
   private readonly nearMiss: HTMLElement;
+  private nearMissAnimation?: Animation;
   /** Daily Slalom lives row + one reused pip per life (built once; slalom-only). */
   private readonly lives: HTMLElement;
   private readonly lifePips: HTMLElement[];
@@ -105,7 +105,6 @@ export class HUD {
     this.roadCue = el('div', 'hud-roadcue');
     this.roadCue.style.opacity = '0';
 
-    // Dedicated near-miss callout, sat just under the stats bar near the combo.
     this.nearMiss = el('div', 'hud-nearmiss');
     this.nearMiss.style.opacity = '0';
 
@@ -120,21 +119,22 @@ export class HUD {
     }
     this.lives.style.display = 'none';
 
-    root.append(this.stats, this.powerups, this.objectives, this.toast, this.roadCue, this.nearMiss, this.lives);
+    const messages = el('div', 'hud-messages');
+    messages.append(this.powerups, this.nearMiss, this.toast, this.roadCue);
+    root.append(this.stats, messages, this.objectives, this.lives);
     parent.appendChild(root);
   }
 
-  /** Flash the dedicated near-miss callout ("CLOSE!"). Short and punchy — fires
-   *  only at high combo tiers (see main's near-miss dispatch). Separate from the
-   *  milestone toast so the two never collide. */
+  /** Flash the latest close pass, Daily streak or Daily miss beneath the chips. */
   showNearMiss(text: string): void {
     this.nearMiss.textContent = text;
     if (typeof this.nearMiss.animate !== 'function') return;
-    this.nearMiss.animate(
+    this.nearMissAnimation?.cancel();
+    this.nearMissAnimation = this.nearMiss.animate(
       [
-        { opacity: 0, transform: 'translate(-50%, 0) scale(0.85)' },
-        { opacity: 1, transform: 'translate(-50%, -4px) scale(1.08)', offset: 0.25 },
-        { opacity: 0, transform: 'translate(-50%, -10px) scale(1.0)' },
+        { opacity: 0, transform: 'translate(0, 0) scale(0.85)' },
+        { opacity: 1, transform: 'translate(0, -4px) scale(1.08)', offset: 0.25 },
+        { opacity: 0, transform: 'translate(0, -10px) scale(1.0)' },
       ],
       { duration: JUICE.nearMissCalloutMs, easing: 'ease-out' },
     );
@@ -149,10 +149,10 @@ export class HUD {
     if (typeof this.toast.animate !== 'function') return;
     this.toast.animate(
       [
-        { opacity: 0, transform: 'translate(-50%, -6px) scale(0.96)' },
-        { opacity: 1, transform: 'translate(-50%, 0) scale(1)', offset: 0.15 },
-        { opacity: 1, transform: 'translate(-50%, 0) scale(1)', offset: 0.7 },
-        { opacity: 0, transform: 'translate(-50%, -6px) scale(1)' },
+        { opacity: 0, transform: 'translate(0, -6px) scale(0.96)' },
+        { opacity: 1, transform: 'translate(0, 0) scale(1)', offset: 0.15 },
+        { opacity: 1, transform: 'translate(0, 0) scale(1)', offset: 0.7 },
+        { opacity: 0, transform: 'translate(0, -6px) scale(1)' },
       ],
       { duration: JUICE.milestoneToastMs, easing: 'ease-out' },
     );
@@ -190,8 +190,10 @@ export class HUD {
     this.powerups.style.display = playing ? 'flex' : 'none';
     this.objectives.style.display = playing ? 'flex' : 'none';
     this.roadCue.style.display = playing ? '' : 'none';
-    if (!playing && this.roadCueAnimation) {
-      this.roadCueAnimation.cancel();
+    if (!playing) {
+      this.nearMissAnimation?.cancel();
+      this.nearMissAnimation = undefined;
+      this.roadCueAnimation?.cancel();
       this.roadCueAnimation = undefined;
     }
     // Lives row: slalom-only, shown while playing. Pips dim (`.lost`) as lives go.

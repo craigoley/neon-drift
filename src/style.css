@@ -92,14 +92,22 @@ body,
   opacity: 1;
 }
 
-/* --- active-powerup chips ---------------------------------------------- */
-/* A row of chips just under the stats bar, one per active effect, each in its
-   pickup's signature neon colour with the remaining duration. */
-.hud-powerups {
+/* --- HUD messages ------------------------------------------------------- */
+.hud-messages {
   position: absolute;
   top: clamp(44px, 9vw, 64px);
   left: 0;
   right: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+/* One chip per held or active effect, with room for the row when it is empty. */
+.hud-powerups {
+  min-height: calc(clamp(13px, 3vw, 18px) + 10px);
   display: flex;
   gap: clamp(6px, 2vw, 12px);
   justify-content: center;
@@ -128,15 +136,18 @@ body,
   font-size: clamp(11px, 2.4vw, 15px);
 }
 
-/* The pause button takes the top-left corner. On a phone the stats bar starts beside it and a long
-   score moves to a second line; the chips stay below that line. */
+/* On a phone the stats bar starts beside the pause button and a long score can wrap. */
 @media (max-width: 700px) {
   body.playing .hud-stats {
     padding-left: calc(64px + env(safe-area-inset-left));
     flex-wrap: wrap;
     row-gap: 2px;
   }
-  .hud-powerups {
+}
+
+/* Keep the chips below wrapped stats and the stack above the car on short screens. */
+@media (max-width: 700px), (max-height: 400px) {
+  .hud-messages {
     top: calc(52px + env(safe-area-inset-top));
   }
 }
@@ -169,10 +180,7 @@ body,
 
 /* Transient milestone / biome toast — centred, upper third, clear of the road. */
 .hud-toast {
-  position: absolute;
-  left: 50%;
-  top: clamp(96px, 22vh, 200px);
-  transform: translate(-50%, 0);
+  margin-top: 2px; /* The toast can rise 6px, including the column's 4px gap. */
   pointer-events: none;
   white-space: nowrap;
   font-weight: 900;
@@ -186,10 +194,6 @@ body,
 }
 
 .hud-roadcue {
-  position: absolute;
-  left: 50%;
-  top: calc(clamp(96px, 22vh, 200px) + clamp(30px, 8vw, 54px));
-  transform: translate(-50%, 0);
   pointer-events: none;
   white-space: nowrap;
   font-weight: 800;
@@ -199,14 +203,9 @@ body,
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
 }
 
-/* Near-miss callout: just under the stats bar near the combo readout, above the
-   road. Cyan to match the combo/near-miss edge-pulse; smaller than the milestone
-   toast (a quick punch, not a banner). */
+/* Near-miss callout in cyan to match the near-miss edge pulse. */
 .hud-nearmiss {
-  position: absolute;
-  left: 50%;
-  top: clamp(52px, 11vh, 96px);
-  transform: translate(-50%, 0);
+  margin-top: 10px; /* Leave room for the callout's rise and the slow-mo chip's pulse. */
   pointer-events: none;
   white-space: nowrap;
   font-weight: 900;

@@ -38,16 +38,18 @@ and leave a goal alone once it is reached. If every goal here is reached, plan n
 10. **A run that tells a story.** The road asks for something different as a run goes on, such as a dense stretch, a calm one
     or a gap to thread, and the player can see it coming. The daily course stays the same for everyone.
 
-The road, the ground grid, the palms, the soundtrack and the picture that gets less sharp on a weak phone were redone in
-December 2026; do not redo those.
+The road, the ground grid, the palms, the soundtrack and, in the race, the picture that gets less sharp on a weak phone were
+redone in December 2026; do not redo those.
 
 ## Proposed
 
 11. **Good news reads as good news.** A goal met during a run says so. Today finishing "Collect 3 powerups" shows just those words in
-    large letters, which reads as an order. The same holds for every message that marks something done.
-    And no message lies over another: in the daily, "MISS · 1 LEFT" is drawn across the powerups that the player holds.
-12. **Zen holds its frame rate on a weak phone.** The race draws fewer pixels when a phone can't keep up, and Zen does not yet. Give
-    Zen the same, with the same switch to turn it off. The thin lines of the ground must not start to flicker.
+    large letters, which reads as an order. The others already say it: a new best, a new world and a finished mission.
+12. **No message lies over another.** The line for a close pass is drawn across the powerups that the player holds. The same line shows
+    `CLEAN xN` and `MISS · 1 LEFT` in the daily.
+13. **Zen holds its frame rate on a weak phone.** The race draws fewer pixels when a phone can't keep up. Zen never measures its own
+    frames, and keeps whatever the last race left. It should start sharp and adapt by itself, with the same switch to turn that off.
+    The thin lines of the ground must not start to flicker.
 
 ## Always true
 

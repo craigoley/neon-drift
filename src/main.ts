@@ -64,6 +64,7 @@ import { mountBotRaceUI } from './net/BotRaceUI';
 import { Telemetry } from './utils/Telemetry';
 import { biomeToastLabel } from './utils/biomeName';
 import { lerp } from './utils/math';
+import { isBigMilestone } from './utils/milestoneMoment';
 import { crossedBest } from './utils/newBest';
 import { objectiveDoneText } from './utils/objectiveDone';
 import { pickupMoment, SHIELD_SAVED_TEXT } from './utils/pickupMoment';
@@ -1000,8 +1001,11 @@ function frame(now: number): void {
           : null;
     if (toast) {
       hud.showToast(toast.text, cssHex(toast.color));
+      const bigMilestone = isBigMilestone(milestoneLabel);
+      if (bigMilestone) screenFx.pulsePickup(CSS_PALETTE.magenta);
       if (audio.started) {
-        if (toast.fanfare) audio.playMilestone();
+        if (bigMilestone) audio.playBigMilestone();
+        else if (toast.fanfare) audio.playMilestone();
         else audio.playPickup();
       }
     }

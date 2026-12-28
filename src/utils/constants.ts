@@ -3020,6 +3020,13 @@ export const MILESTONES: ReadonlyArray<Milestone> = [
   { id: 'm10000', distance: 10000, label: '6.2 mi — +10,000!', reward: { kind: 'score', amount: 10000 } },
 ];
 
+/** From LEGEND onward, the ordinary three notes lead into a second climb.
+ *  The six-note fanfare lasts longer than the four-note new-best fanfare. */
+export const MILESTONE_FX = {
+  bigFromDistance: 5000,
+  bigHz: [660, 880, 1320, 990, 1320, 1760] as readonly number[],
+} as const;
+
 /**
  * Optional per-run OBJECTIVES — small self-directed goals shown subtly in the
  * HUD. Each counts a kind of event over the run and latches when its target is

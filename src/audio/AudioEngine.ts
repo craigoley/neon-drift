@@ -7,7 +7,7 @@
  * No three imports.
  */
 
-import { AUDIO } from '../utils/constants';
+import { AUDIO, MILESTONE_FX } from '../utils/constants';
 import { Music, type MusicMood } from './Music';
 
 /** What can happen in Zen: a boost through an arch, a warp, or a launch up a sky slide. */
@@ -246,6 +246,11 @@ export class AudioEngine {
    *  than a pickup). Respects the sound toggle via the muted master bus. */
   playMilestone(): void {
     this.playFanfare(AUDIO.milestoneHz);
+  }
+
+  /** LEGEND and later milestones: an extended six-note fanfare. */
+  playBigMilestone(): void {
+    this.playFanfare(MILESTONE_FX.bigHz);
   }
 
   /** New personal best: a four-note ascending fanfare. */

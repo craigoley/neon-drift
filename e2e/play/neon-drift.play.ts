@@ -14,20 +14,19 @@ import { PlayRecorder } from './recorder';
 // waits for the player: it moves one step, the player looks and steers, and it moves again. So a slow machine takes
 // longer over a run, and does not play it worse.
 
-/** How far the game's clock moves between two looks at the road. */
-const STEP_MS = 65;
-const STOP_AHEAD_MS = 250;
+/** How long between two looks at the road, and how far ahead the player steers for: the page shows where the car was. */
+const STEPPED = { stepMs: 65, lookAheadS: 0.05 };
+const REAL_TIME = { stepMs: 30, lookAheadS: 0.15 };
+const STOP_AHEAD_MS = 1000;
 /** A run that is still going after this long is steered into the traffic, to see how a run ends. */
 const LONGEST_RUN_MS = 45_000;
 /** A run that crashes in the first world is played again, but not after this many or this long on the wall. */
 const MOST_RUNS = 5;
 const LAST_START_MS = 120_000;
 /** Two looks at a new world: what greets the player, and whether that has gone again. */
-const NEW_WORLD_PICTURES_MS = [1500, 8000];
+const NEW_WORLD_PICTURES_MS = [2000, 8000];
 /** Below this the player leaves the keys alone, as a person does when the car is nearly right. */
 const KEY_DEADBAND = 0.35;
-/** The page shows where the car was a frame or two ago, so the player steers from where it will be. */
-const LOOK_AHEAD_S = 0.05;
 const NO_MISTAKES = { ...BOT_DIFFICULTY.hard, mistakeRate: 0, dodgeJitter: 0 };
 
 interface Seen {
@@ -86,7 +85,7 @@ async function finger(page: Page): Promise<Hands> {
 }
 
 /** The same course as the page's, driven forward to where the page's car is. */
-function followCourse(seed: number, mode: GameMode): (seen: Seen) => GameState {
+function followCourse(seed: number, mode: GameMode, lookAheadS: number): (seen: Seen) => GameState {
   const course = createGameState(seed);
   startRun(course, undefined, undefined, seed, undefined, mode);
   const coast = createIntent();
@@ -104,12 +103,13 @@ function followCourse(seed: number, mode: GameMode): (seen: Seen) => GameState {
       sideways = ((lateral - last.lateral) * speed) / (distance - last.distance);
       last = { lateral, distance };
     }
-    course.vehicle.lateral = lateral + sideways * LOOK_AHEAD_S;
+    course.vehicle.lateral = lateral + sideways * lookAheadS;
     return course;
   };
 }
 
 interface Clock {
+  lookAheadS: number;
   start(): Promise<void>;
   step(): Promise<void>;
   stop(): Promise<void>;
@@ -123,13 +123,17 @@ async function gameClock(page: Page): Promise<Clock> {
     return !gl || !info || /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   });
   // A real graphics card keeps up, and there the recorder measures the frame rate: leave the time alone.
-  if (!software) return { start: async () => {}, step: () => page.waitForTimeout(STEP_MS), stop: async () => {} };
+  if (!software) {
+    const { stepMs, lookAheadS } = REAL_TIME;
+    return { lookAheadS, start: async () => {}, step: () => page.waitForTimeout(stepMs), stop: async () => {} };
+  }
   await page.clock.install();
   return {
+    lookAheadS: STEPPED.lookAheadS,
     // The page goes on until the order reaches it, and it can only be stopped at a time that is still to come
     start: async () => page.clock.pauseAt((await page.evaluate(() => Date.now())) + STOP_AHEAD_MS),
     // One frame a step. `runFor` would draw every frame in between, which takes four times as long
-    step: () => page.clock.fastForward(STEP_MS),
+    step: () => page.clock.fastForward(STEPPED.stepMs),
     stop: () => page.clock.resume(),
   };
 }
@@ -143,7 +147,7 @@ interface Run {
 async function drive(page: Page, recorder: PlayRecorder, clock: Clock, hands: Hands, mode: GameMode): Promise<Run> {
   const first = await look(page);
   if (!first) throw new Error('the page shows no position');
-  const course = followCourse(first.seed, mode);
+  const course = followCourse(first.seed, mode, clock.lookAheadS);
   const bot = createBotState(first.seed);
   const pictures = [{ at: 5000, caption: 'the run after 5 seconds' }];
   let world = 0;

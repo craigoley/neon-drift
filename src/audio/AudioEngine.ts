@@ -265,6 +265,11 @@ export class AudioEngine {
     this.playFanfare(AUDIO.shieldSaveHz);
   }
 
+  /** Rank up: a seven-note fanfare over the wipeout. */
+  playRankUp(): void {
+    this.playFanfare(AUDIO.rankUpHz);
+  }
+
   private playFanfare(notes: readonly number[]): void {
     const { ctx, master } = this;
     if (!ctx || !master) return;

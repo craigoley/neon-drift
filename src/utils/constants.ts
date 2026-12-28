@@ -2909,6 +2909,8 @@ export const AUDIO = {
   newBestHz: [660, 880, 1320, 1760] as readonly number[],
   /** Shield taking a hit: the notes dip and climb back, distinct from the pickup chime and rising fanfares. */
   shieldSaveHz: [1320, 990, 1320, 1760] as readonly number[],
+  /** Climbing a rank is the rarest run reward: the longest fanfare starts on C5, below the other racing fanfares. */
+  rankUpHz: [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.51] as readonly number[],
   milestoneGain: 0.16,
   milestoneNoteGap: 0.085,
   milestoneDecay: 0.2,

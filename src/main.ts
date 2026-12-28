@@ -68,6 +68,7 @@ import { isBigMilestone } from './utils/milestoneMoment';
 import { crossedBest } from './utils/newBest';
 import { objectiveDoneText } from './utils/objectiveDone';
 import { pickupMoment, SHIELD_SAVED_TEXT } from './utils/pickupMoment';
+import { wipeoutFanfare } from './utils/wipeoutFanfare';
 import {
   BIOMES,
   CARS,
@@ -879,6 +880,7 @@ function frame(now: number): void {
   if (rampBoosts > 0) screenFx.pulsePickup(cssHex(OBSTACLE_DEFS[ObstacleKind.Ramp].color));
   let unlockedNames = NO_UNLOCKS;
   let missionLines = NO_UNLOCKS;
+  let rankUps = 0;
   // SP run-end recording (leaderboard / daily / missions / ghost) — SKIPPED during a
   // live 2P race: MP race-end + win/lose is PR3 (a local crash here just freezes the
   // local car while the remote keeps racing; no SP wipeout / leaderboard write).
@@ -939,6 +941,7 @@ function frame(now: number): void {
       score: game.score.score,
       reachedMidnight: biomesSeenForDistance(game.distance) >= 2,
     });
+    rankUps = mission.rankUps.length;
     // RIVAL GHOST: assemble this run's recording and save it as the mode's new
     // ghost if it out-scored the stored one. Recorded on the seed actually played
     // (game.seed) + the car used, so a future replay reproduces it exactly.
@@ -980,8 +983,10 @@ function frame(now: number): void {
     // A non-fatal slalom miss plays the crash sound too (the sting) — `gateMissed`
     // and `crashed` are mutually exclusive (survived vs fatal), so never both.
     if (isSlalom(game) && gateMissed) audio.playCrash();
-    // Unlock / mission / rank fanfare over the WIPEOUT (milestone three-note chime).
-    if (unlockedNames.length > 0 || missionLines.length > 0) audio.playMilestone();
+    // Rank ups play their own longer fanfare over the WIPEOUT.
+    const wipeout = wipeoutFanfare(rankUps, unlockedNames.length + missionLines.length);
+    if (wipeout === 'rankUp') audio.playRankUp();
+    else if (wipeout === 'celebrate') audio.playMilestone();
   }
 
   // Celebration priority: new best > shield saved > milestone > biome > objective.

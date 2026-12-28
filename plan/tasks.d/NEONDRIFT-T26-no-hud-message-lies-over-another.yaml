@@ -1,0 +1,120 @@
+- id: NEONDRIFT-T26
+  title: "HUD: the close-pass line, CLEAN xN and MISS · N LEFT sit under the held powerups, never across them"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the HUD's DOM order in src/rendering, its layout in src/style.css and a browser check in e2e/ (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/HUD.ts
+    - src/style.css
+    - src/rendering/__tests__/hud_road_cue.test.ts
+    - e2e/hud_phone.spec.ts
+  design: |
+    Today every HUD message has its own fixed `top`, and these can overlap. The close-pass callout (.hud-nearmiss,
+    top clamp(52px, 11vh, 96px)) is drawn over the held powerup chips (.hud-powerups, top clamp(44px, 9vw, 64px),
+    or calc(52px + env(safe-area-inset-top)) on a phone since NEONDRIFT-T6). At 1280 by 720 the chips cover 64-92 px
+    down and the callout starts at 79 px. The Daily shows CLEAN xN and MISS · N LEFT on that same callout
+    (src/main.ts, hud.showNearMiss), so a Daily player's chips are covered too. The fix stacks the messages in one
+    column. Then they cannot overlap whatever the screen size.
+    1. src/rendering/HUD.ts: build a new `div.hud-messages` and append, in this order, this.powerups, this.nearMiss,
+       this.toast and this.roadCue to it. Append it to the HUD root where those four were (root.append(this.stats,
+       messages, this.objectives, this.lives)). Do not create a second element of any of the four.
+    2. showNearMiss: cancel the callout animation that is still running before starting the new one, as
+       showRoadCue already does (keep it in a `nearMissAnimation` field). A MISS that comes while CLEAN xN is still
+       fading then replaces it, and two fades never run on the one line. In sync(), when the phase is not Playing,
+       cancel a running callout and clear the field, as is already done for the road cue.
+    3. The column centres its children, so drop the `-50%` horizontal translate from the callout and toast
+       keyframes: the callout's become `translate(0, 0) scale(0.85)`, `translate(0, -4px) scale(1.08)` and
+       `translate(0, -10px) scale(1.0)`, and the toast's become `translate(0, -6px) scale(0.96)`,
+       `translate(0, 0) scale(1)` and so on. Keep every opacity, offset, duration (JUICE.nearMissCalloutMs,
+       JUICE.milestoneToastMs) and easing. The road cue keyframes stay opacity-only.
+    4. src/style.css: add
+         .hud-messages { position: absolute; top: clamp(44px, 9vw, 64px); left: 0; right: 0; display: flex;
+           flex-direction: column; align-items: center; gap: 4px; pointer-events: none; }
+       In the `@media (max-width: 700px)` block, the rule that sets the top of `.hud-powerups` to
+       calc(52px + env(safe-area-inset-top)) now sets the top of `.hud-messages` to that value. From .hud-powerups
+       remove position, top, left and right, and add `min-height: calc(clamp(13px, 3vw, 18px) + 10px)` (one chip),
+       so the line below does not jump when the first chip appears. From .hud-nearmiss, .hud-toast and .hud-roadcue
+       remove position, left, top and transform. Keep every font, colour, shadow, letter-spacing and
+       `white-space: nowrap`.
+    When each message leaves: as today, the callout fades to opacity 0 over JUICE.nearMissCalloutMs and the toast over
+    JUICE.milestoneToastMs. The road cue fades over ROAD_CUE.showMs and is cancelled when the run ends. New: a callout
+    is cancelled when a new one starts or the run ends. The message text and colours do not change, and nothing in
+    src/game/ or src/main.ts changes. No score, saved value or seed is touched. A player who asked for less motion sees
+    no new movement, because the same fades only change place.
+    5. src/rendering/__tests__/hud_road_cue.test.ts (already `// @vitest-environment jsdom`; it already tests the
+       HUD's road cue, which joins the same column) keeps every existing test and adds, with these exact titles:
+       "NEONDRIFT-T26 the close-pass line sits under the powerup chips in one column" (the children of .hud-messages
+       are, in order, .hud-powerups, .hud-nearmiss, .hud-toast, .hud-roadcue, and the HUD holds one of each);
+       "NEONDRIFT-T26 a new callout replaces the one still showing and fades out" (mock `animate` on .hud-nearmiss to
+       return { cancel }; showNearMiss('CLEAN x3') then showNearMiss('MISS · 2 LEFT'): the first animation is
+       cancelled, the text reads MISS · 2 LEFT, the last keyframe has opacity 0, the duration is
+       JUICE.nearMissCalloutMs and no keyframe transform contains '-50%');
+       "NEONDRIFT-T26 a close-pass callout leaves when the run ends" (after showNearMiss, sync with Phase.Crashed
+       cancels its animation);
+       "NEONDRIFT-T26 the toast fades out without leaving its column" (showToast keyframes end at opacity 0, the
+       duration is JUICE.milestoneToastMs and no transform contains '-50%').
+    6. e2e/hud_phone.spec.ts: add a test titled "NEONDRIFT-T26 no HUD message lies over another". It runs at 360 by
+       640 and 844 by 390 with `{ hasTouch: true, isMobile: true }`, and at 1280 by 720 without touch, and starts a
+       Daily run with click() on .shell-daily-open and .shell-play-daily. In ONE page.evaluate (the game rewrites the
+       HUD every frame), it shows every .hud-pup (display flex, timer text '2/4') and writes 'MISS · 2 LEFT' into
+       .hud-nearmiss, 'POWERUPS COLLECTED!' into .hud-toast and 'HEAVY TRAFFIC AHEAD' into .hud-roadcue. Then it reads
+       their boxes. No box of .hud-nearmiss, .hud-toast or .hud-roadcue overlaps another of those three, any
+       .hud-pup, .hud-lives, .shell-pause-btn or any .hud-stats child. Each of the three ends inside the screen
+       width, and .hud-roadcue ends above 60% of the screen height, so the stack stays clear of the car.
+       The NEONDRIFT-T6 test in the same file stays as it is.
+    INVARIANT road-cue-fades: the road cue still reads its words, fades with opacity only, and leaves when the run ends.
+    INVARIANT callout-words: showNearMiss still writes the words it is given (CLOSE!, CLEAN xN, MISS · N LEFT) as the callout's text.
+    INVARIANT pause-covers-nothing: the phone pause button still covers no reading.
+  acceptance:
+    - claim: "The close-pass line sits in one column under the held powerup chips, with the toast and the road cue below it."
+      proof: "unit test: NEONDRIFT-T26 the close-pass line sits under the powerup chips in one column"
+    - claim: "In the Daily, a MISS · N LEFT that comes while CLEAN xN is still showing replaces it, and the line fades out."
+      proof: "unit test: NEONDRIFT-T26 a new callout replaces the one still showing and fades out"
+    - claim: "A close-pass callout leaves the screen when the run ends."
+      proof: "unit test: NEONDRIFT-T26 a close-pass callout leaves when the run ends"
+    - claim: "The milestone toast still fades out, centred by its column instead of a -50% shift."
+      proof: "unit test: NEONDRIFT-T26 the toast fades out without leaving its column"
+    - claim: "A browser test checks at a phone, a phone on its side and a computer size that no message lies over another or over the chips."
+      proof: "grep: NEONDRIFT-T26 no HUD message lies over another in e2e/hud_phone.spec.ts"
+    - claim: "The stylesheet places the messages in one column."
+      proof: "grep: .hud-messages in src/style.css"
+    - claim: "invariant:road-cue-fades the road cue still reads HEAVY TRAFFIC AHEAD and CLEAR ROAD, fades with opacity only and leaves when the run ends."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T23 the HUD road cue reads HEAVY TRAFFIC AHEAD and CLEAR ROAD"
+    - claim: "invariant:callout-words the close-pass callout still shows the words it is given as its text."
+      kind: guard
+      proof: "grep: this.nearMiss.textContent = text; in src/rendering/HUD.ts"
+    - claim: "invariant:pause-covers-nothing the phone check of the pause button stays in the browser tests."
+      kind: guard
+      proof: "grep: NEONDRIFT-T6 the pause button covers no reading in e2e/hud_phone.spec.ts"
+  rationale: |
+    Roadmap goal 12 (proposed): no message lies over another. "The line for a close pass is drawn across the
+    powerups that the player holds. The same line shows CLEAN xN and MISS · 1 LEFT in the daily."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: a close pass while holding a shield or a banked slow-mo shows CLOSE! just under the
+    chips, so the timers and the charge count stay readable. In the Daily, CLEAN xN and MISS · N LEFT appear in the
+    same clear spot, and a miss replaces a streak callout instead of mixing with it. A milestone toast that arrives at the
+    same moment sits below both.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d moves .hud-nearmiss. T6 moved
+    only the stats bar, the chips' phone top and the lives row (plan/tasks.d/NEONDRIFT-T6-phone-pause-button-covers-no-reading.yaml).
+    Settled by lookup: do goals 1-11 have work left? -> no; T2-T9 and T11-T25 are merged, and T25 built goal 11, so goal 12
+    is the earliest with work left.
+    Settled by lookup: do they really overlap? -> yes; src/style.css puts .hud-powerups at clamp(44px, 9vw, 64px) and
+    .hud-nearmiss at clamp(52px, 11vh, 96px), so at 1280 by 720 the chips span 64-92 px and the callout starts at 79 px.
+    Settled by lookup: where do CLEAN xN and MISS come from? -> src/main.ts calls hud.showNearMiss with `CLEAN x...` on a
+    gate streak milestone and `MISS · ... LEFT` on a non-fatal miss, the same element as the close-pass callout.
+    Settled by lookup: does an existing test change? -> no; no test in src/**/__tests__ or e2e/ names .hud-toast,
+    .hud-nearmiss, .hud-powerups, showToast or showNearMiss. hud_road_cue.test.ts finds .hud-roadcue with
+    querySelector, which still works inside the column. The visual baselines (e2e/visual.spec.ts) shoot only menu
+    screens, where the HUD messages are hidden.
+    Settled by lookup: where do the new unit tests go? -> into the existing src/rendering/__tests__/hud_road_cue.test.ts
+    (filed by NEONDRIFT-T23, extended by NEONDRIFT-T24), which already builds a HUD under jsdom; the task adds no new
+    src module, and the new HUD code is reached through the HUD that src/main.ts already constructs.
+    Settled by lookup: does it touch scoring, saved progress or determinism? -> no; only the HUD's DOM order, its CSS and
+    two animations change, and nothing in src/game/ is edited.

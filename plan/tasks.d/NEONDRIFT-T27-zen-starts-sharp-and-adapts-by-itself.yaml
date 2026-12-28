@@ -1,0 +1,107 @@
+- id: NEONDRIFT-T27
+  title: "Zen: starts sharp and draws fewer pixels by itself when a weak phone can't keep up"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # a pure meter in src/utils, the frame loop in src/main.ts and Zen's resize check in src/zen (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/sharpness.ts
+    - src/utils/__tests__/sharpness.test.ts
+    - src/main.ts
+    - src/zen/ZenRenderer.ts
+    - src/zen/ZenTerrain.ts # not edited: listed so the lines-pixel-sized guard reads a file in scope
+  design: |
+    The race measures its frames with one Sharpness (src/utils/sharpness.ts) and calls scene.setSharpness on the
+    shared WebGLRenderer. Zen draws with that same renderer (ZenSession gets scene.renderer), but the frame loop in
+    src/main.ts returns from its Zen branch before the race's sharpness code runs. So Zen never measures its own
+    frames. It starts at whatever pixel ratio the last race left, sharp or not, and never adapts. Also,
+    ZenRenderer.resize() compares only the CSS size, so a pixel-ratio change would not re-size its bloom composer.
+    1. src/utils/sharpness.ts: keep class Sharpness exactly as it is. Add `export type SharpnessMode = 'race' | 'zen'`
+       and `export class ModeSharpness` (pure: no DOM, no three) holding one Sharpness per mode:
+         constructor(off = false)  — off is the existing `?sharpness=full` switch; then every scale is 1.
+         scale(mode): number       — the mode's current scale (1 when off).
+         enterZen(): number        — gives Zen a NEW Sharpness, so every Zen visit starts sharp; returns 1.
+         leaveZen(): number        — returns the race's own scale, which Zen never changes.
+         push(mode, ms, active): number | null — when !active it restarts that mode's meter and returns null; when off
+                                     it returns null; otherwise it passes ms to that mode's Sharpness and returns
+                                     the new scale only when the scale just changed.
+    2. src/main.ts: replace `const sharpness = ... ? null : new Sharpness()` with
+       `const sharpness = new ModeSharpness(new URLSearchParams(window.location.search).get('sharpness') === 'full')`.
+       Keep the text `get('sharpness') === 'full'` as it is.
+       Race path: `const raceScale = sharpness.push('race', ms, playing)`. When it is not null, call
+       scene.setSharpness(raceScale) and post.setSize(window.innerWidth, window.innerHeight), as today.
+       The debug field becomes `sharpness: sharpness.scale('race')`.
+       In onZen, before `new ZenSession(...)`: `scene.setSharpness(sharpness.enterZen())`, so the Zen composer is
+       built at full sharpness. In the Zen branch of frame(), after zen.tick: `const zenScale =
+       sharpness.push('zen', ms, true)`, and when it is not null call scene.setSharpness(zenScale). Add
+       `sharpness: sharpness.scale('zen')` to the Zen `window.__neonDebug` object. In the Zen onExit, after
+       zen.dispose(): `scene.setSharpness(sharpness.leaveZen())` and post.setSize(window.innerWidth,
+       window.innerHeight), so the next race is drawn as sharp as it was before.
+    3. src/zen/ZenRenderer.ts: resize() also keeps the last `this.renderer.getPixelRatio()` and re-sizes when it
+       changes (camera aspect and this.post.setSize, as for a size change), so Zen's bloom follows the new sharpness.
+    The thin ground lines do not start to flicker: ZenTerrain's line shader is drawn per screen pixel
+    (`fwidth(vCell)` through neonLine in src/rendering/glsl.ts). At a lower pixel ratio, a line too fine for a pixel
+    fades instead of shimmering. That shader is not edited. The steps, thresholds and give-up rule are the race's
+    SHARPNESS table, unchanged. Nothing new is shown on screen, so nothing has to leave. Nothing in src/game/ changes,
+    and no seed, score or saved value is touched.
+    4. src/utils/__tests__/sharpness.test.ts keeps every existing test and adds, with these exact titles:
+       "NEONDRIFT-T27 Zen starts at full sharpness after a race that stepped down" (push slow race frames until
+       scale('race') < 1; enterZen() returns 1 and scale('zen') is 1);
+       "NEONDRIFT-T27 Zen draws fewer pixels by itself when its frames run slow" (after enterZen, slow 'zen' frames
+       return SHARPNESS.steps[1] from push);
+       "NEONDRIFT-T27 leaving Zen gives the race back its own sharpness" (Zen stepping down leaves scale('race') as
+       it was, and leaveZen() returns it);
+       "NEONDRIFT-T27 sharpness=full keeps Zen and the race at full sharpness" (new ModeSharpness(true): push always
+       returns null, and both scales stay 1);
+       "NEONDRIFT-T27 the race still steps down by itself and learns nothing while not playing" (slow 'race' frames
+       step down to SHARPNESS.steps[1]; frames pushed with active false change nothing).
+    INVARIANT race-adapts: the race still draws fewer pixels when its frames run slow and learns nothing off the track.
+    INVARIANT off-switch: `?sharpness=full` still turns adapting off.
+    INVARIANT lines-pixel-sized: Zen's ground lines are still sized by the screen pixel, so they fade and do not flicker.
+  acceptance:
+    - claim: "Zen starts at full sharpness even after a race on a weak phone drew fewer pixels."
+      proof: "unit test: NEONDRIFT-T27 Zen starts at full sharpness after a race that stepped down"
+    - claim: "Zen measures its own frames and draws fewer pixels by itself when they run slow."
+      proof: "unit test: NEONDRIFT-T27 Zen draws fewer pixels by itself when its frames run slow"
+    - claim: "Leaving Zen gives the race back the sharpness it had."
+      proof: "unit test: NEONDRIFT-T27 leaving Zen gives the race back its own sharpness"
+    - claim: "The sharpness=full switch keeps Zen at full sharpness too."
+      proof: "unit test: NEONDRIFT-T27 sharpness=full keeps Zen and the race at full sharpness"
+    - claim: "The game loop gives Zen a fresh meter on entry, so the player sees it in the game and not only in the test."
+      proof: "grep: sharpness.enterZen() in src/main.ts"
+    - claim: "Zen's bloom is re-sized when the pixel ratio changes."
+      proof: "grep: getPixelRatio() in src/zen/ZenRenderer.ts"
+    - claim: "invariant:race-adapts the race still steps down when slow and learns nothing while not playing."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T27 the race still steps down by itself and learns nothing while not playing"
+    - claim: "invariant:off-switch ?sharpness=full still turns adapting off."
+      kind: guard
+      proof: "grep: get('sharpness') === 'full' in src/main.ts"
+    - claim: "invariant:lines-pixel-sized Zen's ground lines are still sized by the screen pixel."
+      kind: guard
+      proof: "grep: vec2 pixel = fwidth(vCell); in src/zen/ZenTerrain.ts"
+  rationale: |
+    Roadmap goal 13 (proposed): Zen holds its frame rate on a weak phone. "The race draws fewer pixels when a phone
+    can't keep up. Zen never measures its own frames, and keeps whatever the last race left. It should start sharp
+    and adapt by itself, with the same switch to turn that off. The thin lines of the ground must not start to flicker."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on a mid-range phone Zen opens sharp every time, even after a race that blurred the
+    picture. When the phone can't keep up, Zen gets a little softer and moves smoothly, instead of stuttering
+    for the whole visit. The next race is as sharp as it was before Zen.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d touches src/utils/sharpness.ts
+    or Zen's pixel ratio, and the Zen branch of frame() in src/main.ts returns before `sharpness?.push(ms)`.
+    Settled by lookup: does Zen share the race's renderer? -> yes; onZen passes `renderer: scene.renderer` to
+    ZenSession, and SceneManager.setSharpness sets that renderer's pixel ratio (src/rendering/SceneManager.ts).
+    Settled by lookup: would Zen's bloom follow a pixel-ratio change? -> not today; ZenRenderer.resize() returns
+    early unless renderer.getSize() changed, while ZenPost.setSize reads renderer.getPixelRatio().
+    Settled by lookup: will the ground lines flicker when sharpness drops? -> no; ZenTerrain's FRAGMENT uses
+    `fwidth(vCell)` and neonLine, which fades a line thinner than a pixel (src/rendering/glsl.ts).
+    Settled by lookup: does an existing test change? -> no; sharpness.test.ts tests class Sharpness, which is kept
+    unchanged, and no test imports ZenRenderer.resize or main's sharpness.
+    Settled by lookup: is goal 12 before it? -> yes; NEONDRIFT-T26 files goal 12 in the same round. The two tasks share
+    no file, so they can be built at the same time.

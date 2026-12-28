@@ -1,0 +1,117 @@
+- id: NEONDRIFT-T30
+  title: "crash screen: a rank up reads larger in magenta, and finished missions read in green, not the danger orange"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one look across a new pure rule in src/ui, the crash screen in src/ui/Shell.ts and its stylesheet (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/crashLines.ts
+    - src/ui/__tests__/crash_lines.test.ts
+    - src/ui/Shell.ts
+    - src/style.css
+    - e2e/visual.spec.ts-snapshots/wipeout-chromium-linux.png
+  design: |
+    On the WIPEOUT screen every celebration line looks the same. main.ts hands showCrash one list, missionLines:
+    'RIVAL GHOST BEATEN!', 'NEW RIVAL GHOST SET', 'MISSION COMPLETE: <label>', 'RANK UP: <name>!' and
+    'UNLOCKED: <biome>'. showCrash in src/ui/Shell.ts draws each one as
+    `<span class="shell-crash-mission-line">`, and src/style.css draws that class small (clamp(12px, 3vw, 16px)) in
+    #ff8a3d with an #ff6600 glow. That is the orange the roadmap keeps for danger. So 'RANK UP: Legend!', which
+    happens four times in the whole game (RANKS in src/utils/constants.ts), reads like the tenth finished mission,
+    and both look like a warning.
+    1. New pure module src/ui/crashLines.ts (no DOM, no three, no imports) exports
+       `export const RANK_UP_PREFIX = 'RANK UP: '` and
+       `crashLineClass(line: string): string`. It returns
+       'shell-crash-mission-line shell-crash-rank-line' when `line` starts with RANK_UP_PREFIX, and
+       'shell-crash-mission-line' for every other line. The prefix is the one main.ts already builds
+       (`RANK UP: ${n}!` in src/main.ts). Do not edit src/main.ts.
+    2. src/ui/Shell.ts, showCrash only: import crashLineClass from './crashLines'. In the existing
+       `lines.map(...)` call, write `<span class="${crashLineClass(l)}">${l}</span>` in place of the fixed class. Keep
+       the order of the lines, the unlock dedupe filter and the show/hide of the block as they are. Every line keeps
+       the class shell-crash-mission-line, so e2e/screens.spec.ts still counts two lines in the wipeout-unlock
+       fixture, and its first line still reads MISSION COMPLETE.
+    3. src/style.css:
+       a. In the `.shell-crash-mission-line` rule, change `color: #ff8a3d` to `color: #39ff14` and the text-shadow to
+          `0 0 8px rgba(57, 255, 20, 0.55)`. #39ff14 is the green the MISSIONS page already uses for a completed
+          mission (`color: #39ff14; /* neon green — completed ... */` in src/style.css) and CSS_PALETTE.ahead, the
+          colour of the NEW BEST! toast. Size, weight and spacing do not change.
+       b. Directly after it add a `.shell-crash-rank-line` rule: font-size clamp(15px, 4.2vw, 22px), font-weight 900,
+          letter-spacing 0.08em, color #ff00ff (CSS_PALETTE.magenta, the colour of the LEGEND milestone toast) and
+          text-shadow `0 0 10px #ff00ff, 0 0 24px rgba(255, 0, 255, 0.5)`. No animation and no transform, so a
+          player who asked for less motion sees the same steady line.
+    When it leaves: the rank line is part of the WIPEOUT screen. It goes when the player leaves that screen, and the
+    next showCrash rewrites the whole block, so a later wipeout with no rank up shows no rank line. No new element,
+    timer or animation is added. A player with sound off sees all of it, because nothing here is a sound.
+    Nothing in src/main.ts, src/state/ or src/game/ changes: no mission, rank, credit or saved value changes.
+    Visual baseline: e2e/visual.spec.ts photographs a fresh seed-21 crash, where no mission is finished, so the block
+    stays hidden there. If the Playwright smoke still reports a changed `wipeout` picture, follow CLAUDE.md: look at
+    `wipeout-actual.png` from that run and commit it as e2e/visual.spec.ts-snapshots/wipeout-chromium-linux.png in
+    the same pull request.
+    src/ui/__tests__/crash_lines.test.ts starts with `// @vitest-environment jsdom` and builds a Shell the way
+    src/ui/__tests__/crash_next_mission.test.ts does. It has these exact titles:
+    "NEONDRIFT-T30 crashLineClass marks only a RANK UP line as a rank" (crashLineClass('RANK UP: Cruiser!') contains
+    'shell-crash-rank-line'; crashLineClass of 'MISSION COMPLETE: Collect 15 powerups', 'UNLOCKED: Midnight',
+    'RIVAL GHOST BEATEN!' and 'NEW RIVAL GHOST SET' does not; every result contains 'shell-crash-mission-line'),
+    "NEONDRIFT-T30 a rank up on the wipeout screen is drawn as a rank line beside the mission lines" (showCrash with
+    missionLines ['MISSION COMPLETE: Collect 15 powerups', 'RANK UP: Cruiser!'] renders two .shell-crash-mission-line
+    spans and exactly one .shell-crash-rank-line, whose text is 'RANK UP: Cruiser!', and the first span is still
+    the MISSION COMPLETE line),
+    "NEONDRIFT-T30 the rank line leaves with the wipeout it was shown on" (after the showCrash above, a second
+    showCrash with missionLines ['MISSION COMPLETE: Collect 15 powerups'] renders no .shell-crash-rank-line, and a
+    third with no missionLines hides .shell-crash-missions with display 'none').
+    INVARIANT lines-kept: every celebration line keeps the class shell-crash-mission-line, its text and its order.
+    INVARIANT unlock-dedupe-kept: a car unlock shown in the headline banner is still left out of the mission lines.
+  acceptance:
+    - claim: "A RANK UP line is marked as a rank, and no other celebration line is."
+      proof: "unit test: NEONDRIFT-T30 crashLineClass marks only a RANK UP line as a rank"
+    - claim: "On the WIPEOUT screen a rank up is drawn as its own rank line beside the mission lines."
+      proof: "unit test: NEONDRIFT-T30 a rank up on the wipeout screen is drawn as a rank line beside the mission lines"
+    - claim: "showCrash in src/ui/Shell.ts calls crashLineClass, so the rank line comes from the crash screen and not only from the test."
+      proof: "grep: crashLineClass(l) in src/ui/Shell.ts"
+    - claim: "The rank line has its own larger magenta style."
+      proof: "grep: shell-crash-rank-line in src/style.css"
+    - claim: "Finished missions and the other good-news lines read in the completed-mission green."
+      proof: "grep: 0 0 8px rgba(57, 255, 20, 0.55) in src/style.css"
+    - claim: "A rank line does not stay on a later wipeout that had no rank up, and an empty block still hides."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T30 the rank line leaves with the wipeout it was shown on"
+    - claim: "invariant:lines-kept every celebration line keeps the shell-crash-mission-line class."
+      kind: guard
+      proof: "grep: shell-crash-mission-line in src/ui/crashLines.ts"
+    - claim: "invariant:unlock-dedupe-kept a car unlock in the banner is still left out of the mission lines."
+      kind: guard
+      proof: "grep: missionLines.filter((l) => !shownUnlocks.has(l)) in src/ui/Shell.ts"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something. "A close pass, a pickup, a milestone, a new best and a
+    wipeout each have their own look and sound, and a rare one feels bigger than a common one." The roadmap's "Always
+    true" adds: "Orange and red mean danger." Proposed goal 11 asks the same of text: good news reads as good news.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on the WIPEOUT screen a rank up such as "RANK UP: Cruiser!" now reads larger, in
+    magenta, above the PLAY AGAIN button. The player sees at a glance that they climbed a rank, and with it opened a
+    new start world. "MISSION COMPLETE: ..." and the ghost lines read in the same green as a completed mission on the
+    MISSIONS page, so they no longer look like a warning.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d styles the crash celebration
+    lines (T14 added only the NEXT line and kept "the MISSION COMPLETE, RANK UP and UNLOCKED lines" as they were), and
+    open PR #364 (NEONDRIFT-T29) touches src/main.ts, src/audio/AudioEngine.ts and src/utils/constants.ts, none of
+    the files here.
+    Settled by lookup: do goals 1-7 have work left? -> no; T2-T9 and T14 are merged, the start, crash, pause and Zen
+    hints branch on isTouch (src/ui/Shell.ts, src/zen/ZenSession.ts), Zen adapts its sharpness (T27), and the roadmap
+    marks goals 5 and 7 built.
+    Settled by lookup: what is left of goal 8? -> the close pass scales by tier, the new best (T17) and the shield save
+    (T28) have their own moments, far milestones are in PR #364 (T29), and distances read in miles (T15, T16). The
+    rare moments on the WIPEOUT screen are the ones left: every line is the same small orange span
+    (.shell-crash-mission-line, color #ff8a3d, in src/style.css).
+    Settled by lookup: how rare is a rank up? -> four in the whole game (Cruiser, Time Bender, Veteran, Legend in
+    RANKS, src/utils/constants.ts), and three of them unlock a start world (reward.startBiome).
+    Settled by lookup: which colours? -> green #39ff14, which src/style.css already uses for a completed mission on the
+    MISSIONS page, for the finished lines; magenta, the colour of every milestone toast and of LEGEND, for the rank.
+    The cyan of the unlock banner and the player's car is left alone, and orange keeps its danger meaning.
+    Settled by lookup: does an existing test change? -> no; no unit test reads .shell-crash-mission-line, and
+    e2e/screens.spec.ts counts the lines by that class, which every line keeps, and checks the first one reads
+    MISSION COMPLETE, which the kept order keeps. src/ui/__tests__/shell.test.ts checks only the unlock banner.
+    Settled by lookup: does it touch scoring, ranks or saved progress? -> no; it changes how lines main.ts already
+    sends are drawn, and edits nothing in src/main.ts, src/state/ or src/game/.

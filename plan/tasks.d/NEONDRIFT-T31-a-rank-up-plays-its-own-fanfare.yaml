@@ -1,0 +1,108 @@
+- id: NEONDRIFT-T31
+  title: "crash screen: climbing a rank plays its own long fanfare, not the chime every finished mission plays"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one sound across a new pure rule in src/utils, the tuning table, the sound engine and the loop (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/wipeoutFanfare.ts
+    - src/utils/__tests__/wipeout_fanfare.test.ts
+    - src/utils/constants.ts
+    - src/audio/AudioEngine.ts
+    - src/main.ts
+  design: |
+    When a run ends, frame() in src/main.ts plays one sound for everything earned:
+    `if (unlockedNames.length > 0 || missionLines.length > 0) audio.playMilestone();`, the three notes of
+    AUDIO.milestoneHz. A rank up (mission.rankUps from missions.commitRun) happens four times in the whole game and
+    opens a new start world, yet it sounds exactly like one finished mission, and like the 0.6 mi milestone of
+    nearly every run.
+    1. src/utils/constants.ts, in the AUDIO table directly after shieldSaveHz, add
+       `rankUpHz: [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.51] as readonly number[]` with a doc comment:
+       climbing a rank, the rarest thing a run earns, so it is the longest fanfare and starts on its own note
+       (C5), below every other fanfare's first note. milestoneHz, newBestHz and shieldSaveHz are not changed.
+    2. New pure module src/utils/wipeoutFanfare.ts (no DOM, no three; no imports) exports
+       `export type WipeoutFanfare = 'rankUp' | 'celebrate'` and
+       `wipeoutFanfare(rankUps: number, celebrations: number): WipeoutFanfare | null`. It returns 'rankUp' when
+       rankUps > 0, whatever else was earned; else 'celebrate' when celebrations > 0; else null.
+    3. src/audio/AudioEngine.ts: add `playRankUp(): void` directly after playShieldSave, which calls
+       `this.playFanfare(AUDIO.rankUpHz)`. playFanfare already returns early without an audio context, and sound off
+       is silent through the muted master bus. playMilestone, playNewBest and playShieldSave are not changed.
+    4. src/main.ts: import wipeoutFanfare from './utils/wipeoutFanfare'. Beside `let missionLines = NO_UNLOCKS;`
+       add `let rankUps = 0;`. In the crash block, right after `const mission = missions.commitRun({...});`, set
+       `rankUps = mission.rankUps.length;`. In the `if (audio.started)` block, replace the line
+       `if (unlockedNames.length > 0 || missionLines.length > 0) audio.playMilestone();` with
+       `const wipeout = wipeoutFanfare(rankUps, unlockedNames.length + missionLines.length);` and
+       `if (wipeout === 'rankUp') audio.playRankUp(); else if (wipeout === 'celebrate') audio.playMilestone();`,
+       and update the comment above it to say a rank up plays its own longer fanfare. Nothing else in frame() moves.
+    When it leaves: the fanfare is seven notes AUDIO.milestoneNoteGap apart, each stopped after AUDIO.milestoneStop,
+    so it ends by itself in under a second. It plays only on the frame the run ends, because rankUps is a per-frame
+    local, like missionLines, and stays 0 on every other frame. A player with sound off still reads RANK UP on the
+    WIPEOUT screen. A player who asked for less motion gets nothing new on screen, because this task adds only a
+    sound. Nothing in src/game/ or src/state/ changes, and no mission, rank, credit or saved value changes. The loop
+    only reads mission.rankUps, which it already reads to build the RANK UP line, so recorded runs, the rival ghost and
+    the daily course stay valid.
+    Open PR #364 (NEONDRIFT-T29) edits the same three files: it adds MILESTONE_FX beside MILESTONES, not in the AUDIO
+    table, playBigMilestone after playMilestone, and lines inside the `if (toast)` block of frame(). This task does
+    not depend on it. Its constant goes after shieldSaveHz, its method after playShieldSave, and its loop edits are
+    in the crash block and the audio block. Whichever lands second rebases onto the other.
+    src/utils/__tests__/wipeout_fanfare.test.ts has these exact titles:
+    "NEONDRIFT-T31 a rank up at the wipeout plays the rank-up fanfare, even beside missions and unlocks"
+    (wipeoutFanfare(1, 1) and wipeoutFanfare(2, 4) return 'rankUp'),
+    "NEONDRIFT-T31 the rank-up fanfare is the longest fanfare and starts on its own note" (AUDIO.rankUpHz has more
+    notes than AUDIO.milestoneHz, AUDIO.newBestHz and AUDIO.shieldSaveHz, and its first note is lower than the first
+    note of each of them),
+    "NEONDRIFT-T31 a mission or unlock with no rank up still plays the milestone chime" (wipeoutFanfare(0, 1) and
+    wipeoutFanfare(0, 3) return 'celebrate'),
+    "NEONDRIFT-T31 a wipeout with nothing earned plays no fanfare" (wipeoutFanfare(0, 0) is null).
+    INVARIANT celebrate-chime-kept: a wipeout with a finished mission, a ghost line or an unlock and no rank up still plays the milestone chime.
+    INVARIANT milestone-fanfare-kept: playMilestone still plays the three notes of AUDIO.milestoneHz.
+  acceptance:
+    - claim: "A rank up at the wipeout plays the rank-up fanfare, even when missions or unlocks came with it."
+      proof: "unit test: NEONDRIFT-T31 a rank up at the wipeout plays the rank-up fanfare, even beside missions and unlocks"
+    - claim: "The rank-up fanfare is longer than every other fanfare and starts on its own lower note, so it cannot be taken for one."
+      proof: "unit test: NEONDRIFT-T31 the rank-up fanfare is the longest fanfare and starts on its own note"
+    - claim: "frame() in src/main.ts calls wipeoutFanfare, so the sound comes from the game loop and not only from the test."
+      proof: "grep: wipeoutFanfare(rankUps, in src/main.ts"
+    - claim: "The loop plays the rank-up fanfare."
+      proof: "grep: audio.playRankUp( in src/main.ts"
+    - claim: "The sound engine has its own rank-up method."
+      proof: "grep: playRankUp(): void in src/audio/AudioEngine.ts"
+    - claim: "The rank-up notes live in the AUDIO tuning table."
+      proof: "grep: rankUpHz: in src/utils/constants.ts"
+    - claim: "A wipeout with nothing earned plays no fanfare."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T31 a wipeout with nothing earned plays no fanfare"
+    - claim: "invariant:celebrate-chime-kept a mission, ghost line or unlock with no rank up still plays the milestone chime."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T31 a mission or unlock with no rank up still plays the milestone chime"
+    - claim: "invariant:milestone-fanfare-kept playMilestone still plays AUDIO.milestoneHz."
+      kind: guard
+      proof: "grep: this.playFanfare(AUDIO.milestoneHz) in src/audio/AudioEngine.ts"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something. "A close pass, a pickup, a milestone, a new best and a
+    wipeout each have their own look and sound, and a rare one feels bigger than a common one. ... Players who asked
+    for less motion or no sound still see everything that happened."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the run that lifts them to Cruiser, Time Bender, Veteran or Legend ends on a seven-note
+    climb that starts low and finishes high, the longest sound in the game. They hear that something rare happened
+    before they read the screen. A run that only finishes a mission keeps the three-note chime it has today.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d gives the wipeout a sound of its
+    own for a rank up, and src/main.ts plays audio.playMilestone() for every unlock, mission, ghost and rank line.
+    NEONDRIFT-T30, filed with this task, changes only how the lines look, in src/ui/Shell.ts and src/style.css.
+    Settled by lookup: do goals 1-7 have work left? -> no; T2-T9 and T14 are merged, the hints branch on isTouch
+    (src/ui/Shell.ts, src/zen/ZenSession.ts), Zen adapts its sharpness (T27), and the roadmap marks goals 5 and 7 built.
+    Settled by lookup: what is left of goal 8? -> the new best (T17) and shield save (T28) have their own fanfares,
+    far milestones are in open PR #364 (T29), and the rank up is the rarest moment still sharing the common chime.
+    Settled by lookup: how rare is a rank up? -> four in the whole game (RANKS in src/utils/constants.ts), each after
+    three more finished missions (rankForCompleted in src/state/Missions.ts).
+    Settled by lookup: is the rank up known in the loop? -> yes; missions.commitRun returns rankUps, which src/main.ts
+    already maps into the 'RANK UP: <name>!' line.
+    Settled by lookup: does an existing test change? -> no; no test reads the AUDIO table or calls the fanfares, the
+    shell tests stub AudioEngine with setEnabled and setMuted only (src/ui/__tests__/shell.test.ts), and
+    src/state/__tests__/missions.test.ts and missionstore.test.ts check rankUps, which this task only reads.
+    Settled by lookup: does it touch scoring, ranks or determinism? -> no; it edits nothing in src/game/ or src/state/.

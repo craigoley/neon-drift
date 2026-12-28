@@ -9,7 +9,7 @@
 
 import './style.css';
 import { createGameState, type GameState, GameMode, isSlalom, pause, Phase, resume, returnToMenu, startRun, update } from './game/GameState';
-import { roadAheadCue } from './game/RoadAhead';
+import { gateAhead, roadAheadCue } from './game/RoadAhead';
 import { nearMissTier } from './game/Scoring';
 import { normalizedSpeed } from './game/Vehicle';
 import { Controls } from './input/Controls';
@@ -302,6 +302,7 @@ let ghostFrame = 0;
 let ghostActive = false; // still feeding recorded intents (false once the recording ends)
 let ghostBeaten = false; // latched the moment the live run out-scores the ghost's final score
 let newBestShown = false;
+let gateCueShown = false;
 const ghostScratchIntent = createIntent(); // reused each sub-step (no per-frame allocation)
 
 /**
@@ -318,6 +319,7 @@ function setupRunGhost(mode: GameMode, defaultSeed: number): number {
   ghostActive = false;
   ghostBeaten = false;
   newBestShown = false;
+  gateCueShown = false;
   ghostRenderer.setVisible(false);
 
   const rec = settings.get('ghostRace') ? ghosts.get(mode) : null;
@@ -992,8 +994,13 @@ function frame(now: number): void {
     }
   }
   if (playing && !mpActive && !botActive && !isSlalom(game)) {
-    const roadCue = roadAheadCue(game.seed, roadCueFrom, game.distance);
-    if (roadCue !== null) hud.showRoadCue(roadCue);
+    if (!gateCueShown && gateAhead(game.traffic, game.distance)) {
+      gateCueShown = true;
+      hud.showRoadCue('gate');
+    } else {
+      const roadCue = roadAheadCue(game.seed, roadCueFrom, game.distance);
+      if (roadCue !== null) hud.showRoadCue(roadCue);
+    }
   }
   roadCueFrom = game.distance;
   prevPhase = game.phase;

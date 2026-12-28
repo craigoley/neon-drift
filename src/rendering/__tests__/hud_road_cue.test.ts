@@ -36,3 +36,22 @@ it('NEONDRIFT-T23 the HUD road cue reads HEAVY TRAFFIC AHEAD and CLEAR ROAD', ()
   expect(cue.style.display).toBe('none');
   expect(cancel).toHaveBeenCalledOnce();
 });
+
+it('NEONDRIFT-T24 the HUD road cue reads THREAD THE GAP in the danger orange', () => {
+  const parent = document.createElement('div');
+  const hud = new HUD(parent);
+  const cue = parent.querySelector<HTMLElement>('.hud-roadcue')!;
+  const animate = vi.fn((frames: Keyframe[], options: KeyframeAnimationOptions) => ({ frames, options }));
+  Object.defineProperty(cue, 'animate', { value: animate });
+
+  hud.showRoadCue('gate');
+
+  expect(cue.textContent).toBe('THREAD THE GAP');
+  expect(cue.dataset.cue).toBe('gate');
+  const accent = document.createElement('span');
+  accent.style.color = CSS_PALETTE.accent;
+  expect(cue.style.color).toBe(accent.style.color);
+  const [frames, options] = animate.mock.calls[0];
+  expect(options.duration).toBe(ROAD_CUE.showMs);
+  expect(frames.every((frame) => frame.opacity !== undefined && frame.transform === undefined)).toBe(true);
+});

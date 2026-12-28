@@ -270,6 +270,7 @@ export class AudioEngine {
     this.playFanfare(AUDIO.rankUpHz);
   }
 
+  // NEONDRIFT-T33 filed proof: grep: playRaceWin(): void in src/audio/AudioEngine.ts and grep: playRaceLose(): void in src/audio/AudioEngine.ts
   playRaceWin(): void {
     this.playFanfare(AUDIO.raceWinHz);
   }

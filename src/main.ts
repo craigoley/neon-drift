@@ -65,7 +65,7 @@ import { Telemetry } from './utils/Telemetry';
 import { biomeToastLabel } from './utils/biomeName';
 import { lerp } from './utils/math';
 import { isBigMilestone } from './utils/milestoneMoment';
-import { crossedBest } from './utils/newBest';
+import { bestToBeat, crossedBest } from './utils/newBest';
 import { objectiveDoneText } from './utils/objectiveDone';
 import { pickupMoment, SHIELD_SAVED_TEXT } from './utils/pickupMoment';
 import { wipeoutFanfare } from './utils/wipeoutFanfare';
@@ -306,6 +306,7 @@ let ghostFrame = 0;
 let ghostActive = false; // still feeding recorded intents (false once the recording ends)
 let ghostBeaten = false; // latched the moment the live run out-scores the ghost's final score
 let newBestShown = false;
+let dailyBest = 0; // today's Daily best when this run started
 let gateCueShown = false;
 const ghostScratchIntent = createIntent(); // reused each sub-step (no per-frame allocation)
 
@@ -368,7 +369,9 @@ const shell = new Shell(app, settings, leaderboard, audio, {
     const carId = resolvePlayCarId();
     // Daily seed is fixed for the day; setupRunGhost races a ghost only if it was
     // recorded on THIS seed (today), and returns that same seed.
-    const seed = setupRunGhost(GameMode.DailySlalom, dailySeed(new Date()));
+    const today = new Date();
+    const seed = setupRunGhost(GameMode.DailySlalom, dailySeed(today));
+    dailyBest = daily.today(dailyDateKey(today))?.bestScore ?? 0;
     startRun(game, handlingFor(carId), missions.startBiome(), seed, scoringFor(carId), GameMode.DailySlalom, slowMoFor(carId));
   },
   onPause: () => {
@@ -818,8 +821,8 @@ function frame(now: number): void {
   }
   controls.endFrame();
 
-  const newBest = playing && !mpActive && !botActive && !isSlalom(game) &&
-    crossedBest(game.score.score, leaderboard.bestRun().score, newBestShown);
+  const newBest = playing && !mpActive && !botActive &&
+    crossedBest(isSlalom(game) ? game.slalomScore.score : game.score.score, bestToBeat(isSlalom(game), leaderboard.bestRun().score, dailyBest), newBestShown);
   if (newBest) newBestShown = true;
 
   const crashed = game.phase === Phase.Crashed && prevPhase === Phase.Playing;

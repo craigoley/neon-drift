@@ -9,8 +9,9 @@ change it and you do not merge it: the Remudero fleet reviews and
 merges.
 
 The working directory holds the default branch, not this pull request.
-Read the change with `gh pr diff`, and a whole changed file with
-`git show origin/{{BRANCH}}:<path>`.
+Read the change with `gh pr diff {{PR_NUMBER}}`, and a whole changed file
+with `git show origin/{{BRANCH}}:<path>`. Pass {{PR_NUMBER}} to every
+`gh pr` command: without it, `gh` looks for a pull request of main.
 
 ## Review Phase
 

@@ -2907,6 +2907,8 @@ export const AUDIO = {
   zenLitHz: [440, 523.25, 659.25, 783.99, 880],
   milestoneHz: [660, 880, 1320] as readonly number[],
   newBestHz: [660, 880, 1320, 1760] as readonly number[],
+  /** Shield taking a hit: the notes dip and climb back, distinct from the pickup chime and rising fanfares. */
+  shieldSaveHz: [1320, 990, 1320, 1760] as readonly number[],
   milestoneGain: 0.16,
   milestoneNoteGap: 0.085,
   milestoneDecay: 0.2,

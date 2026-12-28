@@ -253,6 +253,13 @@ export class AudioEngine {
     this.playFanfare(AUDIO.newBestHz);
   }
 
+  /** Shield absorbs a hit: falling whoosh and a four-note recovery. */
+  playShieldSave(): void {
+    if (!this.ctx || !this.master) return;
+    this.whoosh(AUDIO.whooshSweep, 1 / AUDIO.whooshSweep);
+    this.playFanfare(AUDIO.shieldSaveHz);
+  }
+
   private playFanfare(notes: readonly number[]): void {
     const { ctx, master } = this;
     if (!ctx || !master) return;

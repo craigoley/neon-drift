@@ -9,8 +9,10 @@ change it and you do not merge it: the Remudero fleet reviews and
 merges.
 
 The working directory holds the default branch, not this pull request.
-Read the change with `gh pr diff`, and a whole changed file with
-`git show origin/{{BRANCH}}:<path>`.
+Read the change with `gh pr diff {{PR_NUMBER}}`, and a whole changed file
+with `git show origin/{{BRANCH}}:<path>`. Give {{PR_NUMBER}} to every
+`gh pr` command: without a number, `gh` looks for a pull request of the
+default branch and fails.
 
 ## Review Phase
 
@@ -61,7 +63,8 @@ real nullable), and types that defeat strict mode.
 ## Summary Phase
 
 Post each problem as an inline comment: what goes wrong, when, and what
-would fix it. Then post exactly one summary comment: what you reviewed,
+would fix it. Then post exactly one summary comment with
+`gh pr comment {{PR_NUMBER}}`: what you reviewed,
 and the findings that matter most, or that you found none. Say which of
 them must be fixed before the merge.
 

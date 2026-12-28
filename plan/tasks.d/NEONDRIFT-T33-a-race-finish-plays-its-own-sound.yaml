@@ -2,6 +2,13 @@
   title: "race: crossing the finish plays a rising fanfare for YOU WIN and a falling tune for YOU LOSE, not silence"
   repo: neon-drift
   type: implement
+  # refusal-amendment (NEONDRIFT-T33, run NEONDRIFT-T33-1798497279418, 2026-12-28T23:06:57.704Z): the worker refused criterion 3 [outside-declared-files] — proposed widen-files: widen `files:` to cover the paths the change needs, or narrow the criteria to the declared files
+  #   worker evidence: Both race modes use `decideWinner`, which awards exact ties to the host, so an audible live draw requires changing race logic outside the declared files.
+  # refusal-amendment (NEONDRIFT-T33, run NEONDRIFT-T33-1798497279418, 2026-12-28T23:06:57.704Z): the worker refused criterion 7 [proof-unexecutable-at-head] — proposed re-scope-criteria: repair the criterion's proof so it is executable at HEAD, or re-scope the criterion
+  #   worker evidence: The filed grep requires both method declarations and intervening prose on one line, which cannot match the TypeScript method declarations.
+  # refusal-amendment (NEONDRIFT-T33, run NEONDRIFT-T33-1798497279418, 2026-12-28T23:06:57.704Z): the worker refused criterion 8 [proof-unexecutable-at-head] — proposed re-scope-criteria: repair the criterion's proof so it is executable at HEAD, or re-scope the criterion
+  #   worker evidence: The filed grep requires both tuning entries and intervening prose on one line, which cannot match the `AUDIO` property declarations.
+  #   this task is held from dispatch until its record changes; an Architect must make the change above
   status: queued
   attempts: 0
   origin: architect

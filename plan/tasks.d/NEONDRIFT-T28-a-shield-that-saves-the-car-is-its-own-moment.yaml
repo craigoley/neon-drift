@@ -1,0 +1,125 @@
+- id: NEONDRIFT-T28
+  title: "run: a shield that saves the car shows SHIELD SAVED! and plays its own sound, not the pickup chime"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one moment across a pure rule in src/utils, the sound engine, the tuning table and the loop (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/pickupMoment.ts
+    - src/utils/__tests__/pickup_moment.test.ts
+    - src/utils/constants.ts
+    - src/audio/AudioEngine.ts
+    - src/main.ts
+  design: |
+    The shield is the rarest powerup (spawnWeight 1 in POWERUP_DEFS), and the moment it takes a crash for the
+    player is the biggest thing a pickup can do: the run goes on. Today that moment looks and sounds the same as
+    picking up a magnet. In frame() in src/main.ts, `shieldBlocked` only calls
+    `screenFx.pulsePickup(<shield colour>)`, a 0.3 s glow that a less-motion player gets capped at
+    JUICE.lessMotionFxPeak, and it joins `collectedKind || shieldBlocked || rampBoosts > 0` to play the same
+    two-note audio.playPickup(). No text says what happened. A player with sound off sees a faint glow, the
+    shield chip goes away, and the car drives on through the car it hit.
+    1. New pure module src/utils/pickupMoment.ts (no DOM, no three; no imports needed) exports
+       `export type PickupMoment = 'shieldSave' | 'pickup'`,
+       `export const SHIELD_SAVED_TEXT = 'SHIELD SAVED!'` and
+       `pickupMoment(collected: boolean, shieldBlocked: boolean, rampBoosts: number): PickupMoment | null`.
+       It returns 'shieldSave' when shieldBlocked is true, whatever else happened that frame; else 'pickup'
+       when collected is true or rampBoosts > 0; else null.
+    2. src/utils/constants.ts, in the AUDIO table beside newBestHz, add
+       `shieldSaveHz: [1320, 990, 1320, 1760] as readonly number[]` with a doc comment: the shield taking a hit,
+       a note that dips and climbs back, so it sounds unlike the pickup chime and the rising fanfares.
+    3. src/audio/AudioEngine.ts: add `playShieldSave(): void` beside playNewBest. It plays a falling whoosh,
+       `this.whoosh(AUDIO.whooshSweep, 1 / AUDIO.whooshSweep)` (the sweep Zen's warp already uses), then
+       `this.playFanfare(AUDIO.shieldSaveHz)`. It returns early without an audio context, as playPickup does, and
+       it stays silent when sound is off through the muted master bus. playPickup, playMilestone and playNewBest
+       are not changed.
+    4. src/main.ts: import pickupMoment and SHIELD_SAVED_TEXT from './utils/pickupMoment'.
+       Sound: replace `if (collectedKind || shieldBlocked || rampBoosts > 0) audio.playPickup();` with
+       `const pickup = pickupMoment(collectedKind !== null, shieldBlocked, rampBoosts);` and
+       `if (pickup === 'shieldSave') audio.playShieldSave(); else if (pickup === 'pickup') audio.playPickup();`.
+       Read collectedKind's type where it is declared and test it the way that type needs, so a collected kind
+       is never missed.
+       Text: in the celebration chain, NEW BEST! stays first. Between the new-best branch and the existing
+       `const toast = milestoneLabel ? ...` chain add a branch: when shieldBlocked, call
+       `hud.showToast(SHIELD_SAVED_TEXT, cssHex(POWERUP_DEFS[PowerupKind.Shield].color))` (keep that call on one
+       line) and play no second sound, because the shield sound already played above. Run the existing chain
+       only when there is neither a new best nor a shield save. Update the comment above the chain to read
+       "new best > shield saved > milestone > biome > objective".
+       Keep `screenFx.pulsePickup(...)` for the shield as it is.
+    When it leaves: SHIELD SAVED! is the existing showToast element with its existing fade
+    (JUICE.milestoneToastMs). No new element, timer or style is added, so it fades out as every toast does, and
+    the next toast replaces it. It shows only on the frame the shield is used, because shieldBlocked is reset
+    each frame, and it never shows where no shield was used. A player with sound off still reads SHIELD SAVED!.
+    A player who asked for less motion sees the same toast and the same capped glow, because nothing new moves,
+    shakes or flashes. Nothing in src/game/ changes, and no score, credit, mission or saved value changes, so
+    recorded runs, the rival ghost and the daily course stay valid. src/rendering/HUD.ts and src/style.css are
+    not edited (open PR #360, NEONDRIFT-T26, moves the HUD's lines there).
+    src/utils/__tests__/pickup_moment.test.ts has these exact titles:
+    "NEONDRIFT-T28 a shield that saves the car is its own moment, not a pickup" (pickupMoment(false, true, 0)
+    and pickupMoment(true, true, 1) both return 'shieldSave'),
+    "NEONDRIFT-T28 the shield-save toast reads SHIELD SAVED!" (SHIELD_SAVED_TEXT is 'SHIELD SAVED!': upper case,
+    ends with "!", at most 20 characters, the longest toast a phone already shows),
+    "NEONDRIFT-T28 a powerup or a ramp with no shield save still plays the pickup chime" (pickupMoment(true,
+    false, 0) and pickupMoment(false, false, 2) return 'pickup'),
+    "NEONDRIFT-T28 a frame with no pickup and no shield save plays nothing" (pickupMoment(false, false, 0) is null).
+    INVARIANT pickup-chime-kept: a powerup or ramp with no shield save that frame still plays the two-note pickup chime.
+    INVARIANT new-best-first: NEW BEST! still wins the toast on the frame a new best happens.
+    INVARIANT milestone-toast-kept: a milestone with no new best and no shield save still shows its label in magenta.
+  acceptance:
+    - claim: "A shield that takes a crash is its own moment, even when a powerup or ramp came the same frame."
+      proof: "unit test: NEONDRIFT-T28 a shield that saves the car is its own moment, not a pickup"
+    - claim: "The shield-save toast reads SHIELD SAVED!, short enough for the toast on a phone."
+      proof: "unit test: NEONDRIFT-T28 the shield-save toast reads SHIELD SAVED!"
+    - claim: "frame() in src/main.ts calls pickupMoment, so the sound comes from the game loop and not only from the test."
+      proof: "grep: pickupMoment( in src/main.ts"
+    - claim: "The run shows SHIELD SAVED! in the shield's colour when the shield is used."
+      proof: "grep: showToast(SHIELD_SAVED_TEXT in src/main.ts"
+    - claim: "A shield save plays its own sound in the game loop."
+      proof: "grep: audio.playShieldSave( in src/main.ts"
+    - claim: "The sound engine has its own shield-save method beside playNewBest."
+      proof: "grep: playShieldSave(): void in src/audio/AudioEngine.ts"
+    - claim: "The shield-save notes live in the AUDIO tuning table."
+      proof: "grep: shieldSaveHz: in src/utils/constants.ts"
+    - claim: "A frame with no pickup and no shield save plays no pickup sound."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T28 a frame with no pickup and no shield save plays nothing"
+    - claim: "invariant:pickup-chime-kept a powerup or ramp with no shield save still plays the pickup chime."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T28 a powerup or a ramp with no shield save still plays the pickup chime"
+    - claim: "invariant:new-best-first NEW BEST! still shows as the first toast of the chain."
+      kind: guard
+      proof: "grep: showToast('NEW BEST!' in src/main.ts"
+    - claim: "invariant:milestone-toast-kept a milestone still shows its label in magenta."
+      kind: guard
+      proof: "grep: text: milestoneLabel, color: PALETTE.magenta in src/main.ts"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something. "A close pass, a pickup, a milestone, a new best and a
+    wipeout each have their own look and sound, and a rare one feels bigger than a common one. ... Players who asked
+    for less motion or no sound still see everything that happened."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: when the shield takes a hit, SHIELD SAVED! lights up in the shield's colour and a
+    four-note sound dips and climbs back, unlike the two-note chime of a magnet. The player knows why the car drove on
+    and that the shield is gone, so the next car is a real danger again. With sound off, the words still say it.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d gives the shield save a text or
+    a sound, and in src/main.ts shieldBlocked only calls screenFx.pulsePickup and shares audio.playPickup() with every
+    powerup and ramp. No "SAVED" text exists anywhere in src/.
+    Settled by lookup: is goal 8 already reached? -> not the "rare one feels bigger" part for pickups. NEONDRIFT-T17
+    found the pickup had "glow and chime" and filed only the new best; T15/T16 filed miles and T26 (open PR #360) the
+    overlapping lines. The close pass already scales by tier (JUICE.nearMissPitch, nearMissCalloutText), but the
+    rarest pickup at its biggest moment gets the common chime (POWERUP_DEFS shield spawnWeight 1, src/utils/constants.ts).
+    Settled by lookup: do goals 1-7 have work left? -> no; T2-T9 and T14 are built (src/ui/__tests__/crash_next_mission.test.ts
+    exists), hints branch on isTouch in src/ui/Shell.ts, and the roadmap marks goals 5 and 7 built.
+    Settled by lookup: what does a less-motion player see today? -> a glow capped at JUICE.lessMotionFxPeak (0.3) for
+    JUICE.pickupFlash (0.3 s) through fxOpacity in src/rendering/ScreenFx.ts, and no text.
+    Settled by lookup: which colour? -> the shield's own POWERUP_COLORS.shield (PALETTE.cyan), the colour its glow
+    already uses; the world and goal toasts are already cyan (src/main.ts), and orange and red stay for danger.
+    Settled by lookup: does an existing test change? -> no; no test calls showToast, the toast chain or playPickup,
+    and the shell tests stub AudioEngine with setEnabled and setMuted only (src/ui/__tests__/shell.test.ts).
+    Settled by lookup: does it touch scoring, saved progress or determinism? -> no; it reads lastEvents.shieldBlocked,
+    which src/game/GameState.ts already sets, and edits nothing in src/game/.
+    Settled by lookup: does it collide with open work? -> no; PR #360 (NEONDRIFT-T26) edits src/rendering/HUD.ts,
+    src/style.css, hud_road_cue.test.ts and e2e/hud_phone.spec.ts, none of which this task touches.

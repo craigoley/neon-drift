@@ -1,0 +1,95 @@
+- id: NEONDRIFT-T25
+  title: "run: a goal met mid-run reads as good news, such as POWERUPS COLLECTED!, not the order Collect 3 powerups"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one wording rule across the goal table, a new pure helper in src/utils and the loop's toast chain (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/constants.ts
+    - src/utils/objectiveDone.ts
+    - src/main.ts
+    - src/utils/__tests__/objective_done.test.ts
+  design: |
+    When a run meets one of its goals, the toast chain in src/main.ts (milestone > world > goal, with NEW BEST!
+    ahead of all three since NEONDRIFT-T17) shows the goal's own label, such as "Collect 3 powerups", in large
+    letters. That is the to-do line from the HUD's goal list, so the moment the player succeeds the screen reads
+    as an order. Every other good-news toast already says that something happened: NEW BEST!, the world's name
+    (NEONDRIFT-T20) and a finished mission.
+    1. src/utils/constants.ts: add `readonly doneLabel: string` to the Objective interface (beside `inDaily`,
+       which NEONDRIFT-T7 added), with a doc comment: the toast shown when a run meets this goal, worded as
+       something done, upper case and ending in "!". Set it on each OBJECTIVES entry:
+         collect  -> 'POWERUPS COLLECTED!'
+         ramp     -> 'RAMPS RIDDEN!'
+         nearMiss -> 'NEAR-MISSES DONE!'
+       Each one is 20 characters or fewer. That is the length of "Thread 5 near-misses", the longest goal label
+       the toast (white-space: nowrap) already shows on a phone, so none is wider than today's toast. Change no
+       `label`, target or `inDaily`: the HUD goal rows keep their to-do wording, which is right for a list of
+       things still to do.
+    2. New pure module src/utils/objectiveDone.ts (no DOM, no three; it imports only OBJECTIVES from
+       './constants') exports `objectiveDoneText(key: string): string`. It returns the doneLabel of the OBJECTIVES
+       entry whose id or label equals key. For a key that matches no goal it returns 'GOAL MET!', so the toast
+       never shows a bare order again. Taking either the id or the label lets the loop pass whatever its goal
+       event carries today.
+    3. src/main.ts: import objectiveDoneText from './utils/objectiveDone'. In the goal entry of the toast chain
+       (the entry after the world entry), replace the text it shows today with `objectiveDoneText(<the id or
+       label that entry reads today>)`. Keep that entry's colour, sound and place in the chain as they are.
+       Change no other entry. The milestone, world and NEW BEST! toasts keep their text, colour and sound.
+    The toast leaves as every toast leaves today: it is the same showToast element and fade, and no new element
+    or timer is added. A player with sound off sees the same words. A player who asked for less motion sees the
+    same toast, because nothing new moves. Nothing in src/game/ changes, and no score, credit, mission or saved
+    value changes. Recorded runs, the rival ghost and the daily course stay valid.
+    src/utils/__tests__/objective_done.test.ts has these exact titles:
+    "NEONDRIFT-T25 every goal has a done line that reads as good news" (for every OBJECTIVES entry, doneLabel is
+    upper case, ends with "!", is at most 20 characters, and is not the label; it does not start with its label's
+    first word, so "Collect", "Ride" and "Thread" are gone),
+    "NEONDRIFT-T25 objectiveDoneText finds a goal by its id or its label" (objectiveDoneText('collect') and
+    objectiveDoneText of the collect entry's label both return 'POWERUPS COLLECTED!'),
+    "NEONDRIFT-T25 objectiveDoneText reads GOAL MET! for an unknown goal".
+    INVARIANT goal-list-kept: the HUD goal rows still read the goals as to-dos, such as "Collect 3 powerups".
+    INVARIANT world-toast-kept: entering a world still names it in cyan with the fanfare.
+  acceptance:
+    - claim: "Every goal has a done line that reads as good news, short enough for the toast on a phone."
+      proof: "unit test: NEONDRIFT-T25 every goal has a done line that reads as good news"
+    - claim: "The done line is found from the goal's id or its label."
+      proof: "unit test: NEONDRIFT-T25 objectiveDoneText finds a goal by its id or its label"
+    - claim: "A goal the table does not know still reads GOAL MET!, never a bare order."
+      proof: "unit test: NEONDRIFT-T25 objectiveDoneText reads GOAL MET! for an unknown goal"
+    - claim: "The game loop's goal toast uses the done line, so the player sees it in the game and not only in the test."
+      proof: "grep: objectiveDoneText( in src/main.ts"
+    - claim: "Meeting the powerup goal reads POWERUPS COLLECTED!"
+      proof: "grep: doneLabel: 'POWERUPS COLLECTED!' in src/utils/constants.ts"
+    - claim: "invariant:goal-list-kept the HUD goal list still reads Collect 3 powerups as a to-do."
+      kind: guard
+      proof: "grep: Collect 3 powerups in src/utils/constants.ts"
+    - claim: "invariant:world-toast-kept entering a world still names it in cyan with the fanfare."
+      kind: guard
+      proof: "grep: biomeToastLabel(game.biome.from), color: PALETTE.cyan, fanfare: true in src/main.ts"
+  rationale: |
+    Roadmap goal 11 (proposed): good news reads as good news. "A goal met during a run says so. Today finishing
+    'Collect 3 powerups' shows just those words in large letters, which reads as an order."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on picking up the third powerup, the big toast reads POWERUPS COLLECTED! where it
+    used to read "Collect 3 powerups". The same happens for ramps (RAMPS RIDDEN!) and close passes
+    (NEAR-MISSES DONE!), so the player knows they succeeded and is not told to do it again. The goal list in the
+    HUD keeps its to-do wording.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d adds a done wording for goals.
+    NEONDRIFT-T7 only hid goals in the Daily, and T17 and T20 kept the goal entry of the toast chain as it was
+    (plan/tasks.d/NEONDRIFT-T17-*.yaml, NEONDRIFT-T20-*.yaml). Open PR #355 is a play test only.
+    Settled by lookup: do the decided goals 1-10 have work left? -> no; T2-T9 and T11-T24 are merged. Goal 10's dense,
+    calm and gate stretches are T23 and T24, the last decided work, so goal 11, the first proposed goal, is next.
+    Settled by lookup: what are the goals and their labels? -> OBJECTIVES in src/utils/constants.ts holds collect,
+    nearMiss and ramp, labelled "Collect 3 powerups", "Thread 5 near-misses" and "Ride 2 ramps", with the inDaily
+    flag from T7 (plan/tasks.d/NEONDRIFT-T7-daily-shows-only-goals-it-can-meet.yaml).
+    Settled by lookup: does an existing test change? -> no; no test calls showToast or the toast chain
+    (NEONDRIFT-T17 lookup), and hud_objectives.test.ts reads which goal rows show, not a field the task adds or a
+    label it changes.
+    Settled by lookup: does it touch scoring, saved progress or determinism? -> no; it changes only the text of a
+    toast, and nothing in src/game/ is edited.
+    Goal 12 (the close-pass line over the held powerups, and CLEAN xN over MISS · 1 LEFT in the Daily) is a layout
+    change in src/rendering/HUD.ts and src/style.css. It is left for the next round so that it can be grounded in
+    the HUD's own selectors. It edits none of this task's files.

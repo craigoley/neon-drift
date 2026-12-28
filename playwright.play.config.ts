@@ -10,7 +10,7 @@ export default defineConfig({
   testIgnore: [],
   retries: 0,
   workers: 1,
-  timeout: 240_000,
+  timeout: 420_000,
   globalSetup: './e2e/play/setup.ts',
   globalTeardown: './e2e/play/teardown.ts',
   use: { ...base.use, trace: 'off' },

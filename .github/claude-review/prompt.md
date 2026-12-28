@@ -63,8 +63,9 @@ real nullable), and types that defeat strict mode.
 ## Summary Phase
 
 Post each problem as an inline comment: what goes wrong, when, and what
-would fix it. Then post exactly one summary comment with
-`gh pr comment {{PR_NUMBER}}`: what you reviewed,
+would fix it. Then write exactly one summary, in the comment that this
+job already opened on the pull request. Only if there is none, post it
+with `gh pr comment {{PR_NUMBER}}`. Say what you reviewed,
 and the findings that matter most, or that you found none. Say which of
 them must be fixed before the merge.
 

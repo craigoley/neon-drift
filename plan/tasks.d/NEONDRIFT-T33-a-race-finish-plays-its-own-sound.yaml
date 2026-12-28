@@ -1,0 +1,122 @@
+- id: NEONDRIFT-T33
+  title: "race: crossing the finish plays a rising fanfare for YOU WIN and a falling tune for YOU LOSE, not silence"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one moment across a new pure rule in src/utils, the tuning table, the sound engine and the loop (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/raceFanfare.ts
+    - src/utils/__tests__/race_fanfare.test.ts
+    - src/utils/constants.ts
+    - src/audio/AudioEngine.ts
+    - src/main.ts
+  design: |
+    A VS Computer or 2P Race ends in silence. When a car crosses the line, RaceHud.showResult (src/net/RaceHud.ts)
+    puts up YOU WIN, YOU LOSE or DRAW, and src/main.ts only awards credits in its two onResult callbacks:
+    `onResult: (view) => progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation),`
+    (one in onMultiplayer, one in onVsComputer). No sound plays, though the end of a race is the biggest moment in
+    it, and a solo run's wipeout, milestone, new best and rank up each have their own sound.
+    1. src/utils/constants.ts, in the AUDIO table directly after rankUpHz, add
+       `raceWinHz: [587.33, 739.99, 880, 1174.66, 1479.98] as readonly number[]` with a doc comment: winning a race,
+       five rising notes on D, so it is its own fanfare and shorter than the rank up; and
+       `raceLoseHz: [659.25, 587.33, 523.25, 440] as readonly number[]` with a doc comment: losing a race, four
+       falling notes, a soft consolation and not the crash noise. No existing AUDIO value is changed.
+    2. New pure module src/utils/raceFanfare.ts (no DOM, no three, no imports) exports
+       `export type RaceFanfare = 'win' | 'lose' | 'draw'` and
+       `raceFanfare(result: RaceFanfare | null, disconnected: boolean): RaceFanfare | null`; its union is the same
+       as RaceResult in src/net/raceLogic.ts, so a race view passes straight in. It returns null when
+       disconnected is true (an opponent who dropped out is not a race won at the line) or result is null;
+       otherwise it returns result.
+    3. src/audio/AudioEngine.ts: directly after playRankUp add `playRaceWin(): void` calling
+       `this.playFanfare(AUDIO.raceWinHz)` and `playRaceLose(): void` calling `this.playFanfare(AUDIO.raceLoseHz)`.
+       playFanfare already returns early with no audio context, and sound off is silent through the muted master
+       bus. No existing method changes.
+    4. src/main.ts: import raceFanfare and the RaceFanfare type from './utils/raceFanfare'. Add one helper near
+       the other race wiring:
+       `const playRaceEnd = (view: { result: RaceFanfare | null; disconnected: boolean }): void => {` which does
+       `if (!audio.started) return; const end = raceFanfare(view.result, view.disconnected);` and then
+       `if (end === 'win') audio.playRaceWin(); else if (end === 'lose') audio.playRaceLose(); else if (end === 'draw') audio.playMilestone();`.
+       Change both onResult callbacks to a block that keeps the credit line exactly as it is and then calls
+       `playRaceEnd(view);`. Write the call to the rule as `raceFanfare(view.result, view.disconnected)` on one line.
+       Nothing else in main.ts moves.
+    When it leaves: each fanfare is at most five notes AUDIO.milestoneNoteGap apart, each stopped after
+    AUDIO.milestoneStop, so it ends by itself in under a second. It plays once per race because BotRaceUI and
+    MpRaceUI already fire onResult once behind their resultFired latch; REMATCH resets that latch, so the next
+    race's finish plays again. No text, element, timer or style is added: the result card reads as today, so a
+    player with sound off still reads YOU WIN, YOU LOSE or DRAW, and a player who asked for less motion gets
+    nothing new on screen. Nothing in src/game/, src/net/ or src/state/ changes; credits, the race result and the
+    lockstep stay as they are, so recorded runs, the rival ghost and the daily course stay valid.
+    Open PR #369 (NEONDRIFT-T32) edits src/main.ts in the newBest line and the onPlayDaily callback. This task
+    edits only the two race onResult callbacks and adds an import and a helper, separate hunks, and does not
+    depend on it.
+    src/utils/__tests__/race_fanfare.test.ts has these exact titles:
+    "NEONDRIFT-T33 a race won at the line plays the win fanfare" (raceFanfare('win', false) is 'win'),
+    "NEONDRIFT-T33 a race lost at the line plays the falling lose tune" (raceFanfare('lose', false) is 'lose', and
+    every note of AUDIO.raceLoseHz is lower than the note before it),
+    "NEONDRIFT-T33 a dead heat plays the draw chime" (raceFanfare('draw', false) is 'draw'),
+    "NEONDRIFT-T33 the race-win fanfare rises and is its own, shorter than the rank up" (every note of
+    AUDIO.raceWinHz is higher than the note before it, its first note differs from the first note of
+    AUDIO.milestoneHz, AUDIO.newBestHz, AUDIO.shieldSaveHz and AUDIO.rankUpHz, and it has fewer notes than
+    AUDIO.rankUpHz),
+    "NEONDRIFT-T33 a win by disconnect or an unfinished race plays no fanfare" (raceFanfare('win', true) and
+    raceFanfare(null, false) are null).
+    INVARIANT race-credits-kept: both race onResult callbacks still award CREDITS.raceWin for a win and CREDITS.raceConsolation otherwise.
+    INVARIANT milestone-fanfare-kept: playMilestone still plays the three notes of AUDIO.milestoneHz.
+  acceptance:
+    - claim: "A race won at the line plays the win fanfare."
+      proof: "unit test: NEONDRIFT-T33 a race won at the line plays the win fanfare"
+    - claim: "A race lost at the line plays a falling tune of its own."
+      proof: "unit test: NEONDRIFT-T33 a race lost at the line plays the falling lose tune"
+    - claim: "A dead heat plays the draw chime."
+      proof: "unit test: NEONDRIFT-T33 a dead heat plays the draw chime"
+    - claim: "The race-win fanfare rises, starts on a note no other fanfare starts on, and is shorter than the rank up, so the rarest reward stays the longest sound."
+      proof: "unit test: NEONDRIFT-T33 the race-win fanfare rises and is its own, shorter than the rank up"
+    - claim: "src/main.ts asks the rule which sound a race end plays, so the sound comes from the game and not only from the test."
+      proof: "grep: raceFanfare(view.result, view.disconnected) in src/main.ts"
+    - claim: "The race result callbacks in src/main.ts play the race-end sound through the playRaceEnd helper."
+      proof: "grep: playRaceEnd(view); in src/main.ts"
+    - claim: "The sound engine has its own race-win and race-lose methods."
+      proof: "grep: playRaceWin(): void in src/audio/AudioEngine.ts and grep: playRaceLose(): void in src/audio/AudioEngine.ts"
+    - claim: "The race notes live in the AUDIO tuning table."
+      proof: "grep: raceWinHz: in src/utils/constants.ts and grep: raceLoseHz: in src/utils/constants.ts"
+    - claim: "A win because the opponent disconnected, or a race not yet decided, plays no fanfare."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T33 a win by disconnect or an unfinished race plays no fanfare"
+    - claim: "invariant:race-credits-kept the race result callbacks still award the win or consolation credits."
+      kind: guard
+      proof: "grep: progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation) in src/main.ts"
+    - claim: "invariant:milestone-fanfare-kept playMilestone still plays AUDIO.milestoneHz."
+      kind: guard
+      proof: "grep: this.playFanfare(AUDIO.milestoneHz) in src/audio/AudioEngine.ts"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something. "A close pass, a pickup, a milestone, a new best and a
+    wipeout each have their own look and sound, and a rare one feels bigger than a common one. ... Players who asked
+    for less motion or no sound still see everything that happened." Goal 3 lists VS Computer and 2P Race among the
+    modes, and goal 7 made another race one tap away, so a race's end is a moment a player meets again and again.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the instant either car crosses the line, a win sounds a bright five-note climb as YOU WIN
+    appears, a loss a soft four-note fall under YOU LOSE, and a dead heat the milestone chime. Today the card appears
+    in silence. A win because the other phone dropped out stays quiet, since nobody crossed the line.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d gives a race end a sound,
+    src/net/RaceHud.ts showResult only sets text and colour, and both onResult callbacks in src/main.ts only call
+    progress.addCredits. Open PR #369 (NEONDRIFT-T32) is about the Daily new best.
+    Settled by lookup: do goals 1-7 have work left? -> no; T2-T9 and T14 are merged, the hints branch on isTouch,
+    Zen adapts its sharpness (T27), and the roadmap marks goals 5 and 7 built.
+    Settled by lookup: what is left of goal 8? -> the close pass, pickup, shield save (T28), milestones (T29), new best
+    (T17, Daily in PR #369) and rank up (T30, T31) each have a sound of their own; the race end is the moment with
+    none. Goals 9-13 are covered by merged T20-T27.
+    Settled by lookup: does the race end reach src/main.ts once per race? -> yes; BotRaceUI and MpRaceUI call
+    opts.onResult once behind resultFired (src/net/BotRaceUI.ts, src/net/MpRaceUI.ts), and the bot REMATCH resets it.
+    Settled by lookup: what does a disconnect report? -> MpRace sets disconnected true with a winner, so result is
+    'win' (src/net/MpRace.ts onConnState); the rule keys on disconnected to stay quiet there.
+    Settled by lookup: does an existing test change? -> no; src/utils/__tests__/wipeout_fanfare.test.ts and
+    milestone_moment.test.ts compare only the tables they name, which this task leaves alone, and the new tables keep
+    rankUpHz the longest; src/net/__tests__/bot_rematch.test.ts and mp_disconnect.test.ts drive BotRaceUI and MpRace,
+    which this task does not edit; no e2e spec listens for sound.
+    Settled by lookup: does it touch scoring, credits or determinism? -> no; the credit line is kept as it is and
+    nothing in src/game/, src/net/ or src/state/ changes.

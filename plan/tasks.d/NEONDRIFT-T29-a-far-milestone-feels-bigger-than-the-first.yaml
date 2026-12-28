@@ -1,0 +1,122 @@
+- id: NEONDRIFT-T29
+  title: "run: reaching 3.1 mi and beyond glows the screen and plays a longer fanfare than the 0.6 mi milestone"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one moment across a pure rule in src/utils, the tuning table, the sound engine and the loop (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/milestoneMoment.ts
+    - src/utils/__tests__/milestone_moment.test.ts
+    - src/utils/constants.ts
+    - src/audio/AudioEngine.ts
+    - src/main.ts
+  design: |
+    Every distance milestone looks and sounds the same. MILESTONES in src/utils/constants.ts runs from m1000
+    ('0.6 mi — +1000!', reached in almost every Classic run) to m10000 ('6.2 mi — +10,000!', rare), and m5000 is
+    already called '3.1 mi — LEGEND'. In frame() in src/main.ts each one becomes the same magenta toast
+    ({ text: milestoneLabel, color: PALETTE.magenta, fanfare: true }) and the same three-note audio.playMilestone()
+    (AUDIO.milestoneHz). Reaching 6.2 mi feels exactly like reaching 0.6 mi.
+    1. src/utils/constants.ts: directly after the MILESTONES array (not in the AUDIO table, which open PR #362
+       edits), add
+         `export const MILESTONE_FX = { bigFromDistance: 5000, bigHz: [660, 880, 1320, 990, 1320, 1760] as readonly number[] } as const;`
+       with a doc comment: from the LEGEND milestone on, a milestone is a big moment; bigHz is the milestone's three
+       notes and then the same climb a fifth higher, six notes, so it is longer than the four-note new-best fanfare
+       and cannot be taken for it. MILESTONES itself, its labels, distances and rewards are not changed.
+    2. New pure module src/utils/milestoneMoment.ts (no DOM, no three) exports
+       `isBigMilestone(label: string | null | undefined): boolean`. It finds the MILESTONES entry whose label equals
+       `label` and returns true when that entry's distance is at least MILESTONE_FX.bigFromDistance. A null,
+       undefined, empty or unknown label returns false.
+    3. src/audio/AudioEngine.ts: add `playBigMilestone(): void` directly after playMilestone, which calls
+       `this.playFanfare(MILESTONE_FX.bigHz)`. Import MILESTONE_FX from '../utils/constants'. playFanfare already
+       returns early without an audio context, and sound off is silent through the muted master bus.
+       playMilestone, playPickup, playNewBest and playZenMoment are not changed.
+    4. src/main.ts: import isBigMilestone from './utils/milestoneMoment'. Edit only the inside of the existing
+       `if (toast) { ... }` block of the celebration chain. After `hud.showToast(toast.text, cssHex(toast.color));`
+       add `const bigMilestone = isBigMilestone(milestoneLabel);`. The chain picks the milestone first whenever
+       milestoneLabel is set, so this is true only when the toast is a far milestone. When it is true, call
+       `screenFx.pulsePickup(CSS_PALETTE.magenta)` (keep that call on one line) so the whole screen glows once in
+       the milestone's colour, and when audio.started call `audio.playBigMilestone()` in place of
+       audio.playMilestone(). Otherwise the block plays what it plays today: playMilestone for a fanfare toast and
+       playPickup for an objective. The NEW BEST! branch and any branch before the chain are not touched, so a new
+       best on the same frame still wins.
+    When it leaves: the glow is the existing pickup layer with its existing fade (JUICE.pickupFlash, 0.3 s), and the
+    toast is the existing showToast element with its existing fade (JUICE.milestoneToastMs). No new element, timer or
+    style is added. The glow fires only on the frame the far milestone is reached, because milestoneLabel is reset
+    each frame, and never for the four early milestones. A player who asked for less motion gets the glow capped at
+    JUICE.lessMotionFxPeak through fxOpacity in src/rendering/ScreenFx.ts, and nothing shakes. A player with sound
+    off still sees the toast and the glow. Nothing in src/game/ changes, and no score, reward, credit, mission or
+    saved value changes, so recorded runs, the rival ghost and the daily course stay valid.
+    Open PR #362 (NEONDRIFT-T28) edits the same files. This task does not depend on it. Its constants go beside
+    MILESTONES and not into the AUDIO table, its sound method goes after playMilestone and not after playNewBest,
+    and its main.ts edit stays inside the `if (toast)` block. Whichever lands second rebases onto the other.
+    src/utils/__tests__/milestone_moment.test.ts has these exact titles:
+    "NEONDRIFT-T29 the LEGEND milestone and every one after it is a big moment" (isBigMilestone of the labels of
+    m5000, m7500 and m10000, read from MILESTONES, is true),
+    "NEONDRIFT-T29 the big-milestone fanfare is longer than the milestone and new-best fanfares" (MILESTONE_FX.bigHz
+    has more notes than AUDIO.milestoneHz and AUDIO.newBestHz, and starts with the notes of AUDIO.milestoneHz),
+    "NEONDRIFT-T29 the early milestones stay ordinary" (isBigMilestone of the labels of m1000, m2000, m3000 and m4000
+    is false),
+    "NEONDRIFT-T29 no milestone or an unknown label is never big" (isBigMilestone(null), isBigMilestone(undefined),
+    isBigMilestone('') and isBigMilestone('NEW BEST!') are false).
+    INVARIANT early-milestones-ordinary: the 0.6, 1.2, 1.9 and 2.5 mi milestones keep the ordinary toast and fanfare.
+    INVARIANT milestone-toast-kept: every milestone still shows its label in magenta.
+    INVARIANT milestone-fanfare-kept: the ordinary milestone still plays the three notes of AUDIO.milestoneHz.
+  acceptance:
+    - claim: "The LEGEND milestone at 3.1 mi and the ones after it are big moments."
+      proof: "unit test: NEONDRIFT-T29 the LEGEND milestone and every one after it is a big moment"
+    - claim: "A far milestone's fanfare is longer than the milestone and new-best fanfares, so it cannot be taken for either."
+      proof: "unit test: NEONDRIFT-T29 the big-milestone fanfare is longer than the milestone and new-best fanfares"
+    - claim: "frame() in src/main.ts calls isBigMilestone, so the bigger moment comes from the game loop and not only from the test."
+      proof: "grep: isBigMilestone( in src/main.ts"
+    - claim: "A far milestone glows the whole screen once in magenta."
+      proof: "grep: screenFx.pulsePickup(CSS_PALETTE.magenta) in src/main.ts"
+    - claim: "A far milestone plays its own fanfare in the game loop."
+      proof: "grep: audio.playBigMilestone( in src/main.ts"
+    - claim: "The sound engine has its own big-milestone method."
+      proof: "grep: playBigMilestone(): void in src/audio/AudioEngine.ts"
+    - claim: "The big-milestone threshold lives in the tuning file."
+      proof: "grep: bigFromDistance: 5000 in src/utils/constants.ts"
+    - claim: "No label, an empty label or a label that is not a milestone is never a big moment."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T29 no milestone or an unknown label is never big"
+    - claim: "invariant:early-milestones-ordinary the 0.6, 1.2, 1.9 and 2.5 mi milestones stay ordinary."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T29 the early milestones stay ordinary"
+    - claim: "invariant:milestone-toast-kept every milestone still shows its label in magenta."
+      kind: guard
+      proof: "grep: text: milestoneLabel, color: PALETTE.magenta in src/main.ts"
+    - claim: "invariant:milestone-fanfare-kept the ordinary milestone still plays AUDIO.milestoneHz."
+      kind: guard
+      proof: "grep: this.playFanfare(AUDIO.milestoneHz) in src/audio/AudioEngine.ts"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something. "A close pass, a pickup, a milestone, a new best and a
+    wipeout each have their own look and sound, and a rare one feels bigger than a common one. ... Players who asked
+    for less motion or no sound still see everything that happened."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: at 0.6 mi the magenta toast and three-note chime come as they do now. At 3.1 mi
+    (LEGEND), 4.7 mi and 6.2 mi the whole screen glows magenta once and a six-note fanfare plays, the longest sound in
+    the run. A far run now feels far, and the player can tell they reached something rare without reading the toast.
+    With sound off the glow and the words still say it.
+    Settled by lookup: is this already filed or built? -> no; no shard in plan/tasks.d scales milestones by distance
+    (T15 changed only the labels to miles), and src/main.ts plays audio.playMilestone() for every milestone toast.
+    Settled by lookup: is goal 8 already reached? -> not the "rare one feels bigger" part for milestones. The close
+    pass scales by tier (JUICE.nearMissPitch), the new best has its own fanfare (T17), the shield save is in open PR
+    #362 (T28), and distances read in miles everywhere a player looks (T15, T16; the 'Drive 2,500m total' unlock is
+    never shown, as T15 found).
+    Settled by lookup: do goals 1-7 have work left? -> no; T2-T9 and T14 are merged, hints branch on isTouch in
+    src/ui/Shell.ts, a failed 2P connect shows a sentence and BACK (src/net/MpRaceUI.ts), and the roadmap marks goals
+    5 and 7 built. Goals 9-13 are covered by merged T20-T27.
+    Settled by lookup: where does "far" start? -> at m5000, the milestone the game already names LEGEND
+    (MILESTONES in src/utils/constants.ts).
+    Settled by lookup: which colour? -> CSS_PALETTE.magenta, the colour every milestone toast already uses; orange and
+    red stay for danger and cyan for the player's car (roadmap "Always true").
+    Settled by lookup: does an existing test change? -> no; no test calls showToast, the toast chain or the fanfares,
+    the shell tests stub AudioEngine with setEnabled and setMuted only (src/ui/__tests__/shell.test.ts), and
+    src/game/__tests__/milestones.test.ts and src/utils/__tests__/units.test.ts read MILESTONES, which is not changed.
+    Settled by lookup: does it touch scoring, rewards or determinism? -> no; it only reads lastEvents.milestone, which
+    src/game/Milestones.ts already sets, and edits nothing in src/game/.

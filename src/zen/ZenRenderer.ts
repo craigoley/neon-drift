@@ -64,6 +64,7 @@ export class ZenRenderer {
   private aspect = 0;
   private lastW = 0;
   private lastH = 0;
+  private lastPixelRatio = 0;
   /** Eased "boom" heading — the camera swings behind the car's facing as it TURNS, so
    *  turns glide rather than snap. Decoupled from forward motion (no speed lag). */
   private boomHeading = 0;
@@ -351,17 +352,18 @@ export class ZenRenderer {
       this.camera.updateProjectionMatrix();
     }
 
-    this.resize(); // cheap size check (updates only on a real size change)
+    this.resize();
     this.post.render(); // bloom composer (HIGH) or direct render (LOW)
   }
 
-  /** Keep the camera aspect + the bloom composer in sync with the (shared) renderer's drawing
-   *  buffer — only on a real size change (cheap compare the rest of the time). */
+  /** Keep the camera and bloom composer in sync with the shared renderer's size and pixel ratio. */
   private resize(): void {
     const size = this.renderer.getSize(_tmpSize);
-    if (size.x === this.lastW && size.y === this.lastH) return;
+    const pixelRatio = this.renderer.getPixelRatio();
+    if (size.x === this.lastW && size.y === this.lastH && pixelRatio === this.lastPixelRatio) return;
     this.lastW = size.x;
     this.lastH = size.y;
+    this.lastPixelRatio = pixelRatio;
     this.aspect = size.x / Math.max(1, size.y);
     this.camera.aspect = this.aspect;
     this.camera.updateProjectionMatrix();

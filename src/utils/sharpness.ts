@@ -57,3 +57,40 @@ export class Sharpness {
     return true;
   }
 }
+
+export type SharpnessMode = 'race' | 'zen';
+
+export class ModeSharpness {
+  private readonly meters: Record<SharpnessMode, Sharpness> = {
+    race: new Sharpness(),
+    zen: new Sharpness(),
+  };
+  private readonly off: boolean;
+
+  constructor(off = false) {
+    this.off = off;
+  }
+
+  scale(mode: SharpnessMode): number {
+    return this.off ? 1 : this.meters[mode].scale;
+  }
+
+  enterZen(): number {
+    this.meters.zen = new Sharpness();
+    return this.scale('zen');
+  }
+
+  leaveZen(): number {
+    return this.scale('race');
+  }
+
+  push(mode: SharpnessMode, ms: number, active: boolean): number | null {
+    if (this.off) return null;
+    const meter = this.meters[mode];
+    if (!active) {
+      meter.restart();
+      return null;
+    }
+    return meter.push(ms) ? meter.scale : null;
+  }
+}

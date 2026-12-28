@@ -37,7 +37,7 @@ import { Shell } from './ui/Shell';
 import { orStartupNotice } from './ui/startupNotice';
 import { LeaderboardStore, type RunPlacement } from './state/Leaderboard';
 import { DailyStore, type DailyResult } from './state/DailyStore';
-import { Sharpness } from './utils/sharpness';
+import { ModeSharpness } from './utils/sharpness';
 import { dailyDateKey, dailySeed } from './utils/daily';
 import { GhostStore } from './state/GhostStore';
 import {
@@ -113,7 +113,7 @@ interface NeonDebug {
   seed: number;
   distance: number;
   vehicle: { lateral: number; speed: number };
-  sharpness?: number; // share of full pixel ratio the race is drawn at
+  sharpness: number; // share of full pixel ratio for the active mode
   zen?: import('./zen/ZenSession').ZenDebugSnapshot;
 }
 declare global {
@@ -458,6 +458,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
     const carId = resolvePlayCarId();
     const glow = cosmeticById(progress.getEquipped('glow'))?.color ?? null;
     void import('./zen/ZenSession').then(({ ZenSession }) => {
+      scene.setSharpness(sharpness.enterZen());
       zen = new ZenSession({
         // A FRESH world each time you ENTER Zen (playSeed = a random u32), so there's always something
         // new to explore — UNLESS ?seed= pins it (deterministic for tests + the OG capture). Re-entering
@@ -474,6 +475,8 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         onExit: () => {
           zen?.dispose();
           zen = null;
+          scene.setSharpness(sharpness.leaveZen());
+          post.setSize(window.innerWidth, window.innerHeight);
           shell.showStart();
         },
       });
@@ -669,8 +672,9 @@ document.addEventListener('visibilitychange', () => {
 
 // Draw fewer pixels when the device can't keep up. `?sharpness=full` turns this off, for
 // pictures and measurements that must compare like with like.
-const sharpness =
-  new URLSearchParams(window.location.search).get('sharpness') === 'full' ? null : new Sharpness();
+const sharpness = new ModeSharpness(
+  new URLSearchParams(window.location.search).get('sharpness') === 'full',
+);
 
 let last = performance.now();
 let accumulator = 0;
@@ -692,6 +696,8 @@ function frame(now: number): void {
   // reuses the shared Controls; the throttle lives in the Zen session.
   if (zen) {
     zen.tick(controls.intent.steer, realDt);
+    const zenScale = sharpness.push('zen', ms, true);
+    if (zenScale !== null) scene.setSharpness(zenScale);
     if (audio.started) {
       const { sound } = zen;
       audio.updateMusic('zen', sound.speed, sound.world);
@@ -707,6 +713,7 @@ function frame(now: number): void {
         seed: game.seed,
         distance: game.distance,
         vehicle: { lateral: game.vehicle.lateral, speed: game.vehicle.speed },
+        sharpness: sharpness.scale('zen'),
         zen: zen.debugSnapshot(),
       };
     }
@@ -716,9 +723,9 @@ function frame(now: number): void {
 
   const playing = game.phase === Phase.Playing;
 
-  if (!playing) sharpness?.restart();
-  else if (sharpness?.push(ms)) {
-    scene.setSharpness(sharpness.scale);
+  const raceScale = sharpness.push('race', ms, playing);
+  if (raceScale !== null) {
+    scene.setSharpness(raceScale);
     post.setSize(window.innerWidth, window.innerHeight);
   }
 
@@ -1085,7 +1092,7 @@ function frame(now: number): void {
       seed: game.seed,
       distance: game.distance,
       vehicle: { lateral: game.vehicle.lateral, speed: game.vehicle.speed },
-      sharpness: sharpness?.scale ?? 1,
+      sharpness: sharpness.scale('race'),
     };
   }
   requestAnimationFrame(frame);

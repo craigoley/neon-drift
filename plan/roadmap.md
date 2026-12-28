@@ -45,6 +45,7 @@ December 2026; do not redo those.
 
 11. **Good news reads as good news.** A goal met during a run says so. Today finishing "Collect 3 powerups" shows just those words in
     large letters, which reads as an order. The same holds for every message that marks something done.
+    And no message lies over another: in the daily, "MISS · 1 LEFT" is drawn across the powerups that the player holds.
 12. **Zen holds its frame rate on a weak phone.** The race draws fewer pixels when a phone can't keep up, and Zen does not yet. Give
     Zen the same, with the same switch to turn it off. The thin lines of the ground must not start to flicker.
 

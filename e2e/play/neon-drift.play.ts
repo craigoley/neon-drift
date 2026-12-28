@@ -12,7 +12,7 @@ import { PlayRecorder } from './recorder';
 //
 // GitHub draws the scene in software, eight frames or so a second, and nobody can steer by that. There the game's clock
 // waits for the player: it moves one step, the player looks and steers, and it moves again. So a slow machine takes
-// longer over a run, and does not play it worse. Zen has no traffic to steer around, so there time just goes on.
+// longer over a run, and does not play it worse.
 
 /** How long between two looks at the road, and how far ahead the player steers for: the page shows where the car was. */
 const STEPPED = { stepMs: 65, lookAheadS: 0.05 };
@@ -112,28 +112,35 @@ interface Clock {
   lookAheadS: number;
   start(): Promise<void>;
   step(): Promise<void>;
+  /** Lets the game go on for this long, with the player's hands as they are. */
+  wait(ms: number): Promise<void>;
   stop(): Promise<void>;
 }
 
-/** The game's clock while the player drives, which only has to wait for one who steers by sight. Call it before the page loads. */
-async function gameClock(page: Page, steers: boolean): Promise<Clock> {
-  const software = steers && await page.evaluate(() => {
+/** The game's clock while the player drives. Call it before the page loads. */
+async function gameClock(page: Page): Promise<Clock> {
+  const software = await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl');
     const info = gl?.getExtension('WEBGL_debug_renderer_info');
     return !gl || !info || /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   });
-  // Leave the time alone in Zen, and on a real graphics card: that keeps up, and there the recorder measures the frame rate.
+  // A real graphics card keeps up, and there the recorder measures the frame rate: leave the time alone.
   if (!software) {
     const { stepMs, lookAheadS } = REAL_TIME;
-    return { lookAheadS, start: async () => {}, step: () => page.waitForTimeout(stepMs), stop: async () => {} };
+    const wait = (ms: number) => page.waitForTimeout(ms);
+    return { lookAheadS, start: async () => {}, step: () => wait(stepMs), wait, stop: async () => {} };
   }
   await page.clock.install();
+  // One frame a step. `runFor` would draw every frame in between, which takes four times as long
+  const step = () => page.clock.fastForward(STEPPED.stepMs);
   return {
     lookAheadS: STEPPED.lookAheadS,
     // The page goes on until the order reaches it, and it can only be stopped at a time that is still to come
     start: async () => page.clock.pauseAt((await page.evaluate(() => Date.now())) + STOP_AHEAD_MS),
-    // One frame a step. `runFor` would draw every frame in between, which takes four times as long
-    step: () => page.clock.fastForward(STEPPED.stepMs),
+    step,
+    wait: async (ms) => {
+      for (let gone = 0; gone < ms; gone += STEPPED.stepMs) await step();
+    },
     stop: () => page.clock.resume(),
   };
 }
@@ -196,12 +203,12 @@ const COMPUTER = { viewport: { width: 960, height: 600 } };
 type Facts = Record<string, string | number | boolean>;
 
 /** Opens the menu, lets the player play, and always leaves what it saw. */
-async function session(page: Page, name: string, steers: boolean, play: (recorder: PlayRecorder, facts: Facts, clock: Clock) => Promise<string>): Promise<void> {
+async function session(page: Page, name: string, play: (recorder: PlayRecorder, facts: Facts, clock: Clock) => Promise<string>): Promise<void> {
   const recorder = await PlayRecorder.start(page, name);
   // The race server is on the internet and not in this build. No player here opens a race.
   await page.route('**/api/**', (route) => route.abort('blockedbyclient'));
   const facts: Facts = {};
-  const clock = await gameClock(page, steers);
+  const clock = await gameClock(page);
   let outcome = 'could not start';
   let finished = false;
   try {
@@ -233,7 +240,7 @@ for (const player of [
     test.use(player.device);
 
     test('plays until the car crashes, and goes again', ({ page }) =>
-      session(page, player.name, true, async (recorder, facts, clock) => {
+      session(page, player.name, async (recorder, facts, clock) => {
         if (player.mode === GameMode.DailySlalom) {
           await page.locator('.shell-daily-open').click();
           await recorder.shot('the daily challenge');
@@ -243,8 +250,7 @@ for (const player of [
         }
         const hands = await player.hands(page);
         const startedAt = Date.now();
-        let longestMs = 0;
-        let mostWorlds = 0;
+        let longest: Run = { ms: 0, worlds: 0, pictured: false };
         let score: string;
         for (let played = 1; ; played++) {
           await page.waitForFunction(() => document.body.classList.contains('playing'));
@@ -253,10 +259,9 @@ for (const player of [
           await page.waitForTimeout(1000);
           score = await text(page, '.shell-crash-score');
           recorder.saw(`the car crashed: ${score}`);
-          longestMs = Math.max(longestMs, run.ms);
-          mostWorlds = Math.max(mostWorlds, run.worlds);
-          facts['seconds the run lasted'] = Math.round(longestMs / 1000);
-          facts['worlds seen in one run'] = mostWorlds;
+          if (run.ms > longest.ms) longest = run;
+          facts['seconds the run lasted'] = Math.round(longest.ms / 1000);
+          facts['worlds seen in one run'] = longest.worlds;
           facts['the best, on the same screen'] = await text(page, '.shell-crash-best');
           await recorder.shot('the car crashed');
           await page.locator('.shell-play-again').click();
@@ -275,21 +280,27 @@ test.describe('zen', () => {
   test.use(COMPUTER);
 
   test('drives around the open world', ({ page }) =>
-    session(page, 'computer, keyboard, zen', false, async (recorder, facts) => {
+    session(page, 'computer, keyboard, zen', async (recorder, facts, clock) => {
       await page.locator('.shell-zen-open').click();
       await page.locator('.zen-overlay').waitFor();
-      await page.waitForTimeout(1500);
+      await clock.start();
+      await clock.wait(1500);
       await recorder.shot('zen at the start');
       const from = (await look(page))?.zen?.pos;
       await page.keyboard.down('ArrowUp');
       for (const [seconds, turn] of [[10, 'ArrowLeft'], [20, 'ArrowRight'], [30, null]] as const) {
-        await page.waitForTimeout(8500);
-        if (turn) await page.keyboard.press(turn, { delay: 1500 });
+        await clock.wait(8500);
+        if (turn) {
+          await page.keyboard.down(turn);
+          await clock.wait(1500);
+          await page.keyboard.up(turn);
+        }
         await recorder.shot(`zen after ${seconds} seconds`);
       }
       await page.keyboard.up('ArrowUp');
       const to = (await look(page))?.zen?.pos;
       if (!from || !to) throw new Error('the page shows no position');
+      await clock.stop();
       facts['world units driven, in a straight line'] = Math.round(Math.hypot(to.x - from.x, to.z - from.z));
       await page.locator('.zen-exit').click();
       await page.locator('.shell-start').waitFor();

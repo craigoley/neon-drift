@@ -6,21 +6,21 @@ import { BIOMES, BOT_DIFFICULTY, TIMESTEP, TOUCH } from '../../src/utils/constan
 import { PlayRecorder } from './recorder';
 
 // Plays whole runs the way a person does: steers around the traffic with the keys or a finger until the car
-// crashes, reads the WIPEOUT screen and goes again, until it has seen the second world. The canvas can't be read,
+// crashes, reads the WIPEOUT screen and goes again, until it has had a good look at the second world. The canvas can't be read,
 // so the player works out the traffic ahead with the game's own pure rules, from the seed and the position that
 // `?debug=1` shows.
 //
 // GitHub draws the scene in software, eight frames or so a second, and nobody can steer by that. There the game's clock
 // waits for the player: it moves one step, the player looks and steers, and it moves again. So a slow machine takes
-// longer over a run, and does not play it worse.
+// longer over a run, and does not play it worse. Zen has no traffic to steer around, so there time just goes on.
 
 /** How long between two looks at the road, and how far ahead the player steers for: the page shows where the car was. */
 const STEPPED = { stepMs: 65, lookAheadS: 0.05 };
 const REAL_TIME = { stepMs: 30, lookAheadS: 0.15 };
 const STOP_AHEAD_MS = 1000;
-/** A run that is still going after this long is steered into the traffic, to see how a run ends. */
+/** A run that is still going after this long, with no picture left to take, is steered into the traffic to see how it ends. */
 const LONGEST_RUN_MS = 45_000;
-/** A run that crashes in the first world is played again, but not after this many or this long on the wall. */
+/** A run that crashes before both pictures of a new world is played again, but not after this many or this long on the wall. */
 const MOST_RUNS = 5;
 const LAST_START_MS = 120_000;
 /** Two looks at a new world: what greets the player, and whether that has gone again. */
@@ -115,14 +115,14 @@ interface Clock {
   stop(): Promise<void>;
 }
 
-/** The game's clock while the player drives. Call it before the page loads. */
-async function gameClock(page: Page): Promise<Clock> {
-  const software = await page.evaluate(() => {
+/** The game's clock while the player drives, which only has to wait for one who steers by sight. Call it before the page loads. */
+async function gameClock(page: Page, steers: boolean): Promise<Clock> {
+  const software = steers && await page.evaluate(() => {
     const gl = document.createElement('canvas').getContext('webgl');
     const info = gl?.getExtension('WEBGL_debug_renderer_info');
     return !gl || !info || /swiftshader|llvmpipe|software/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   });
-  // A real graphics card keeps up, and there the recorder measures the frame rate: leave the time alone.
+  // Leave the time alone in Zen, and on a real graphics card: that keeps up, and there the recorder measures the frame rate.
   if (!software) {
     const { stepMs, lookAheadS } = REAL_TIME;
     return { lookAheadS, start: async () => {}, step: () => page.waitForTimeout(stepMs), stop: async () => {} };
@@ -139,14 +139,21 @@ async function gameClock(page: Page): Promise<Clock> {
 }
 
 interface Run {
-  seconds: number;
+  /** The game's own time. */
+  ms: number;
   worlds: number;
+  /** Whether it reached a new world and took both pictures of it. */
+  pictured: boolean;
 }
 
-/** Drives until the run ends. The seconds are the game's own. */
-async function drive(page: Page, recorder: PlayRecorder, clock: Clock, hands: Hands, mode: GameMode): Promise<Run> {
+/** Drives until the run ends. */
+async function drive(page: Page, recorder: PlayRecorder, clock: Clock, hands: Hands, mode: GameMode, played: number): Promise<Run> {
+  // The page shows the course of the last run until its next frame, and that would be the wrong traffic
+  await page.waitForFunction(() => (window as unknown as { __neonDebug?: { mode: string } }).__neonDebug?.mode === 'playing');
   const first = await look(page);
   if (!first) throw new Error('the page shows no position');
+  // Told and not kept as a fact: each run and each day has another course, so it can't be compared
+  recorder.saw(`run ${played} began, on course ${first.seed}`);
   const course = followCourse(first.seed, mode, clock.lookAheadS);
   const bot = createBotState(first.seed);
   const pictures = [{ at: 5000, caption: 'the run after 5 seconds' }];
@@ -159,7 +166,10 @@ async function drive(page: Page, recorder: PlayRecorder, clock: Clock, hands: Ha
       const seen = await look(page);
       if (!seen) throw new Error('the page shows no position');
       const lasted = seen.now - startedAt;
-      if (seen.mode !== 'playing') return { seconds: Math.round(lasted / 1000), worlds };
+      if (seen.mode !== 'playing') {
+        for (const { caption } of pictures) recorder.saw(`no picture, the car crashed first: ${caption}`);
+        return { ms: lasted, worlds, pictured: worlds > 1 && pictures.length === 0 };
+      }
       if (lasted > LONGEST_RUN_MS * 2) throw new Error('the run never ended');
       const road = course(seen);
       if (road.biome.from !== world) {
@@ -169,7 +179,7 @@ async function drive(page: Page, recorder: PlayRecorder, clock: Clock, hands: Ha
         recorder.saw(`a new world: ${name}`);
         for (const later of NEW_WORLD_PICTURES_MS) pictures.push({ at: lasted + later, caption: `${name} after ${Math.round(later / 1000)} seconds` });
       }
-      await hands.steer(lasted > LONGEST_RUN_MS ? 1 : botIntent(bot, road, NO_MISTAKES, TIMESTEP).steer);
+      await hands.steer(lasted > LONGEST_RUN_MS && pictures.length === 0 ? 1 : botIntent(bot, road, NO_MISTAKES, TIMESTEP).steer);
       if (pictures.length > 0 && lasted >= pictures[0].at) await recorder.shot(pictures.shift()!.caption);
       await clock.step();
     }
@@ -186,12 +196,12 @@ const COMPUTER = { viewport: { width: 960, height: 600 } };
 type Facts = Record<string, string | number | boolean>;
 
 /** Opens the menu, lets the player play, and always leaves what it saw. */
-async function session(page: Page, name: string, play: (recorder: PlayRecorder, facts: Facts, clock: Clock) => Promise<string>): Promise<void> {
+async function session(page: Page, name: string, steers: boolean, play: (recorder: PlayRecorder, facts: Facts, clock: Clock) => Promise<string>): Promise<void> {
   const recorder = await PlayRecorder.start(page, name);
   // The race server is on the internet and not in this build. No player here opens a race.
   await page.route('**/api/**', (route) => route.abort('blockedbyclient'));
   const facts: Facts = {};
-  const clock = await gameClock(page);
+  const clock = await gameClock(page, steers);
   let outcome = 'could not start';
   let finished = false;
   try {
@@ -223,7 +233,7 @@ for (const player of [
     test.use(player.device);
 
     test('plays until the car crashes, and goes again', ({ page }) =>
-      session(page, player.name, async (recorder, facts, clock) => {
+      session(page, player.name, true, async (recorder, facts, clock) => {
         if (player.mode === GameMode.DailySlalom) {
           await page.locator('.shell-daily-open').click();
           await recorder.shot('the daily challenge');
@@ -233,24 +243,24 @@ for (const player of [
         }
         const hands = await player.hands(page);
         const startedAt = Date.now();
-        let longest: Run = { seconds: 0, worlds: 0 };
+        let longestMs = 0;
+        let mostWorlds = 0;
         let score: string;
         for (let played = 1; ; played++) {
           await page.waitForFunction(() => document.body.classList.contains('playing'));
-          // Told and not kept as a fact: each run and each day has another course, so it can't be compared
-          recorder.saw(`run ${played} began, on course ${(await look(page))?.seed ?? 'unknown'}`);
-          const run = await drive(page, recorder, clock, hands, player.mode);
+          const run = await drive(page, recorder, clock, hands, player.mode, played);
           await page.locator('.shell-crash').waitFor();
           await page.waitForTimeout(1000);
           score = await text(page, '.shell-crash-score');
           recorder.saw(`the car crashed: ${score}`);
-          if (run.seconds > longest.seconds) longest = run;
-          facts['seconds the run lasted'] = longest.seconds;
-          facts['worlds seen in one run'] = longest.worlds;
+          longestMs = Math.max(longestMs, run.ms);
+          mostWorlds = Math.max(mostWorlds, run.worlds);
+          facts['seconds the run lasted'] = Math.round(longestMs / 1000);
+          facts['worlds seen in one run'] = mostWorlds;
           facts['the best, on the same screen'] = await text(page, '.shell-crash-best');
           await recorder.shot('the car crashed');
           await page.locator('.shell-play-again').click();
-          if (longest.worlds > 1 || played === MOST_RUNS || Date.now() - startedAt > LAST_START_MS) break;
+          if (run.pictured || played === MOST_RUNS || Date.now() - startedAt > LAST_START_MS) break;
         }
         await page.waitForFunction(() => document.body.classList.contains('playing'));
         recorder.saw('the next run began');
@@ -265,7 +275,7 @@ test.describe('zen', () => {
   test.use(COMPUTER);
 
   test('drives around the open world', ({ page }) =>
-    session(page, 'computer, keyboard, zen', async (recorder, facts) => {
+    session(page, 'computer, keyboard, zen', false, async (recorder, facts) => {
       await page.locator('.shell-zen-open').click();
       await page.locator('.zen-overlay').waitFor();
       await page.waitForTimeout(1500);

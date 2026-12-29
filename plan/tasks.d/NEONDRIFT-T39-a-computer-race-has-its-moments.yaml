@@ -1,0 +1,102 @@
+- id: NEONDRIFT-T39
+  title: "VS Computer: a close pass, a pickup, a ramp and a shield that saves the car glow and sound as in a solo run, not silence"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one set of moments that the bot race in src/net reports and the loop in src/main.ts plays (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/BotRace.ts
+    - src/net/__tests__/race_moments.test.ts
+    - src/main.ts
+  design: |
+    In a race against the computer the player collects powerups, passes traffic closely, hits ramps and loses shields by
+    the same rules as in a solo run. None of it makes a sound or a glow. frame() in src/main.ts reads game.lastEvents only
+    in the solo sub-step loop. In the botActive branch it calls botRace.tick, so nearMisses, collectedKind, shieldBlocked
+    and rampBoosts stay empty, and the feedback code below never runs.
+    1. src/net/BotRace.ts: export `interface RaceMoments` with nearMisses (number), nearMissClosest (number, Infinity when
+       there was none), collected (PowerupKind or null), shieldBlocked (boolean) and rampBoosts (number). tick() returns a
+       RaceMoments instead of void. It is one object that the race owns and clears at the top of every tick, before
+       either early return, so nothing is allocated per frame. Directly after the player's update() in each sub-step,
+       add playerGame.lastEvents to it, by the same rules as the solo loop: sum nearMisses and rampBoosts, keep the
+       smallest nearMissClosest, the last collected kind, and any shieldBlocked. The computer's own events are not read.
+    2. src/main.ts, botActive branch: `const moments = botRace!.tick(controls.intent, realDt);`, then set the five frame
+       variables from it, the first one written as `nearMisses = moments.nearMisses;`. The existing code below then
+       plays the edge glow, speed lines, shake, pickup glow, slow-mo chip pulse and the sounds. No sound, color or
+       strength is new.
+    3. src/main.ts, three things that belong to a solo run stay out of a race:
+       a. The short slow-down after a close pass changes the solo clock only. Write
+          `if (!botActive) slowmo = JUICE.nearMissSlowmo;`, so it can't carry over into the next solo run.
+       b. The close-pass words: `if (!botActive && nmTier >= JUICE.nearMissCalloutTier)`.
+       c. The SHIELD SAVED! words: `} else if (shieldBlocked && !botActive) {`.
+       The race draws its 1st/2nd place and gap where those words would be, and no message may lie over another.
+    When each effect leaves: the glows, the shake and the speed lines fade by themselves as in a solo run
+    (JUICE.nearMissPulse and the ScreenFx pulses), and no element or timer is added. Players who asked for less motion
+    get the softer glow and no shake, because the same functions already follow that setting.
+    NOT IN SCOPE: the same moments in a 2P race (NEONDRIFT-T38 is changing that loop), milestone, new-world and goal words
+    in a race, and the place of the powerup chips under the race strip.
+    Nothing in src/game/ or src/state/ changes: no score, credit, seed or recorded run is touched.
+    src/net/__tests__/race_moments.test.ts has these exact titles:
+    "NEONDRIFT-T39 a race tick reports the close passes, pickups, ramps and shield saves of the player" (drive a race with a
+    fixed seed and scripted steering, in ticks of two TIMESTEPs. Step a second GameState by itself, with the same
+    startRun arguments and the same inputs, and collect its lastEvents by hand: every tick gives the same five values.
+    Choose the seed and steering so that each of the four happens at least once; the test may give the player a shield),
+    "NEONDRIFT-T39 a paused or finished race reports no moments" (after a tick that reported something, pause(game) and
+    tick again: all five are empty; the same after the finish).
+    INVARIANT race-replayable: the same seed and the same inputs still give the same race.
+    INVARIANT bot-ignores-player: the computer still drives the same way whatever the player does.
+    INVARIANT solo-moments-kept: a solo run still collects its close passes from every sub-step.
+  acceptance:
+    - claim: "A race against the computer reports the player's close passes, pickups, ramps and shield saves for each drawn picture."
+      proof: "unit test: NEONDRIFT-T39 a race tick reports the close passes, pickups, ramps and shield saves of the player"
+    - claim: "A moment is reported once: a paused or finished race reports nothing, so no sound or glow repeats."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T39 a paused or finished race reports no moments"
+    - claim: "The game plays what the race reports, so the sound and glow reach the player and not only the test."
+      proof: "grep: nearMisses = moments.nearMisses; in src/main.ts"
+    - claim: "A pickup in the race reaches the same glow and chime code."
+      proof: "grep: collectedKind = moments.collected; in src/main.ts"
+    - claim: "A shield that saves the car in the race reaches its own glow and sound."
+      proof: "grep: shieldBlocked = moments.shieldBlocked; in src/main.ts"
+    - claim: "A ramp in the race reaches its own glow and sound."
+      proof: "grep: rampBoosts = moments.rampBoosts; in src/main.ts"
+    - claim: "A close pass in a race does not slow the start of the next solo run."
+      kind: guard
+      proof: "grep: if (!botActive) slowmo = JUICE.nearMissSlowmo; in src/main.ts"
+    - claim: "SHIELD SAVED! is not drawn over the place and gap of the race."
+      kind: guard
+      proof: "grep: else if (shieldBlocked && !botActive) in src/main.ts"
+    - claim: "invariant:race-replayable the same seed and the same inputs still give the same race."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T35 a paused race holds the rival and then gives the same race as one never paused"
+    - claim: "invariant:bot-ignores-player the computer still drives the same way whatever the player does."
+      kind: guard
+      proof: "unit test: the bot drives identically no matter how the player drives"
+    - claim: "invariant:solo-moments-kept a solo run still collects its close passes from every sub-step."
+      kind: guard
+      proof: "grep: nearMisses += game.lastEvents.nearMisses; in src/main.ts"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something. "A close pass, a pickup, a milestone, a new best and a
+    wipeout each have their own look and sound." Goals 1 to 7 have no other gap that this pass found than the 2P race
+    clock, which NEONDRIFT-T38 fills.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in a race against the computer, taking a shield chimes and glows, a ramp flashes green, a
+    close pass whooshes and lights the edge of the screen, and a shield that breaks plays its own sound. Today only a crash
+    and the finish can be heard over the engine and the music.
+    Settled by lookup: is this already filed or built? -> no; T28 gave the shield save its look and sound in solo runs, T33
+    gave the finish its sound, and no shard mentions pickups or close passes in a race.
+    Settled by lookup: is the race really silent there? -> yes; the five variables are set only in the `else if (playing)`
+    branch of frame() (src/main.ts), and BotRace reports only race state, a lead change and the player's crash.
+    Settled by lookup: do powerups and ramps exist in a race? -> yes; updatePickups places them on the shared course when
+    mpRace is true (src/game/Powerups.ts), and update() resolves ramps and shields the same way (src/game/GameState.ts).
+    Settled by lookup: why no words in a race? -> .hud-messages starts 44 to 64 px from the top (src/style.css), and the
+    race's own strip and place readout sit at 50 px and 82 px with a higher z-index (src/net/BotRaceUI.ts,
+    src/net/RaceHud.ts). They would cover the words, and goal 12 says that no message lies over another.
+    Settled by lookup: does an existing test change? -> no; botRace.test.ts, bot_rematch.test.ts and race_quit.test.ts
+    call tick() and ignore what it returns, and no browser test listens for a sound in a race.
+    Settled by lookup: does it collide with open work? -> PR #379 (NEONDRIFT-T37) also edits src/main.ts, but only onPause,
+    one helper and one Shell option. This task edits only frame() and does not depend on it.

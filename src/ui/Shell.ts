@@ -508,10 +508,14 @@ export class Shell {
     this.go(null);
   }
 
-  /** Pause an in-progress run (from the PAUSE button, Esc/P, or tab-blur). Only
-   *  acts while actually playing (no overlay shown). Idempotent. */
+  get isPaused(): boolean {
+    return this.current === 'pause';
+  }
+
+  /** Pause an active run from the PAUSE button, Esc/P, or a page going into the
+   *  background. Requires in-play mode with no shell screen open. */
   requestPause(): void {
-    if (this.current !== null) return;
+    if (this.current !== null || this.externalMode) return;
     this.opts.onPause();
     this.go('pause');
   }

@@ -788,7 +788,12 @@ function frame(now: number): void {
     // vs-COMPUTER: step BOTH sims at the fixed timestep, generating the bot's intent
     // each sub-step from ITS OWN state (anti-rubber-band). Same deploy-latch handling
     // as SP (update consumes it; controls.endFrame() below clears it).
-    botRace!.tick(controls.intent, realDt);
+    const moments = botRace!.tick(controls.intent, realDt);
+    nearMisses = moments.nearMisses;
+    nearMissClosest = moments.nearMissClosest;
+    collectedKind = moments.collected;
+    shieldBlocked = moments.shieldBlocked;
+    rampBoosts = moments.rampBoosts;
   } else if (playing) {
     // Optional micro slow-mo after a near-miss: feed the sim scaled time.
     const simScale = slowmo > 0 ? JUICE.slowmoScale : 1;
@@ -864,10 +869,10 @@ function frame(now: number): void {
   if (nearMisses > 0) {
     screenFx.pulseNearMiss(JUICE.nearMissEdge[nmTier]); // brighter edge at higher tier
     speedLines.burst(); // a quick whoosh streak reinforcing the near-miss/combo
-    slowmo = JUICE.nearMissSlowmo;
+    if (!botActive) slowmo = JUICE.nearMissSlowmo;
     const shakeMag = JUICE.nearMissShake[nmTier];
     if (shakeMag > 0) scene.addShake(shakeMag); // tier 0 = no shake (stays slick)
-    if (nmTier >= JUICE.nearMissCalloutTier) hud.showNearMiss(JUICE.nearMissCalloutText[nmTier]);
+    if (!botActive && nmTier >= JUICE.nearMissCalloutTier) hud.showNearMiss(JUICE.nearMissCalloutText[nmTier]);
     if (nmTier >= JUICE.nearMissCaTier) post.pulseAberration(POSTFX.aberrationPulsePeak); // top tier only
   }
   // DAILY SLALOM feedback — its OWN signal (gate threads), NOT the near-miss path.
@@ -1024,7 +1029,7 @@ function frame(now: number): void {
     hud.showToast('NEW BEST!', CSS_PALETTE.ahead);
     screenFx.pulsePickup(CSS_PALETTE.ahead);
     if (audio.started) audio.playNewBest();
-  } else if (shieldBlocked) {
+  } else if (shieldBlocked && !botActive) {
     hud.showToast(SHIELD_SAVED_TEXT, cssHex(POWERUP_DEFS[PowerupKind.Shield].color));
   } else {
     const toast = milestoneLabel

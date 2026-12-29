@@ -28,7 +28,7 @@ export interface MpRaceUIOptions {
   /** Fired ONCE when the race finishes (with the final view) — for the PROG-1 win
    *  credit award. */
   onResult?: (view: MpRaceView) => void;
-  /** Leave a finished/disconnected race → tear down (close, reset game, show menu). */
+  /** Leave the race, reset the game and show the menu. */
   onLeaveRace?: () => void;
   /** Called when the user backs out before racing. */
   onExit: () => void;
@@ -50,7 +50,7 @@ const STRIP = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-inde
 const BTN = "font:800 clamp(13px,3.4vw,15px) 'Segoe UI',system-ui,sans-serif;letter-spacing:0.08em;text-transform:uppercase;padding:11px 16px;min-height:46px;border:2px solid #00ffff;background:transparent;color:#00ffff;border-radius:10px;box-shadow:0 0 12px rgba(0,255,255,0.35);cursor:pointer;";
 const INPUT = 'font:inherit;text-transform:uppercase;letter-spacing:0.2em;padding:10px;width:7em;text-align:center;border:2px solid #ff00ff;background:#0a001a;color:#fff;border-radius:8px;';
 
-export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): void {
+export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () => void {
   const root = el('div', PANEL);
   root.className = 'mp-race-ui';
   const title = el('h1', 'color:#ff00ff;text-shadow:0 0 12px #ff00ff;margin:0;font-size:clamp(20px,5vw,30px);', '2-PLAYER RACE');
@@ -159,4 +159,5 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): void 
     root.remove();
     opts.onExit();
   });
+  return leaveRace;
 }

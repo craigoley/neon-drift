@@ -168,3 +168,31 @@ test('Esc pause → Esc resume returns to the SAME run (distance keeps climbing)
   await expect.poll(rawDist).toBeGreaterThan(distAtPause);
   expect(errors).toEqual([]);
 });
+
+test('NEONDRIFT-T35 a paused VS Computer race stands still and QUIT TO MENU ends it', async ({ page }) => {
+  const errors = trackErrors(page);
+  await boot(page, 123);
+  await page.locator('.shell-vscpu-open').click();
+  await page.locator('.bot-race-ui').getByRole('button', { name: 'HARD', exact: true }).click();
+  const hud = page.locator('.race-hud');
+  await expect(hud).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.shell-pause')).toBeVisible();
+  await expect(hud).toBeHidden();
+  const pausedText = await hud.textContent();
+  await page.waitForTimeout(1000);
+  expect(await hud.textContent()).toBe(pausedText);
+
+  await page.locator('.shell-resume').click();
+  await expect(hud).toBeVisible();
+  await page.locator('.shell-pause-btn').click();
+  await page.locator('.shell-quit').click();
+  await expect(page.locator('.shell-start')).toBeVisible();
+  await expect(page.locator('.race-hud, .race-progress, .race-toast, .bot-race-strip, .race-result')).toHaveCount(0);
+
+  await page.locator('.shell-play').click();
+  await expect(page.locator('body')).toHaveClass(/\bplaying\b/);
+  await expect(hud).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

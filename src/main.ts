@@ -223,6 +223,7 @@ rivalRenderer.setVisible(false);
 const finishLine = new FinishLine(scene.scene);
 let mpRace: MpRace | null = null; // non-null + isRacing ⇒ a live 2P race is running
 let botRace: BotRace | null = null; // non-null + isRacing ⇒ a vs-Computer race is running
+let leaveRace: (() => void) | null = null;
 // ZEN free-roam (a PARALLEL system, lazy-loaded). Non-null ⇒ Zen owns the frame: the
 // forward sim + its renderers are bypassed entirely (see the frame() branch below).
 let zen: import('./zen/ZenSession').ZenSession | null = null;
@@ -392,6 +393,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
     audio.setMuted(false);
   },
   onMenu: () => {
+    if (mpRace || botRace) leaveRace?.();
     returnToMenu(game); // fully reset — no stale run carries into the menu
     audio.setMuted(false);
     ghostGame = null; // drop any rival ghost; the next run sets up its own
@@ -402,7 +404,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
   onMultiplayer: () => {
     audio.setMuted(false);
     const carId = resolvePlayCarId();
-    mountMpRaceUI(app, {
+    leaveRace = mountMpRaceUI(app, {
       game,
       localCarId: carId,
       onRacing: (race) => {
@@ -422,15 +424,18 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation);
         playRaceEnd(view);
       },
-      // Race over (finish or disconnect) → tear down cleanly + back to the menu.
       onLeaveRace: () => {
-        mpRace = null;
+        mpRace = null; audio.setMuted(false);
+        leaveRace = null;
         rivalRenderer.setVisible(false);
         finishLine.setVisible(false);
         returnToMenu(game); // fully reset the sim — no stale race carries into the menu
         shell.showStart();
       },
-      onExit: () => shell.showStart(),
+      onExit: () => {
+        leaveRace = null;
+        shell.showStart();
+      },
     });
   },
   // vs-COMPUTER race: open the difficulty picker; on pick it starts a LOCAL BotRace
@@ -440,7 +445,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
     audio.setMuted(false);
     const carId = resolvePlayCarId();
     const botCarId = CARS.find((c) => c.id !== carId)?.id ?? carId; // a visually distinct rival
-    mountBotRaceUI(app, {
+    leaveRace = mountBotRaceUI(app, {
       game,
       localCarId: carId,
       botCarId,
@@ -462,15 +467,18 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation);
         playRaceEnd(view);
       },
-      // Race over → tear down cleanly + back to the menu.
       onLeaveRace: () => {
-        botRace = null;
+        botRace = null; audio.setMuted(false);
+        leaveRace = null;
         rivalRenderer.setVisible(false);
         finishLine.setVisible(false);
         returnToMenu(game); // fully reset the sim — no stale race carries into the menu
         shell.showStart();
       },
-      onExit: () => shell.showStart(),
+      onExit: () => {
+        leaveRace = null;
+        shell.showStart();
+      },
     });
   },
   // ZEN free-roam (PR1): a PARALLEL system — lazy-load the zen module (kept out of the

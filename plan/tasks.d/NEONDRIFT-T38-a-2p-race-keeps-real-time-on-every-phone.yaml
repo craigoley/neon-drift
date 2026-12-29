@@ -1,0 +1,129 @@
+- id: NEONDRIFT-T38
+  title: "2P race: it runs at the same speed on every phone, and steering still answers at once after a friend's phone was slow or away"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one clock for the 2P race across the lockstep buffer and race in src/net and their tuning in src/utils (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/Lockstep.ts
+    - src/net/MpRace.ts
+    - src/net/__tests__/mp_race_clock.test.ts
+    - src/utils/constants.ts
+  design: |
+    MpRace.tick runs once per drawn picture. Each call makes one input for one simulated frame of TIMESTEP (1/60 s),
+    whatever time has passed. So the race follows the screen and not the clock:
+    - Two phones with 120 Hz screens run the race at double speed. Two phones that draw 30 pictures a second run it
+      at half speed.
+    - When one phone draws more often than the other, or the other one is in the background for a moment, it goes on
+      making inputs that nobody can use yet. Its steering then answers later and later: 60 Hz against 30 Hz is 5 s late
+      after 10 s, and the delay never goes away.
+    - Nothing clears controls.intent.deploySlowMo in a 2P race (Controls.endFrame clears only restart, and update() gets
+      a copy). After one press, every later banked charge fires by itself.
+    - Lockstep.stalled is true after almost every tick, because the friend's newest input is always on its way. The strip
+      says "waiting for opponent…" during a normal race.
+    - drain() deletes a local input once it is used here, so it is no longer sent again. If the friend missed it, both
+      phones wait for good.
+    1. src/utils/constants.ts, in NET after desyncCheckFrames, each with a doc comment:
+       `maxInputLead: 12` (most frames this phone's inputs may run ahead of its race: 0.2 s),
+       `lockstepResend: 24` (inputs sent again while the race waits; at least twice maxInputLead, so it always reaches
+       back to the oldest frame that the friend can miss) and
+       `waitingNoticeMs: 500` (how long the race stands still before the strip says so).
+    2. src/net/Lockstep.ts (stays pure):
+       a. drain() no longer deletes the local input it uses. produceLocal deletes the one that is NET.lockstepResend
+          frames older than the newest instead. The window produceLocal returns stays at most `redundancy` long.
+       b. Add `get lead(): number` (nextLocalFrame - simFrame), `get canProduce(): boolean` (lead < NET.maxInputLead) and
+          `resendWindow(): FrameInput[]` (the last NET.lockstepResend inputs made, oldest first).
+       c. receiveRemote also ignores a frame below simFrame, so an input sent again is not kept for good.
+       produceLocal does not check canProduce itself; the race does. Correct the comments that say once per render tick.
+    3. src/net/MpRace.ts: `tick(localIntent: InputIntent, now: number = performance.now()): boolean`. src/main.ts goes on
+       calling tick(controls.intent) and does not change.
+       a. Keep the time of the last tick. Add the time since then, at most MAX_FRAME_DT, to an accumulator. The first
+          tick of a race adds none.
+       b. If localIntent.deploySlowMo is set, remember it and set it to false, as update() does in the other modes.
+       c. For each whole TIMESTEP in the accumulator, take it out. While the race is not finished and ls.canProduce,
+          make one input with the current steering and send its window. Only the first one carries the remembered press.
+          Otherwise make nothing and bank no time.
+       d. If at least one step in (c) made no input, send ls.resendWindow() once in this tick. This replaces the input
+          stream after the finish, so the friend can still reach the finish frame.
+       e. Then drain and step both sims in every tick, as today.
+       f. Remember when a frame last ran. When the race is not finished and none has run for NET.waitingNoticeMs, report
+          'stalled' each tick. Report 'racing' only when that ends, so the strip can keep the ping it shows.
+          'desynced' is still reported each tick and goes before both.
+    When it leaves: "waiting for opponent…" goes when the race moves again. No other text is added.
+    NOT IN SCOPE: how the strip looks or where it sits, a friend who never comes back, the messages between the phones
+    (their form stays the same, so an older open page still works), and anything in src/game/ or src/main.ts.
+    src/net/__tests__/mp_race_clock.test.ts stubs RTCPeerConnection as mp_disconnect.test.ts does. It links two MpRace
+    objects by replacing peer.send and passing each message to the other one's onMessage after a set delay. It starts them
+    through the real handshake (onConnState('connected') on the host) and calls tick(intent, now) with its own clock.
+    Its exact titles:
+    "NEONDRIFT-T38 a 2P race covers the same distance at 60 and at 120 pictures a second" (10 s with both phones at 60,
+    then with both at 120 on the same seed, 3 frames of delay: the frames run differ by at most 15),
+    "NEONDRIFT-T38 steering still answers at once after the other phone was slow or away" (120 against 30 pictures a
+    second for 20 s, then a friend who does not tick for 10 s and comes back: the lead never passes NET.maxInputLead,
+    and after a change of steering the car's own sim gets it within NET.maxInputLead frames),
+    "NEONDRIFT-T38 one SLOW-MO press spends one charge in a 2P race" (one press at 120 pictures a second, with two charges
+    banked: one is spent, and the other is still there after the slow-mo ends),
+    "NEONDRIFT-T38 the strip says waiting only while the race stands still" (no 'stalled' in 5 s with 3 frames of delay;
+    'stalled' once the friend has stopped for more than NET.waitingNoticeMs; 'racing' when the friend is back),
+    "NEONDRIFT-T38 a 2P race goes on after a burst of lost messages" (drop every message both ways for one second: after
+    it both races run again),
+    "NEONDRIFT-T38 two phones with different screens finish the same race" (120 against 60 pictures a second to the
+    finish line: one wins, the other loses, and 'desynced' is never reported).
+    INVARIANT both-inputs-needed: a frame still runs only when both players' inputs for it are there.
+    INVARIANT small-window: the window sent with a new input is still at most `redundancy` inputs long.
+    INVARIANT rival-wins-on-drop: the player who is left in a 2P race still wins by default.
+  acceptance:
+    - claim: "A 2P race runs at the same speed on a 60 Hz and on a 120 Hz screen."
+      proof: "unit test: NEONDRIFT-T38 a 2P race covers the same distance at 60 and at 120 pictures a second"
+    - claim: "The steering delay stays under a fixed limit when the friend's phone is slower or was in the background."
+      proof: "unit test: NEONDRIFT-T38 steering still answers at once after the other phone was slow or away"
+    - claim: "One SLOW-MO press spends one charge, and later charges stay banked until the player presses again."
+      proof: "unit test: NEONDRIFT-T38 one SLOW-MO press spends one charge in a 2P race"
+    - claim: "The waiting message shows only while the race stands still, and it leaves when the race moves again."
+      proof: "unit test: NEONDRIFT-T38 the strip says waiting only while the race stands still"
+    - claim: "A burst of lost messages no longer stops a 2P race for good."
+      proof: "unit test: NEONDRIFT-T38 a 2P race goes on after a burst of lost messages"
+    - claim: "The race itself sends its recent inputs again while it waits, so the recovery reaches the player and not only the test."
+      proof: "grep: resendWindow( in src/net/MpRace.ts"
+    - claim: "Two phones with different screens reach the same result and stay in step."
+      proof: "unit test: NEONDRIFT-T38 two phones with different screens finish the same race"
+    - claim: "invariant:both-inputs-needed a frame still runs only when both players' inputs for it are there."
+      kind: guard
+      proof: "unit test: does NOT run a frame until the remote input for it arrives"
+    - claim: "invariant:small-window the window sent with a new input still never exceeds its limit."
+      kind: guard
+      proof: "unit test: the sent window never exceeds K and is contiguous to the newest frame"
+    - claim: "invariant:rival-wins-on-drop a 2P opponent who drops out still gives the win to the player who is left."
+      kind: guard
+      proof: "unit test: a mid-race connection drop finishes the race for the survivor"
+  rationale: |
+    Roadmap goal 1 (decided): it plays on a phone, and goal 3 (decided): every mode on the start screen works. 2P Race is
+    the mode that depends on two different phones.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: a race against a friend runs at the speed of every other mode, also on a phone with a 120 Hz
+    screen. The car still turns when the player steers, also after the friend answered a message or has a slower phone. A
+    second SLOW-MO charge waits until it is asked for, and the strip no longer says "waiting for opponent…" all race.
+    Settled by lookup: is this already filed or built? -> no; no shard names Lockstep.ts or the race's speed. T35 and T37
+    are about pause and quit, and T37 leaves the messages between the phones out of scope.
+    Settled by lookup: does the 2P race follow the screen? -> yes; frame() calls mpRace.tick(controls.intent) once per
+    requestAnimationFrame with no time (src/main.ts), and tick makes one input and drains (src/net/MpRace.ts). The solo
+    loop and BotRace.tick both use an accumulator with TIMESTEP.
+    Settled by lookup: does the steering delay grow? -> yes; produceLocal always raises nextLocalFrame, while drain()
+    stops at the first frame that the friend has not sent (src/net/Lockstep.ts). Nothing limits the difference.
+    Settled by lookup: is stalling right for a slow connection? -> yes; MULTIPLAYER_DECISION.md already chose that both
+    phones wait when an input is missing. This task keeps that and limits only how far the inputs run ahead.
+    Settled by lookup: can a delay above 0.2 s still race? -> yes, a little slower than real time, because each phone waits
+    for the other one. The limit of 12 frames keeps full speed up to about 0.2 s one way.
+    Settled by lookup: does an existing test change? -> no; lockstep.test.ts reads only the frames, the window and stalled,
+    which stay as they are, and mp_disconnect.test.ts calls tick(createIntent()) on a race that is already finished.
+    Settled by lookup: can a browser test cover it? -> no; e2e/mp_race.spec.ts says a live 2P race needs two browsers and
+    the deployed signaling function.
+    Settled by lookup: does it collide with open work? -> no; PR #379 (NEONDRIFT-T37) edits src/main.ts and
+    src/ui/Shell.ts, and NEONDRIFT-T39 edits src/net/BotRace.ts and src/main.ts. This task edits none of them.
+    Settled by lookup: does it touch scoring, saved progress or recorded runs? -> no; both sims still step by TIMESTEP
+    with the same inputs on both phones, and no file in src/game/ or src/state/ changes.

@@ -158,9 +158,11 @@ export interface ShellOptions {
   isTouch: boolean;
   /** Canonical game URL to share (no query/hash). */
   shareUrl: string;
+  /** A race against another person is on and the pause screen cannot stop it. */
+  raceGoesOn?: () => boolean;
   /** Start a fresh run. */
   onPlay: () => void;
-  /** Pause the in-progress run (freeze sim + silence audio). */
+  /** Silence audio and pause the simulation when the run can be paused. */
   onPause: () => void;
   /** Resume a paused run. */
   onResume: () => void;
@@ -532,6 +534,7 @@ export class Shell {
     this.leaderboardScreen.style.display = screen === 'leaderboard' ? 'flex' : 'none';
     this.dailyScreen.style.display = screen === 'daily' ? 'flex' : 'none';
     this.crashScreen.style.display = screen === 'crash' ? 'flex' : 'none';
+    if (screen === 'pause') this.renderPause();
     this.pauseScreen.style.display = screen === 'pause' ? 'flex' : 'none';
     // `body.playing` gates the in-run controls (DRIFT + PAUSE) — only while playing.
     // `body.playing` gates the racing touch controls — set only for an actual in-play
@@ -1344,15 +1347,25 @@ export class Shell {
   private buildPause(): HTMLElement {
     const s = screen('shell-pause');
     s.innerHTML =
-      `<h2 class="shell-subtitle">PAUSED</h2>` +
+      `<h2 class="shell-subtitle"></h2>` +
       `<button class="shell-btn shell-resume" type="button">RESUME</button>` +
       `<button class="shell-btn shell-btn--ghost shell-quit" type="button">QUIT TO MENU</button>` +
-      // Touch has no Esc/P (audit #193, F10) — point at the actual resume control, the
-      // way buildStart branches its controls hint. Keyboard keeps the key shortcuts.
-      `<p class="shell-hint">${this.opts.isTouch ? 'tap RESUME to continue' : 'Esc / P to resume'}</p>`;
+      `<p class="shell-hint"></p>`;
     s.querySelector('.shell-resume')!.addEventListener('click', () => this.resumeRun());
     s.querySelector('.shell-quit')!.addEventListener('click', () => this.menu());
     return s;
+  }
+
+  private renderPause(): void {
+    const { isTouch, raceGoesOn } = this.opts;
+    const liveRace = raceGoesOn?.() ?? false;
+    this.pauseScreen.querySelector('.shell-subtitle')!.textContent = liveRace ? 'RACE STILL ON' : 'PAUSED';
+    const hint = this.pauseScreen.querySelector('.shell-hint')!;
+    if (liveRace) {
+      hint.textContent = isTouch ? 'Your rival is still driving · tap RESUME to drive' : 'Your rival is still driving · Esc / P to drive';
+    } else {
+      hint.textContent = isTouch ? 'tap RESUME to continue' : 'Esc / P to resume';
+    }
   }
 
   // --- share --------------------------------------------------------------

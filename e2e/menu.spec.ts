@@ -126,3 +126,18 @@ test('PLAY starts a run (overlay hides, pause button appears) and pause/resume w
 
   expect(errors, 'no console errors during play/pause/keyboard').toEqual([]);
 });
+
+test('NEONDRIFT-T34 a Zen that cannot load returns to the menu with a message', async ({ page }) => {
+  await boot(page);
+  await page.route('**/zen/ZenSession.ts*', (route) => route.abort());
+
+  await page.locator('.shell-zen-open').click();
+  await expect(page.locator('.shell-start')).toBeVisible();
+  const notice = page.locator('.shell-start-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("couldn't load");
+  await expect(page.locator('.shell-tagline')).toBeHidden();
+
+  await page.locator('.shell-play').click();
+  await expect(page.locator('body.playing')).toBeVisible();
+});

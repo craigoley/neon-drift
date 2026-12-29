@@ -1,0 +1,96 @@
+- id: NEONDRIFT-T37
+  title: "2P race: opening the pause screen says RACE STILL ON and keeps the car driving, so both phones show the same race"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule for a race that cannot stop, across the pause screen in src/ui and its callback in src/main.ts (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/Shell.ts
+    - src/main.ts
+    - src/ui/__tests__/pause_live_race.test.ts
+  design: |
+    In a 2P race each phone simulates both cars from the inputs that the two phones exchange. The pause button, Esc, P
+    and leaving the app call onPause in src/main.ts, which sets the player's own GameState to Paused. MpRace.tick goes
+    on: it still sends this player's input and still takes each ready frame, but update() does nothing for a paused
+    game. So this phone's own car stands still here while the friend's phone keeps driving it. The skipped
+    frames never come back. After RESUME the two phones show different gaps, a red DESYNC strip appears, and each phone
+    can name a different winner. The friend's race cannot stop, so the screen has to say so and the car has to drive on.
+    1. src/main.ts:
+       a. Directly above `const shell = new Shell(` add
+          `const liveRaceOn = (): boolean => mpRace !== null && mpRace.isRacing;`.
+       b. In onPause replace `pause(game);` with `if (!liveRaceOn()) pause(game);`. The mute after it stays, and onResume
+          stays: resume() does nothing for a game that was not paused, and the sound returns.
+       c. Pass `raceGoesOn: liveRaceOn,` to the Shell, on its own line directly after `shareUrl: canonicalUrl,`.
+    2. src/ui/Shell.ts:
+       a. ShellOptions gets an optional `raceGoesOn?: () => boolean` with a doc comment: a race against another person is
+          on, which the pause screen cannot stop. Absent means false.
+       b. A private renderPause() sets the text of the title and of the hint inside this.pauseScreen. When
+          raceGoesOn answers true, the title is `RACE STILL ON` and the hint is
+          `Your rival is still driving · tap RESUME to drive` on touch, and
+          `Your rival is still driving · Esc / P to drive` on a keyboard. Otherwise both read exactly as today: PAUSED, and
+          `tap RESUME to continue` on touch or `Esc / P to resume` on a keyboard.
+       c. go(screen) calls renderPause() when screen is 'pause'. The two buttons, their classes and their words do not
+          change, and requestPause() does not change here.
+    When it leaves: the screen goes on RESUME, Esc, P or QUIT TO MENU, as today. If the race ends while it is open, the
+    result card covers it (z-index 9998 over 50), and MENU there leads to the start screen. The words are set each time
+    the screen opens, so a solo run after a 2P race reads PAUSED again. It is text with no motion and no timer.
+    NOT IN SCOPE: a pause that both phones agree on, steering while the screen is open, the 2P messages between the
+    phones, and QUIT TO MENU in a race, which NEONDRIFT-T35 fixes. A VS Computer race still pauses for real.
+    Nothing in src/game/, src/net/ or src/state/ changes, so recorded runs, the ghost and the daily course stay valid.
+    src/ui/__tests__/pause_live_race.test.ts (jsdom; build the Shell as makeShell in shell.test.ts does, with isTouch and
+    raceGoesOn as arguments) has these exact titles:
+    "NEONDRIFT-T37 the pause screen in a 2P race says RACE STILL ON and names the control the player has" (hide() then
+    requestPause() with raceGoesOn true, once on touch and once on a keyboard; the title and hint read as in 2b, and
+    RESUME and QUIT TO MENU are both there),
+    "NEONDRIFT-T37 a solo run after a 2P race reads PAUSED again" (open it with raceGoesOn true, RESUME, let
+    raceGoesOn answer false and open it again: the title is PAUSED and the hint is the usual one),
+    "NEONDRIFT-T37 a pause with no live race reads as before" (raceGoesOn absent, on touch and on a keyboard).
+    INVARIANT solo-pause-words: a pause with no live race reads PAUSED with the usual hint.
+    INVARIANT solo-pause-kept: a solo run still pauses and resumes from the same spot.
+    INVARIANT pause-routes: pause opens the pause screen and RESUME goes back into play.
+  acceptance:
+    - claim: "In a 2P race the pause screen says RACE STILL ON, tells the player that the rival is still driving, and names the control that brings them back."
+      proof: "unit test: NEONDRIFT-T37 the pause screen in a 2P race says RACE STILL ON and names the control the player has"
+    - claim: "The 2P words leave: the next solo pause reads PAUSED again."
+      proof: "unit test: NEONDRIFT-T37 a solo run after a 2P race reads PAUSED again"
+    - claim: "Opening the pause screen in a 2P race does not stop the player's own car, so both phones keep simulating the same race."
+      proof: "grep: if (!liveRaceOn()) pause(game) in src/main.ts"
+    - claim: "The game tells the pause screen when a 2P race is on, so the words reach the player and not only the test."
+      proof: "grep: raceGoesOn: liveRaceOn, in src/main.ts"
+    - claim: "invariant:solo-pause-words a pause with no live race still reads PAUSED with the usual hint."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T37 a pause with no live race reads as before"
+    - claim: "invariant:solo-pause-kept a solo run still pauses and resumes from the same spot."
+      kind: guard
+      proof: "unit test: pause halts the sim; resume continues from the same spot"
+    - claim: "invariant:pause-routes pause still opens the pause screen and RESUME goes back into play."
+      kind: guard
+      proof: "unit test: pause -> resume routes through the pause overlay and back into play"
+  rationale: |
+    Roadmap goal 3 (decided): every mode on the start screen works, and goal 4 (decided): the same seed gives the same
+    run. "The daily course, the rival ghost and the two-player race depend on it."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: tapping pause in a race against a friend says that the race is still on, and one tap goes back
+    to it. The car has kept its place, and both phones agree on who won. Today the car stops on one phone only, a red
+    DESYNC strip appears, and the two phones can name different winners.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T35 lists it as not in scope: "PAUSE in a 2P race.
+    The other player's race cannot stop, so that screen needs its own wording and must keep the player's car in step."
+    Settled by lookup: does a paused car fall out of step? -> yes; MpRace.tick drains every ready frame and calls
+    update() on the local game (src/net/MpRace.ts), and update() returns early unless the phase is Playing
+    (src/game/GameState.ts), while the other phone applies the same frames to its copy of this car.
+    Settled by lookup: could both phones stop instead? -> not without a new message between them and a way to agree on the
+    frame. The screen that tells the truth is the small fix, and T35 already chose this direction.
+    Settled by lookup: does the screen dim the race but leave it running? -> yes; frame() picks the mpActive branch before
+    it looks at the phase, so nothing else in src/main.ts stops the race.
+    Settled by lookup: does an existing test change? -> no; e2e/menu.spec.ts and e2e/visual.spec.ts open the pause screen
+    in a solo run, where the words and the layout stay the same, and shell.test.ts passes no raceGoesOn.
+    Settled by lookup: can a browser test cover it? -> no; e2e/mp_race.spec.ts says a live 2P race needs two browsers and
+    the deployed signaling function. The words are tested on the Shell, and the two lines in src/main.ts by grep.
+    Settled by lookup: does it collide with NEONDRIFT-T35 or T36? -> all edit src/main.ts, in separate hunks. T35 edits
+    onMenu and the race callbacks, T36 the visibilitychange listener and the guard in requestPause, and this task
+    onPause, one helper, one option and the pause text. None depends on another.

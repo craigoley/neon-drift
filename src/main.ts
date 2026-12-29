@@ -694,11 +694,11 @@ if (import.meta.env.DEV) {
   }
 }
 
-// Auto-pause when the tab/app is backgrounded mid-run (don't let it run blind).
-// requestPause() is a no-op unless actually playing, so this never double-fires
-// with the crash/menu overlays.
+// Auto-pause an active run when the page goes into the background. Keep audio
+// muted while the page is hidden or the pause screen is open.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) shell.requestPause();
+  audio.setMuted(document.hidden || shell.isPaused);
 });
 
 // Draw fewer pixels when the device can't keep up. `?sharpness=full` turns this off, for

@@ -1,0 +1,129 @@
+- id: NEONDRIFT-T35
+  title: "race: PAUSE stops the computer's car too, and QUIT TO MENU ends the race instead of leaving it running"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the pause screen's two actions across the bot race, both race UIs, one style rule and src/main.ts (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/BotRace.ts
+    - src/net/BotRaceUI.ts
+    - src/net/MpRaceUI.ts
+    - src/net/__tests__/race_quit.test.ts
+    - src/style.css
+    - src/main.ts
+    - e2e/flows.spec.ts
+  design: |
+    The pause button, Esc, P and a page sent to the background all open the PAUSED screen during a race, but neither
+    of its two actions works there.
+    PAUSE: onPause in src/main.ts pauses only the player's GameState. frame() still calls botRace.tick, which steps
+    both sims. update() does nothing for the paused player, and the computer drives on to the finish. A phone player
+    who answers a message comes back to a PAUSED screen behind which the race is being lost.
+    QUIT TO MENU: onMenu resets the player's GameState but knows nothing of the race. botRace or mpRace stays set and
+    racing, the race HUD stays drawn over the start menu, and the computer later finishes and puts YOU LOSE over
+    whatever the player is doing. A 2P opponent is never told that the player left.
+    1. src/net/BotRace.ts: import Phase from '../game/GameState', and at the top of tick, directly after the existing
+       guard, add `if (this.playerGame.phase === Phase.Paused) return;`. No time is banked while paused, so RESUME
+       continues from the same frame with no jump.
+    2. src/net/BotRaceUI.ts and src/net/MpRaceUI.ts: mountBotRaceUI and mountMpRaceUI return their existing leaveRace
+       function (return type `() => void`) instead of void. leaveRace already removes the race HUD and the strip,
+       closes the race and calls opts.onLeaveRace. For 2P, close() shuts the connection, and the other player's MpRace
+       already answers a closed connection with a win by default.
+    3. src/main.ts:
+       a. Beside `let botRace` add `let leaveRace: (() => void) | null = null; // ends the race that is on, from the pause screen`.
+       b. In onMultiplayer write `leaveRace = mountMpRaceUI(app, {` and in onVsComputer
+          `leaveRace = mountBotRaceUI(app, {`.
+       c. First line of onMenu: `if (mpRace || botRace) leaveRace?.();`. The rest of onMenu stays. Both onLeaveRace
+          callbacks already set mpRace or botRace to null, so a later solo run that quits does not call it again.
+       d. In both onLeaveRace callbacks turn the sound back on, on the line that clears the race. In onMultiplayer
+          write `mpRace = null; audio.setMuted(false);` and in onVsComputer write
+          `botRace = null; audio.setMuted(false);`, each on one line, because the acceptance greps read that line.
+          Esc on the result card opens the pause screen, which mutes, and then leaves, so today the menu stays silent.
+    4. src/style.css: the race HUD (z-index 9998) is drawn above the PAUSED screen (z-index 50). Add one rule with
+       `body:not(.playing) .race-hud,` on its own line, then .race-progress, .race-toast, .bot-race-strip and
+       .mp-race-strip under the same body:not(.playing), setting `visibility: hidden;`. body.playing is on for the
+       whole race and off on every menu and pause screen. The result card (.race-result) is not in the rule.
+    When it leaves: nothing new is put on the screen. The race HUD hides while PAUSED shows, returns on RESUME, and is
+    removed on QUIT TO MENU. Quitting reports no result, so it plays no fanfare and awards no credits.
+    NOT IN SCOPE: PAUSE in a 2P race. The other player's race cannot stop, so that screen needs its own wording and must
+    keep the player's car in step. Do not change onPause here. QUIT TO MENU does end a 2P race.
+    Nothing in src/game/ or src/state/ changes, so recorded runs, the rival ghost and the daily course stay valid.
+    src/net/__tests__/race_quit.test.ts (jsdom, set up as in bot_rematch.test.ts) has these exact titles:
+    "NEONDRIFT-T35 a paused race holds the rival and then gives the same race as one never paused" (two races on one
+    seed; one is paused with pause(game), ticked 120 times and resumed with resume(game); the rival does not move
+    while paused, and after equal unpaused ticks both cars' distances equal the other race's),
+    "NEONDRIFT-T35 quitting a VS Computer race stops it, clears its HUD and reports no result" (call the function
+    mountBotRaceUI returned; isRacing is false, .race-hud, .race-progress, .race-result and .bot-race-strip are gone,
+    onLeaveRace ran once, onResult never ran, even after another tick),
+    "NEONDRIFT-T35 quitting a 2P race clears its HUD and leaves once" (the same for the function mountMpRaceUI
+    returned, called without a connection).
+    e2e/flows.spec.ts adds "NEONDRIFT-T35 a paused VS Computer race stands still and QUIT TO MENU ends it": start a
+    HARD race, press Escape, wait for .shell-pause, read the textContent of .race-hud, wait one second and read the same
+    text; .race-hud is hidden; click .shell-quit; .shell-start is visible and .race-hud, .bot-race-strip and .race-result
+    have count 0; press .shell-play and the run starts with no .race-hud.
+    INVARIANT rematch-kept: REMATCH still starts a new race with the same tier and a new seed.
+    INVARIANT bot-ignores-player: the computer still drives the same way whatever the player does.
+    INVARIANT solo-pause-kept: a solo run still pauses and resumes from the same spot.
+    INVARIANT rival-wins-on-drop: the player who is left in a 2P race still wins by default.
+  acceptance:
+    - claim: "While a VS Computer race is paused the computer's car stands still, and after RESUME the race is the one it would have been."
+      proof: "unit test: NEONDRIFT-T35 a paused race holds the rival and then gives the same race as one never paused"
+    - claim: "Quitting a VS Computer race stops it, removes its HUD and reports no result."
+      proof: "unit test: NEONDRIFT-T35 quitting a VS Computer race stops it, clears its HUD and reports no result"
+    - claim: "Quitting a 2P race removes its HUD and leaves once."
+      proof: "unit test: NEONDRIFT-T35 quitting a 2P race clears its HUD and leaves once"
+    - claim: "QUIT TO MENU ends the race that is on, so the fix reaches the game and not only the test."
+      proof: "grep: if (mpRace || botRace) leaveRace in src/main.ts"
+    - claim: "src/main.ts keeps the way out of a VS Computer race."
+      proof: "grep: leaveRace = mountBotRaceUI( in src/main.ts"
+    - claim: "src/main.ts keeps the way out of a 2P race."
+      proof: "grep: leaveRace = mountMpRaceUI( in src/main.ts"
+    - claim: "Leaving a VS Computer race turns the sound back on, so the menu is not silent."
+      proof: "grep: botRace = null; audio.setMuted(false) in src/main.ts"
+    - claim: "Leaving a 2P race turns the sound back on, so the menu is not silent."
+      proof: "grep: mpRace = null; audio.setMuted(false) in src/main.ts"
+    - claim: "The race HUD is hidden while the PAUSED screen shows."
+      proof: "grep: body:not(.playing) .race-hud in src/style.css"
+    - claim: "A browser test pauses a race, sees it stand still, quits and finds a clean menu."
+      proof: "grep: NEONDRIFT-T35 a paused VS Computer race stands still and QUIT TO MENU ends it in e2e/flows.spec.ts"
+    - claim: "invariant:rematch-kept REMATCH still starts a new race with the same tier and a new seed."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T8 rematch starts a new race with the same tier and a new seed"
+    - claim: "invariant:bot-ignores-player the computer still drives the same way whatever the player does."
+      kind: guard
+      proof: "unit test: the bot drives identically no matter how the player drives"
+    - claim: "invariant:solo-pause-kept a solo run still pauses and resumes from the same spot."
+      kind: guard
+      proof: "unit test: pause halts the sim; resume continues from the same spot"
+    - claim: "invariant:rival-wins-on-drop a 2P opponent who drops out still gives the win to the player who is left."
+      kind: guard
+      proof: "unit test: a mid-race connection drop finishes the race for the survivor"
+  rationale: |
+    Roadmap goal 3 (decided): every mode on the start screen works. "Classic, Daily, VS Computer, 2P Race and Zen each
+    start, end and return to the menu."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: PAUSE in a race against the computer really pauses it, so a phone player can answer a
+    message and still win. QUIT TO MENU gives a clean menu. Today the race goes on behind the PAUSED screen, its HUD
+    stays over the start menu, and YOU LOSE can appear over the menu or over the next run.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T5 is about held keys, T6 is about where the
+    pause button sits, T8 is REMATCH and T33 is the finish sound. No shard changes what pause or quit does in a race.
+    Settled by lookup: does the computer drive on while paused? -> yes; frame() picks the botActive branch before it
+    looks at the phase (src/main.ts), and BotRace.tick updates the bot without looking at the player's phase.
+    Settled by lookup: can the pause screen open in a race? -> yes; onRacing calls shell.hide(), which turns on
+    body.playing and the pause button, visibilitychange calls requestPause(), and e2e/ux_tier1.spec.ts checks that the
+    pause opens in a race, but not that anything stops.
+    Settled by lookup: does QUIT TO MENU end a race anywhere? -> no; Shell.menu calls onMenu, which clears only the
+    rival ghost, and only the result card's MENU, Esc and Enter reach leaveRace.
+    Settled by lookup: do earlier shards say goal 3 is done? -> T30, T32 and T33 say goals 1-7 have no work left, but
+    they name merged tasks and touch hints, and none of them looked at pause or quit in a race.
+    Settled by lookup: does an existing test change? -> no; bot_rematch.test.ts ignores what mountBotRaceUI returns,
+    botRace.test.ts never pauses, mp_disconnect.test.ts drives MpRace, which this task does not edit, and
+    ux_tier1.spec.ts still finds the pause screen.
+    Settled by lookup: does it touch scoring, credits or determinism? -> no; onResult still fires only at a finish or a
+    dropped connection, and no file in src/game/ or src/state/ changes.
+    Settled by lookup: does it collide with NEONDRIFT-T34? -> both edit src/main.ts and src/style.css, in separate hunks:
+    this task edits onMenu and the two race callbacks. Neither depends on the other.

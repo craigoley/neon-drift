@@ -270,6 +270,14 @@ export class AudioEngine {
     this.playFanfare(AUDIO.rankUpHz);
   }
 
+  playRaceWin(): void {
+    this.playFanfare(AUDIO.raceWinHz);
+  }
+
+  playRaceLose(): void {
+    this.playFanfare(AUDIO.raceLoseHz);
+  }
+
   private playFanfare(notes: readonly number[]): void {
     const { ctx, master } = this;
     if (!ctx || !master) return;

@@ -1,0 +1,87 @@
+- id: NEONDRIFT-T36
+  title: "Zen and 2P lobby: coming back from another app shows no PAUSED screen, and the race that follows is not silent"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule about when the pause screen opens, across src/ui, src/main.ts and a browser check (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/Shell.ts
+    - src/main.ts
+    - src/ui/__tests__/pause_scope.test.ts
+    - e2e/zen_release.spec.ts
+  design: |
+    requestPause() in src/ui/Shell.ts means to act only in a run, and checks `this.current !== null`. But Zen, the VS
+    COMPUTER picker and the 2P lobby also have no shell screen: hideForExternal() sets externalMode and calls go(null).
+    So a phone player who switches apps there, or a keyboard player who presses Esc or P, gets the PAUSED screen.
+    ZEN: PAUSED lies over a Zen that keeps driving. QUIT TO MENU shows the start menu, but `zen` in src/main.ts stays
+    set and frame() returns early for it, so PLAY starts nothing until the player finds EXIT.
+    2P LOBBY: a host who leaves to send the code to a friend comes back with PAUSED open behind the lobby and the sound
+    muted by onPause. Nothing in onRacing turns the sound on again, so the whole race is silent. Esc in the VS
+    COMPUTER picker mutes the race after it in the same way.
+    1. src/ui/Shell.ts: the guard in requestPause becomes `if (this.current !== null || this.externalMode) return;`.
+       hide(), which both races call when they start, already clears externalMode, so a race can still be paused.
+       Update the doc comment. Add a getter `get isPaused(): boolean { return this.current === 'pause'; }`.
+    2. src/main.ts, only the visibilitychange listener: keep `if (document.hidden) shell.requestPause();` and add the line
+       `audio.setMuted(document.hidden || shell.isPaused);` after it. A page in the background is silent in every
+       mode, which Zen had only because of the wrong pause. The sound returns with the player, unless a run is paused,
+       and then RESUME turns it on as today. Correct the comment above the listener.
+    When it leaves: nothing new is put on the screen, and a screen that did not belong there no longer opens.
+    NOT IN SCOPE: a real pause in Zen (nothing there can be lost, and no frame runs while the page is hidden), Esc as a
+    way out of Zen or the lobby (EXIT and BACK are on the screen), and what PAUSE does in a 2P race (NEONDRIFT-T37).
+    Nothing in src/game/, src/net/, src/zen/ or src/state/ changes.
+    src/ui/__tests__/pause_scope.test.ts (jsdom; build the Shell as makeShell in shell.test.ts does, and remove each
+    Shell's keydown listener from window after its test) has these exact titles:
+    "NEONDRIFT-T36 the pause screen does not open over Zen, the race picker or the 2P lobby" (after hideForExternal(),
+    call requestPause(), then send Escape and p as keydown on window: onPause never ran, .shell-pause is hidden and
+    isPaused is false),
+    "NEONDRIFT-T36 a race that starts from the picker or the lobby can still be paused" (hideForExternal(), hide(), then
+    requestPause(): onPause ran once and .shell-pause shows),
+    "NEONDRIFT-T36 the shell says it is paused only while the pause screen shows" (false in a run, true after
+    requestPause(), false after RESUME and false after QUIT TO MENU).
+    e2e/zen_release.spec.ts adds "NEONDRIFT-T36 coming back to Zen shows no PAUSED screen and EXIT leads to a working
+    menu" (write that title on one line): enter Zen, make document.hidden true and dispatch visibilitychange, make it
+    false and dispatch it again; .shell-pause is hidden and .zen-overlay is visible. Press Escape: .shell-pause is
+    still hidden. Click .zen-exit: .shell-start is visible. Click .shell-play and wait for __neonDebug.mode to be
+    'playing'. The two tests already in that file stay as they are.
+    INVARIANT solo-pause-routes: in a run, pause opens the PAUSED screen and RESUME goes back into play.
+    INVARIANT race-can-pause: a race that starts from the picker or the lobby can still be paused.
+  acceptance:
+    - claim: "The PAUSED screen does not open over Zen, the VS COMPUTER picker or the 2P lobby, from another app or from Esc or P."
+      proof: "unit test: NEONDRIFT-T36 the pause screen does not open over Zen, the race picker or the 2P lobby"
+    - claim: "The shell answers whether the pause screen is open, so the sound can follow it."
+      proof: "unit test: NEONDRIFT-T36 the shell says it is paused only while the pause screen shows"
+    - claim: "The game is silent in the background, and the sound returns with the player unless a run is paused."
+      proof: "grep: audio.setMuted(document.hidden || shell.isPaused) in src/main.ts"
+    - claim: "A browser test leaves Zen for another app, comes back to Zen with no PAUSED screen, exits and starts a run."
+      proof: "grep: NEONDRIFT-T36 coming back to Zen shows no PAUSED screen and EXIT leads to a working menu in e2e/zen_release.spec.ts"
+    - claim: "invariant:solo-pause-routes in a run, pause still opens the PAUSED screen and RESUME goes back into play."
+      kind: guard
+      proof: "unit test: pause -> resume routes through the pause overlay and back into play"
+    - claim: "invariant:race-can-pause a race that starts from the picker or the lobby can still be paused."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T36 a race that starts from the picker or the lobby can still be paused"
+  rationale: |
+    Roadmap goal 3 (decided): every mode on the start screen works. "Classic, Daily, VS Computer, 2P Race and Zen each
+    start, end and return to the menu."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: answering a message during Zen leads straight back to Zen, not to a PAUSED screen whose QUIT
+    TO MENU gives a menu where PLAY does nothing. A host who leaves the lobby to send the code to a friend hears the race
+    that follows. Today that race is silent from start to finish.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T35 changes pause and quit once a race is on, T34 is
+    about a Zen that fails to load, and T5 only lets go of held keys. No shard names requestPause or externalMode.
+    Settled by lookup: can the pause screen open there? -> yes; requestPause checks only `current`, which hideForExternal
+    leaves null (src/ui/Shell.ts), and both visibilitychange in src/main.ts and Esc or P in onKeyDown call it.
+    Settled by lookup: does QUIT TO MENU end Zen? -> no; onMenu never touches `zen`, and only the EXIT callback clears it.
+    Settled by lookup: does a race turn the sound on again? -> no; setMuted(false) runs in onPlay, onPlayDaily, onResume,
+    onMenu and when the picker or lobby opens, but not in onRacing. T35 adds it only for leaving a race.
+    Settled by lookup: does an existing test change? -> no; shell.test.ts pauses after hide() or on the start screen, the
+    hidden-tab test in e2e/zen_release.spec.ts reads only the speed, and no test expects PAUSED over Zen, the picker or
+    the lobby.
+    Settled by lookup: does it collide with NEONDRIFT-T35, which is in review? -> both edit src/main.ts, in separate hunks:
+    this task edits only the visibilitychange listener. It does not depend on T35.
+    Settled by lookup: does it touch scoring, saved progress or determinism? -> no; no file in src/game/ or src/state/ changes.

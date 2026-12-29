@@ -8,7 +8,7 @@
   #   worker evidence: The filed grep requires both method declarations and intervening prose on one line, which cannot match the TypeScript method declarations.
   # refusal-amendment (NEONDRIFT-T33, run NEONDRIFT-T33-1798497279418, 2026-12-28T23:06:57.704Z): the worker refused criterion 8 [proof-unexecutable-at-head] — proposed re-scope-criteria: repair the criterion's proof so it is executable at HEAD, or re-scope the criterion
   #   worker evidence: The filed grep requires both tuning entries and intervening prose on one line, which cannot match the `AUDIO` property declarations.
-  #   this task is held from dispatch until its record changes; an Architect must make the change above
+  #   this task's record changed on 2026-12-29 by a session for the operator; the refusal above no longer holds it
   status: queued
   attempts: 0
   origin: architect
@@ -51,6 +51,9 @@
        Change both onResult callbacks to a block that keeps the credit line exactly as it is and then calls
        `playRaceEnd(view);`. Write the call to the rule as `raceFanfare(view.result, view.disconnected)` on one line.
        Nothing else in main.ts moves.
+    AMENDED 2026-12-29: decideWinner gives an exact tie to the host, so no live race reports a draw today. The rule and
+    its test still answer one, and changing who wins a tie is NOT IN SCOPE. The two proofs that joined two patterns are
+    now one proof per pattern.
     When it leaves: each fanfare is at most five notes AUDIO.milestoneNoteGap apart, each stopped after
     AUDIO.milestoneStop, so it ends by itself in under a second. It plays once per race because BotRaceUI and
     MpRaceUI already fire onResult once behind their resultFired latch; REMATCH resets that latch, so the next
@@ -79,7 +82,7 @@
       proof: "unit test: NEONDRIFT-T33 a race won at the line plays the win fanfare"
     - claim: "A race lost at the line plays a falling tune of its own."
       proof: "unit test: NEONDRIFT-T33 a race lost at the line plays the falling lose tune"
-    - claim: "A dead heat plays the draw chime."
+    - claim: "The rule answers the draw chime for a dead heat."
       proof: "unit test: NEONDRIFT-T33 a dead heat plays the draw chime"
     - claim: "The race-win fanfare rises, starts on a note no other fanfare starts on, and is shorter than the rank up, so the rarest reward stays the longest sound."
       proof: "unit test: NEONDRIFT-T33 the race-win fanfare rises and is its own, shorter than the rank up"
@@ -87,10 +90,14 @@
       proof: "grep: raceFanfare(view.result, view.disconnected) in src/main.ts"
     - claim: "The race result callbacks in src/main.ts play the race-end sound through the playRaceEnd helper."
       proof: "grep: playRaceEnd(view); in src/main.ts"
-    - claim: "The sound engine has its own race-win and race-lose methods."
-      proof: "grep: playRaceWin(): void in src/audio/AudioEngine.ts and grep: playRaceLose(): void in src/audio/AudioEngine.ts"
-    - claim: "The race notes live in the AUDIO tuning table."
-      proof: "grep: raceWinHz: in src/utils/constants.ts and grep: raceLoseHz: in src/utils/constants.ts"
+    - claim: "The sound engine has its own race-win method."
+      proof: "grep: playRaceWin(): void in src/audio/AudioEngine.ts"
+    - claim: "The sound engine has its own race-lose method."
+      proof: "grep: playRaceLose(): void in src/audio/AudioEngine.ts"
+    - claim: "The race-win notes live in the AUDIO tuning table."
+      proof: "grep: raceWinHz: in src/utils/constants.ts"
+    - claim: "The race-lose notes live in the AUDIO tuning table."
+      proof: "grep: raceLoseHz: in src/utils/constants.ts"
     - claim: "A win because the opponent disconnected, or a race not yet decided, plays no fanfare."
       kind: guard
       proof: "unit test: NEONDRIFT-T33 a win by disconnect or an unfinished race plays no fanfare"

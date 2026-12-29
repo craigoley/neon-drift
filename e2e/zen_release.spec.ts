@@ -33,3 +33,25 @@ for (const [what, leave] of Object.entries(LEAVING)) {
     await expect.poll(() => speed(page), { timeout: 15_000 }).toBeLessThan(atLeaving * 0.7);
   });
 }
+
+test('NEONDRIFT-T36 coming back to Zen shows no PAUSED screen and EXIT leads to a working menu', async ({ page }) => {
+  await boot(page);
+  await page.locator('.shell-zen-open').click();
+  await expect(page.locator('.zen-overlay')).toBeVisible();
+
+  await page.evaluate(LEAVING['the tab is hidden']);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    document.dispatchEvent(new Event('visibilitychange'));
+    Reflect.deleteProperty(document, 'hidden');
+  });
+  await expect(page.locator('.shell-pause')).toBeHidden();
+  await expect(page.locator('.zen-overlay')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.shell-pause')).toBeHidden();
+  await page.locator('.zen-exit').click();
+  await expect(page.locator('.shell-start')).toBeVisible();
+  await page.locator('.shell-play').click();
+  await page.waitForFunction(() => window.__neonDebug?.mode === 'playing');
+});

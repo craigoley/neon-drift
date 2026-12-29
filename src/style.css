@@ -1288,6 +1288,14 @@ body.playing .shell-pause-btn {
   display: block;
 }
 
+body:not(.playing) .race-hud,
+body:not(.playing) .race-progress,
+body:not(.playing) .race-toast,
+body:not(.playing) .bot-race-strip,
+body:not(.playing) .mp-race-strip {
+  visibility: hidden;
+}
+
 .shell-pause-btn:active {
   background: rgba(0, 255, 255, 0.2);
 }

@@ -14,7 +14,7 @@
  * magic. Difficulty is the bot's SKILL only.
  */
 
-import { createGameState, type GameState, GameMode, startRun, update } from '../game/GameState';
+import { createGameState, type GameState, GameMode, Phase, startRun, update } from '../game/GameState';
 import { botIntent, catchUpSkill, createBotState, type BotState } from '../game/Bot';
 import { decideWinner, leadWithDeadband, resultFor, type RaceWinner } from './raceLogic';
 import type { RaceView } from './RaceHud';
@@ -90,6 +90,7 @@ export class BotRace {
    *  the elapsed time, generating the bot's intent each sub-step. */
   tick(playerIntent: InputIntent, realDt: number): void {
     if (!this.racing || !this.playerGame || !this.bot || !this.botState) return;
+    if (this.playerGame.phase === Phase.Paused) return;
     if (!this.finished) {
       this.accumulator += realDt;
       while (this.accumulator >= TIMESTEP) {

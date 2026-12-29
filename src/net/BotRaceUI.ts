@@ -26,7 +26,7 @@ export interface BotRaceUIOptions {
   /** Fired ONCE when the race finishes (with the final view) — for the PROG-1 win
    *  credit award. */
   onResult?: (view: RaceView) => void;
-  /** Leave a finished race → tear down (close, reset game, show menu). */
+  /** Leave the race, reset the game and show the menu. */
   onLeaveRace?: () => void;
   /** Backed out before racing. */
   onExit: () => void;
@@ -64,7 +64,7 @@ const TIERS: ReadonlyArray<BotTier> = [
   { id: 'hard', label: 'HARD', phrases: ['sees far', 'clean dodges', 'no mercy'] },
 ];
 
-export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): void {
+export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () => void {
   const root = el('div', PANEL);
   root.className = 'bot-race-ui';
   // All-caps to match the menu tile "VS COMPUTER" + the shell's uppercase titles (audit #191, F13).
@@ -148,4 +148,5 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): voi
     root.remove();
     opts.onExit();
   });
+  return leaveRace;
 }

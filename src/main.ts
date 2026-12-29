@@ -34,6 +34,7 @@ import { ScreenFx } from './rendering/ScreenFx';
 import { HUD } from './rendering/HUD';
 import { DebugOverlay } from './rendering/DebugOverlay';
 import { Shell } from './ui/Shell';
+import { openMode, ZEN_LOAD_FAILED_TEXT } from './ui/modeLoad';
 import { orStartupNotice } from './ui/startupNotice';
 import { LeaderboardStore, type RunPlacement } from './state/Leaderboard';
 import { DailyStore, type DailyResult } from './state/DailyStore';
@@ -478,7 +479,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
   onZen: () => {
     const carId = resolvePlayCarId();
     const glow = cosmeticById(progress.getEquipped('glow'))?.color ?? null;
-    void import('./zen/ZenSession').then(({ ZenSession }) => {
+    void openMode(() => import('./zen/ZenSession'), ({ ZenSession }) => {
       scene.setSharpness(sharpness.enterZen());
       zen = new ZenSession({
         // A FRESH world each time you ENTER Zen (playSeed = a random u32), so there's always something
@@ -501,7 +502,8 @@ const shell = new Shell(app, settings, leaderboard, audio, {
           shell.showStart();
         },
       });
-    });
+    },
+    () => shell.showStart(ZEN_LOAD_FAILED_TEXT));
   },
   credits: () => progress.getCredits(), // PROG-1 balance readout (start + WIPEOUT)
   // PROG-1 PR2 STORE: live data + spend/equip actions. Buying a car adds it to the

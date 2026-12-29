@@ -303,6 +303,17 @@ body,
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
 }
 
+.shell-start-notice {
+  margin: 0;
+  max-width: 22em;
+  font-size: clamp(13px, 3.4vw, 18px);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
 .shell-wipeout {
   color: #ff00ff;
   text-shadow:

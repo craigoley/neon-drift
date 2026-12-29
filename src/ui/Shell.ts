@@ -231,6 +231,8 @@ export class Shell {
 
   // Dynamic nodes.
   private readonly startBest: HTMLElement;
+  private readonly startTagline: HTMLElement;
+  private readonly startNotice: HTMLElement;
   private readonly crashScoreEl: HTMLElement;
   private readonly crashComboEl: HTMLElement;
   private readonly crashPlacementEl: HTMLElement;
@@ -307,6 +309,8 @@ export class Shell {
 
     // Cache nodes that update at runtime.
     this.startBest = this.startScreen.querySelector('.shell-best')!;
+    this.startTagline = this.startScreen.querySelector('.shell-tagline')!;
+    this.startNotice = this.startScreen.querySelector('.shell-start-notice')!;
     this.startCreditsEl = this.startScreen.querySelector('.shell-credits')!;
     this.crashCreditsEl = this.crashScreen.querySelector('.shell-crash-credits')!;
     this.storeBalanceEl = this.storeScreen.querySelector('.shell-store-balance')!;
@@ -381,11 +385,18 @@ export class Shell {
 
   // --- public screen transitions ----------------------------------------
 
-  showStart(): void {
+  showStart(notice = ''): void {
     this.externalMode = false; // leaving any parallel system (Zen) → normal menu
     this.startBest.textContent = this.bestLine(this.leaderboard.bestRun());
     this.renderCredits(this.startCreditsEl, 0);
     this.go('start');
+    this.renderStartNotice(notice);
+  }
+
+  private renderStartNotice(text: string): void {
+    this.startNotice.textContent = text;
+    this.startNotice.style.display = text ? '' : 'none';
+    this.startTagline.style.display = text ? 'none' : '';
   }
 
   /** Render a credit readout: the balance, plus an optional "+N earned" prefix. */
@@ -509,6 +520,7 @@ export class Shell {
     const prev = this.current;
     this.current = screen;
     this.startScreen.style.display = screen === 'start' ? 'flex' : 'none';
+    if (screen !== 'start') this.renderStartNotice('');
     this.settingsScreen.style.display = screen === 'settings' ? 'flex' : 'none';
     this.carScreen.style.display = screen === 'carpicker' ? 'flex' : 'none';
     this.missionsScreen.style.display = screen === 'missions' ? 'flex' : 'none';
@@ -617,6 +629,7 @@ export class Shell {
       // HEADER: identity + a one-line "what is this" (FTUE) + the two live readouts.
       `<h1 class="shell-title">NEON DRIFT</h1>` +
       `<p class="shell-tagline">A synthwave endless racer — weave through traffic and chase the neon horizon.</p>` +
+      `<p class="shell-start-notice" role="alert" style="display:none"></p>` +
       `<p class="shell-best"></p>` +
       `<p class="shell-credits"></p>` +
       // PRIMARY: the one dominant action.

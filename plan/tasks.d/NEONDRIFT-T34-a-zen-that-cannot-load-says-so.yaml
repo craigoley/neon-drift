@@ -1,0 +1,104 @@
+- id: NEONDRIFT-T34
+  title: "Zen: when Zen can't load, the player is back on the menu with a plain sentence, not a screen with no buttons"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one failure path across a new loader in src/ui, the start screen and the Zen callback in src/main.ts (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/modeLoad.ts
+    - src/ui/Shell.ts
+    - src/ui/__tests__/mode_load.test.ts
+    - src/style.css
+    - src/main.ts
+    - e2e/menu.spec.ts
+  design: |
+    Zen is the one mode whose code is fetched when the player taps it. The ZEN tile in src/ui/Shell.ts first calls
+    hideForExternal(), which hides every menu screen, and then onZen in src/main.ts runs
+    `void import('./zen/ZenSession').then(({ ZenSession }) => { ... })` with no catch. When that fetch fails, nothing
+    brings the menu back: the scene keeps moving with no menu, no text and no button, and a phone player has to know
+    to reload. It fails when the phone has lost its signal, and when a new version was deployed while the page was
+    open and the old file is gone.
+    1. New module src/ui/modeLoad.ts (no DOM, no three) exports
+       `ZEN_LOAD_FAILED_TEXT = "Zen couldn't load. Check your connection, then reload the page."` and
+       `openMode<T>(load: () => Promise<T>, start: (mod: T) => void, onFail: () => void): Promise<void>`. It awaits
+       load(). If load rejects it logs the error with console.error, calls onFail once and returns without calling
+       start. Otherwise it calls start(mod). Only a failed load is caught: an error thrown by start still
+       surfaces, as today.
+    2. src/ui/Shell.ts:
+       a. buildStart adds `<p class="shell-start-notice" role="alert" style="display:none"></p>` directly after the
+          .shell-tagline line.
+       b. A private renderStartNotice(text: string) sets the text, shows the notice only when text is not empty, and
+          hides .shell-tagline while the notice shows, so the menu does not grow and still fits a short window.
+       c. `showStart(notice = ''): void` calls renderStartNotice(notice) and is otherwise as today. Every existing
+          caller passes nothing.
+       d. go(screen) calls renderStartNotice('') when screen is not 'start'.
+    3. src/style.css: a .shell-start-notice rule after .shell-tagline with the same margin, max-width, font size, line
+       height and shadow, weight 700 and colour #ffffff. Not orange or red, which mean danger on the road.
+    4. src/main.ts, only in onZen: replace the import(...).then(...) with
+       `void openMode(() => import('./zen/ZenSession'), ({ ZenSession }) => { ...the same body... },` and, on its own
+       line, `() => shell.showStart(ZEN_LOAD_FAILED_TEXT));`. The body does not change. scene.setSharpness(
+       sharpness.enterZen()) stays inside it, so a failed load leaves the sharpness alone.
+    When it leaves: the notice goes, and the tagline returns, as soon as the player opens a page or a mode or starts a
+    run, because go() clears it, and any later showStart() without a notice clears it too. It has no timer, because a
+    player must have time to read it, and no animation, so less motion needs nothing. It is text, so a player with
+    sound off gets it too.
+    Not in scope: a loading message while Zen is being fetched, and the ?mp=1 connection test, which is not on the
+    start screen. Nothing in src/game/, src/zen/, src/net/ or src/state/ changes.
+    src/ui/__tests__/mode_load.test.ts (jsdom; build the Shell as makeShell in shell.test.ts does) has these titles:
+    "NEONDRIFT-T34 a mode that fails to load never starts and reports it once",
+    "NEONDRIFT-T34 a mode that loads starts with its module and reports nothing",
+    "NEONDRIFT-T34 the start screen shows the notice in place of the tagline" (after hideForExternal() and then
+    showStart(ZEN_LOAD_FAILED_TEXT), the start screen and the notice show and the tagline is hidden),
+    "NEONDRIFT-T34 the notice leaves when the player opens a page or starts a run" (open SCORES and come back: no
+    notice, tagline shown; show it again and press PLAY: the notice is empty and hidden),
+    "NEONDRIFT-T34 an ordinary start screen shows the tagline and no notice".
+    e2e/menu.spec.ts adds "NEONDRIFT-T34 a Zen that cannot load returns to the menu with a message": abort
+    '**/zen/ZenSession.ts*' with page.route after boot, tap .shell-zen-open, expect .shell-start and
+    .shell-start-notice to be visible and the notice to say "couldn't load", then press .shell-play and expect
+    body.playing. Do not assert an empty console there: the aborted request logs an error.
+    INVARIANT zen-opens-as-before: when its code loads, Zen starts exactly as today.
+    INVARIANT plain-start-screen: a start screen with nothing to report shows the tagline and no notice.
+  acceptance:
+    - claim: "A mode whose code fails to load never starts, and the failure is reported once."
+      proof: "unit test: NEONDRIFT-T34 a mode that fails to load never starts and reports it once"
+    - claim: "The start screen comes back with the sentence in place of the tagline."
+      proof: "unit test: NEONDRIFT-T34 the start screen shows the notice in place of the tagline"
+    - claim: "The sentence leaves when the player opens a page or starts a run."
+      proof: "unit test: NEONDRIFT-T34 the notice leaves when the player opens a page or starts a run"
+    - claim: "onZen in src/main.ts loads Zen through openMode, so the failure path reaches the game and not only the test."
+      proof: "grep: void openMode( in src/main.ts"
+    - claim: "A failed Zen load brings the player back to the start screen with the sentence."
+      proof: "grep: shell.showStart(ZEN_LOAD_FAILED_TEXT) in src/main.ts"
+    - claim: "A browser test blocks the Zen code and finds the menu, the sentence and a working PLAY button."
+      proof: "grep: NEONDRIFT-T34 a Zen that cannot load returns to the menu with a message in e2e/menu.spec.ts"
+    - claim: "invariant:zen-opens-as-before a mode that loads starts with its module and reports nothing."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T34 a mode that loads starts with its module and reports nothing"
+    - claim: "invariant:plain-start-screen an ordinary start screen shows the tagline and no notice."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T34 an ordinary start screen shows the tagline and no notice"
+  rationale: |
+    Roadmap goal 2 (decided): it always opens and always says what is wrong. "A device that cannot run the game, or a
+    mode that cannot connect, gets a plain sentence and a way back. It never gets a blank screen."
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: tapping ZEN without a signal, or in a page left open across an update, brings the menu
+    back with "Zen couldn't load. Check your connection, then reload the page." Every other mode is still one tap
+    away. Today the menu vanishes and nothing replaces it.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T3 covers only a device without WebGL
+    (src/ui/startupNotice.ts), T13 and T27 change Zen after it has loaded, and no shard names a failed load.
+    Settled by lookup: does anything catch the failure today? -> no; src/main.ts has no catch on the import, and
+    no file listens for vite:preloadError or unhandledrejection.
+    Settled by lookup: is there any way out today? -> only by keyboard; Esc opens the pause screen because no shell screen
+    is shown, and QUIT TO MENU there returns. The pause button is hidden, because hideForExternal keeps body.playing off.
+    Settled by lookup: does the 2P lobby already do this? -> yes; src/net/connectionStatus.ts gives a sentence per
+    failure and the lobby keeps BACK.
+    Settled by lookup: does an existing test change? -> no; no test or e2e spec reads .shell-tagline, every showStart
+    call in the tests passes no argument, and the start screen looks the same when there is no notice, so its
+    visual baseline stays.
+    Settled by lookup: does it collide with NEONDRIFT-T35? -> both edit src/main.ts and src/style.css, in separate
+    hunks: this task edits only onZen and its import, and adds one rule beside .shell-tagline. Neither depends on the other.

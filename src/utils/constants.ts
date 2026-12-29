@@ -2911,6 +2911,10 @@ export const AUDIO = {
   shieldSaveHz: [1320, 990, 1320, 1760] as readonly number[],
   /** Climbing a rank is the rarest run reward: the longest fanfare starts on C5, below the other racing fanfares. */
   rankUpHz: [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5, 1318.51] as readonly number[],
+  /** Race win: five rising notes on D, with a distinct opening and fewer notes than the rank up. */
+  raceWinHz: [587.33, 739.99, 880, 1174.66, 1479.98] as readonly number[],
+  /** Race loss: four falling notes for a soft consolation. */
+  raceLoseHz: [659.25, 587.33, 523.25, 440] as readonly number[],
   milestoneGain: 0.16,
   milestoneNoteGap: 0.085,
   milestoneDecay: 0.2,

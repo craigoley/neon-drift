@@ -68,6 +68,7 @@ import { isBigMilestone } from './utils/milestoneMoment';
 import { bestToBeat, crossedBest } from './utils/newBest';
 import { objectiveDoneText } from './utils/objectiveDone';
 import { pickupMoment, SHIELD_SAVED_TEXT } from './utils/pickupMoment';
+import { raceFanfare, type RaceFanfare } from './utils/raceFanfare';
 import { wipeoutFanfare } from './utils/wipeoutFanfare';
 import {
   BIOMES,
@@ -345,6 +346,14 @@ function setupRunGhost(mode: GameMode, defaultSeed: number): number {
   return liveSeed;
 }
 
+const playRaceEnd = (view: { result: RaceFanfare | null; disconnected: boolean }): void => {
+  if (!audio.started) return;
+  const end = raceFanfare(view.result, view.disconnected);
+  if (end === 'win') audio.playRaceWin();
+  else if (end === 'lose') audio.playRaceLose();
+  else if (end === 'draw') audio.playMilestone();
+};
+
 const shell = new Shell(app, settings, leaderboard, audio, {
   isTouch,
   shareUrl: canonicalUrl,
@@ -409,7 +418,10 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         if (audio.started) audio.playCrash();
       },
       // PROG-1: award credits once on the race result (win bonus, else consolation).
-      onResult: (view) => progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation),
+      onResult: (view) => {
+        progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation);
+        playRaceEnd(view);
+      },
       // Race over (finish or disconnect) → tear down cleanly + back to the menu.
       onLeaveRace: () => {
         mpRace = null;
@@ -446,7 +458,10 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         if (audio.started) audio.playCrash();
       },
       // PROG-1: award credits once on the race result (win bonus, else consolation).
-      onResult: (view) => progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation),
+      onResult: (view) => {
+        progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation);
+        playRaceEnd(view);
+      },
       // Race over → tear down cleanly + back to the menu.
       onLeaveRace: () => {
         botRace = null;

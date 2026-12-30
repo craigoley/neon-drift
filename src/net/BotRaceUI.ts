@@ -23,9 +23,8 @@ export interface BotRaceUIOptions {
   onRacing: (race: BotRace) => void;
   /** The PLAYER took a crash-slowdown — for a crash cue (flash/thump). */
   onLocalCrash?: () => void;
-  /** Fired ONCE when the race finishes (with the final view) — for the PROG-1 win
-   *  credit award. */
-  onResult?: (view: RaceView) => void;
+  /** Fired once per finish. The caller can display the credits it awarded. */
+  onResult?: (view: RaceView, showCredits: RaceHud['showCredits']) => void;
   /** Leave the race, reset the game and show the menu. */
   onLeaveRace?: () => void;
   /** Backed out before racing. */
@@ -101,7 +100,7 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
         raceHud.render(v);
         if (v.finished && !resultFired) {
           resultFired = true;
-          opts.onResult?.(v);
+          opts.onResult?.(v, raceHud.showCredits.bind(raceHud));
         }
       },
       onLeadChange: (localLeads) => raceHud.flashLead(localLeads),

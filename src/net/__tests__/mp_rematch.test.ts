@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createGameState } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
-import { MP_RACE, NET, TIMESTEP } from '../../utils/constants';
-import type { MpRace, MpRaceView } from '../MpRace';
-import { mountMpRaceUI } from '../MpRaceUI';
+import { CREDITS, MP_RACE, NET, TIMESTEP } from '../../utils/constants';
+import type { MpRace } from '../MpRace';
+import { mountMpRaceUI, type MpRaceUIOptions } from '../MpRaceUI';
 
 class Channel {
   readyState: RTCDataChannelState = 'open';
@@ -50,7 +50,7 @@ function phone(carId: string) {
   const intent = createIntent();
   const rounds: MpRace[] = [];
   const startDistances: (number | undefined)[][] = [];
-  const onResult = vi.fn<(view: MpRaceView) => void>();
+  const onResult = vi.fn<NonNullable<MpRaceUIOptions['onResult']>>();
   const onLeaveRace = vi.fn();
   cleanups.push(mountMpRaceUI(root, {
     game, localCarId: carId, onResult, onLeaveRace, onExit: vi.fn(),
@@ -150,6 +150,41 @@ afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('NEONDRIFT-T57 the card of a 2P race shows the credits too', () => {
+  const { host, join, advance, finish } = pair();
+  for (const [driver, initialBalance] of [[host, 290], [join, 200]] as const) {
+    let balance: number = initialBalance;
+    driver.onResult.mockImplementation((view, showCredits) => {
+      const earned = view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation;
+      balance += earned;
+      showCredits(earned, balance);
+    });
+  }
+  const hostCredits = host.card.querySelector<HTMLElement>('.race-credits')!;
+  const joinCredits = join.card.querySelector<HTMLElement>('.race-credits')!;
+
+  finish();
+  expect(hostCredits.textContent).toBe('+50 credits · 340 total');
+  expect(joinCredits.textContent).toBe('+10 credits · 210 total');
+  for (const [driver, credits] of [[host, hostCredits], [join, joinCredits]] as const) {
+    expect(driver.card.style.display).toBe('flex');
+    expect(credits.hidden).toBe(false);
+    driver.rematch.click();
+  }
+
+  advance(ticksPerSecond, () => host.rounds.length === 2 && join.rounds.length === 2);
+  expect(host.card.style.display).toBe('none');
+  expect(join.card.style.display).toBe('none');
+  finish('join');
+  expect(hostCredits.textContent).toBe('+10 credits · 350 total');
+  expect(joinCredits.textContent).toBe('+50 credits · 260 total');
+  for (const [driver, credits] of [[host, hostCredits], [join, joinCredits]] as const) {
+    expect(driver.card.style.display).toBe('flex');
+    expect(credits.hidden).toBe(false);
+    expect(driver.onResult).toHaveBeenCalledTimes(2);
+  }
 });
 
 it('NEONDRIFT-T48 both players tap REMATCH and the same new race starts on both phones', { timeout: 20_000 }, () => {

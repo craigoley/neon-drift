@@ -23,9 +23,8 @@ export interface MpRaceUIOptions {
   onRacing: (race: MpRace) => void;
   /** The local car took an MP crash-slowdown — for a crash cue (flash/thump). */
   onLocalCrash?: () => void;
-  /** Fired ONCE when the race finishes (with the final view) — for the PROG-1 win
-   *  credit award. */
-  onResult?: (view: MpRaceView) => void;
+  /** Fired once per finish. The caller can display the credits it awarded. */
+  onResult?: (view: MpRaceView, showCredits: RaceHud['showCredits']) => void;
   /** Leave the race, reset the game and show the menu. */
   onLeaveRace?: () => void;
   /** Called when the user backs out before racing. */
@@ -155,7 +154,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
           raceHud.render(v);
           if (v.finished && !resultFired) {
             resultFired = true;
-            opts.onResult?.(v);
+            opts.onResult?.(v, raceHud.showCredits.bind(raceHud));
           }
         },
         onLeadChange: (localLeads) => {

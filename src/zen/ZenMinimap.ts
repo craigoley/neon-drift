@@ -22,6 +22,7 @@ import {
   type TypedNearest,
 } from './ZenMinimapModel';
 import { createZenBiomeState } from './ZenBiome';
+import { zenEdge } from './ZenEdges';
 import { LANDMARK_TUNNEL } from './ZenLandmarkModel';
 
 export class ZenMinimap {
@@ -62,7 +63,7 @@ export class ZenMinimap {
     this.canvas.width = this.size * this.dpr;
     this.canvas.height = this.size * this.dpr;
     this.canvas.style.cssText =
-      `position:absolute;top:${ZEN_MINIMAP.margin}px;right:${ZEN_MINIMAP.margin}px;` +
+      `position:absolute;${zenEdge('top', ZEN_MINIMAP.margin)}${zenEdge('right', ZEN_MINIMAP.margin)}` +
       `width:${this.size}px;height:${this.size}px;opacity:${ZEN_MINIMAP.opacity};` +
       `pointer-events:none;`;
     this.ctx = this.canvas.getContext('2d')!;

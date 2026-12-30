@@ -74,6 +74,7 @@ import { bestToBeat, crossedBest } from './utils/newBest';
 import { objectiveDoneText } from './utils/objectiveDone';
 import { pickupMoment, SHIELD_SAVED_TEXT } from './utils/pickupMoment';
 import { raceFanfare, type RaceFanfare } from './utils/raceFanfare';
+import { slowMoStarted, slowMoState } from './utils/slowMoState';
 import { startGridShift } from './utils/startGrid';
 import { wipeoutFanfare } from './utils/wipeoutFanfare';
 import {
@@ -722,6 +723,7 @@ let accumulator = 0;
 let prevPhase = game.phase;
 let roadCueFrom = 0;
 let slowmo = 0;
+let prevSlowMoTimer = game.powerups.effects.slowMoTimer;
 let ready = false; // flips true after the first rendered frame (test hook)
 const NO_UNLOCKS: string[] = [];
 
@@ -857,6 +859,10 @@ function frame(now: number): void {
     // playing; here there are no sub-steps to do so.)
     controls.intent.deploySlowMo = false;
   }
+  controls.showSlowMo(slowMoState(game.powerups.effects));
+  const slowMoTimer = game.powerups.effects.slowMoTimer;
+  const didStartSlowMo = slowMoStarted(prevSlowMoTimer, slowMoTimer);
+  prevSlowMoTimer = slowMoTimer;
   if (moments) {
     nearMisses = moments.nearMisses;
     nearMissClosest = moments.nearMissClosest;
@@ -919,6 +925,10 @@ function frame(now: number): void {
     screenFx.flashCrash();
     scene.addShake(SLALOM_FX.missShake);
     hud.showNearMiss(`MISS · ${game.lives} LEFT`);
+  }
+  if (didStartSlowMo) {
+    screenFx.pulsePickup(cssHex(POWERUP_DEFS[PowerupKind.SlowMo].color));
+    if (audio.started) audio.playSlowMo();
   }
   // Powerup collection juice: a screen glow in the pickup's colour. A shield
   // absorbing a crash flashes the shield colour ("saved!").

@@ -13,6 +13,7 @@
 
 import { clamp } from '../utils/math';
 import { TOUCH } from '../utils/constants';
+import type { SlowMoState } from '../utils/slowMoState';
 import { createIntent, type InputIntent } from '../game/Input';
 
 export class Controls {
@@ -30,6 +31,7 @@ export class Controls {
   private touchSteer = 0;
   private steerTouchId: number | null = null;
   private steerOriginX = 0;
+  private slowMoButton: HTMLButtonElement | null = null;
 
   attachKeyboard(target: Window): void {
     target.addEventListener('keydown', (e) => this.onKey(e, true));
@@ -93,6 +95,7 @@ export class Controls {
 
     const btn = document.createElement('button');
     btn.className = 'touch-slowmo';
+    btn.dataset.state = 'empty';
     btn.textContent = 'SLOW-MO';
     btn.setAttribute('aria-label', 'deploy slow-mo');
     // Each tap is its own rising edge → arms one deploy. The sim consumes it and
@@ -106,6 +109,12 @@ export class Controls {
       { passive: false },
     );
     uiParent.appendChild(btn);
+    this.slowMoButton = btn;
+  }
+
+  showSlowMo(state: SlowMoState): void {
+    const button = this.slowMoButton;
+    if (button && button.dataset.state !== state) button.dataset.state = state;
   }
 
   private onTouchStart(e: TouchEvent): void {

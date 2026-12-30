@@ -95,3 +95,34 @@ it('NEONDRIFT-T35 quitting a 2P race clears its HUD and leaves once', () => {
   expect(onLeaveRace).toHaveBeenCalledTimes(1);
   expect(onResult).not.toHaveBeenCalled();
 });
+
+it('NEONDRIFT-T70 leaving closes a picker or lobby with no race yet', () => {
+  const hud = '.race-hud, .race-progress, .race-toast, .race-result, .bot-race-strip, .mp-race-strip';
+  for (const [mount, panel] of [
+    [mountBotRaceUI, '.bot-race-ui'],
+    [mountMpRaceUI, '.mp-race-ui'],
+  ] as const) {
+    const onLeaveRace = vi.fn();
+    const onRacing = vi.fn();
+    const onResult = vi.fn();
+    const leave = mount(document.body, {
+      game: createGameState(SEED),
+      localCarId: 'pulse',
+      botCarId: 'vapor',
+      makeSeed: () => SEED,
+      onRacing,
+      onResult,
+      onLeaveRace,
+      onExit: vi.fn(),
+    });
+    expect(document.querySelector(panel)).not.toBeNull();
+    expect(document.querySelectorAll(hud)).toHaveLength(5);
+
+    leave();
+    expect(document.querySelector(panel)).toBeNull();
+    expect(document.querySelector(hud)).toBeNull();
+    expect(onLeaveRace).toHaveBeenCalledOnce();
+    expect(onRacing).not.toHaveBeenCalled();
+    expect(onResult).not.toHaveBeenCalled();
+  }
+});

@@ -17,6 +17,10 @@ import {
 } from './ZenLandmarkModel';
 import type { ZenVehicle } from './ZenVehicle';
 
+export function warpFadeColor(lessMotion: boolean): string {
+  return lessMotion ? ZEN_SECRET.lessMotionFadeColor : ZEN_SECRET.fadeColor;
+}
+
 /** The savable world-position state of the car (everything that defines "where I am"). */
 export interface VehicleSnapshot {
   x: number;

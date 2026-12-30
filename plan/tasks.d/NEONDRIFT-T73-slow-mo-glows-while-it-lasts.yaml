@@ -1,0 +1,91 @@
+- id: NEONDRIFT-T73
+  title: "A green glow at the screen edge lasts as long as the slow-mo"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one glow whose strength, style and clock must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/fxOpacity.ts
+    - src/rendering/ScreenFx.ts
+    - src/utils/constants.ts
+    - src/main.ts
+    - src/style.css
+    - src/rendering/__tests__/slow_mo_glow.test.ts
+  design: |
+    Slow-mo lasts 3.5 seconds. It starts with a glow of 0.3 seconds, and then the picture looks as it always does. The music
+    sinks under water for the whole time, but a player without sound has only the small number in a chip at the top. The end
+    comes without a sign, and the road is at full speed again.
+    1. src/utils/constants.ts, in JUICE, each with a doc comment: `slowMoGlowPeak: 0.3` (opacity while slow-mo runs, no higher
+       than lessMotionFxPeak) and `slowMoGlowFade: 0.6` (the last seconds of slow-mo in which the glow fades away).
+    2. src/rendering/fxOpacity.ts, pure: `slowMoGlow(timeLeft: number, lessMotion: boolean): number`. It is fxOpacity() with the
+       time left limited to slowMoGlowFade, slowMoGlowFade as the duration and slowMoGlowPeak as the peak. So it is steady,
+       then falls to 0 exactly when slow-mo ends.
+    3. src/rendering/ScreenFx.ts: a fourth element `fx-slowmo`, first in the parent, so the short pulses draw over it. Its
+       color is cssHex(POWERUP_DEFS.slowmo.color). `showSlowMo(timeLeft: number): void` sets its opacity from slowMoGlow, and
+       writes only when the value differs from the last one. update() does not touch it.
+    4. src/style.css: add `.fx-slowmo` to the rule that the other three share, and give it
+       `box-shadow: inset 0 0 70px 14px currentColor`. It hugs the edge like .fx-edge and stays off the car and the road ahead.
+       No transition and no animation.
+    5. src/main.ts, in frame() right after `prevSlowMoTimer = slowMoTimer;`:
+       `screenFx.showSlowMo(game.phase === Phase.Playing ? slowMoTimer : 0);`. This covers a solo run, a Daily and both races.
+    When it leaves: it fades in the last 0.6 seconds of slow-mo and is gone in the frame in which the speed comes back. A crash, a
+    pause and the menu take it away at once, and it is back after RESUME if slow-mo still has time left. If a race ends during
+    slow-mo, the result card covers the picture, and MENU and REMATCH both start with an empty timer.
+    NOT IN SCOPE: how long or how strong slow-mo is, its button, chip and start sound, a sound at the end, the other pickups, the
+    rival's slow-mo, the short slow moment after a close pass, Zen, the 3D scene, and anything in src/game/.
+    src/rendering/__tests__/slow_mo_glow.test.ts (jsdom, with window.matchMedia stubbed), exact titles:
+    "NEONDRIFT-T73 the glow holds through slow-mo and fades out as it ends" (spend a charge with deploySlowMo and step
+    tickEffects: the peak at the start and half way, lower in each step of the last 0.6 s, and 0 in the step that ends it),
+    "NEONDRIFT-T73 the glow never blinks and is as soft as less motion asks" (over a whole slow-mo it never rises, it is the same
+    with and without the setting, and never above lessMotionFxPeak),
+    "NEONDRIFT-T73 the screen edge carries the glow and lets it go" (the element has the slow-mo color, showSlowMo sets its
+    opacity, showSlowMo(0) sets 0, and update() leaves it alone while a pickup glow fades over it).
+    INVARIANT effects-as-before: the glow of a close pass and of a pickup and the crash flash fade as before.
+    INVARIANT soft-with-less-motion: with less motion no other effect is brighter than the cap.
+  acceptance:
+    - claim: "The glow holds for as long as slow-mo runs and fades away as it ends."
+      proof: "unit test: NEONDRIFT-T73 the glow holds through slow-mo and fades out as it ends"
+    - claim: "The glow never blinks, and players who ask for less motion get it no brighter than their cap."
+      proof: "unit test: NEONDRIFT-T73 the glow never blinks and is as soft as less motion asks"
+    - claim: "The screen edge shows the glow in the color of slow-mo and lets it go."
+      proof: "unit test: NEONDRIFT-T73 the screen edge carries the glow and lets it go"
+    - claim: "The game feeds the glow on every frame of a run, and a crash, a pause or the menu ends it."
+      proof: "grep: screenFx.showSlowMo(game.phase === Phase.Playing ? slowMoTimer : 0) in src/main.ts"
+    - claim: "The style sheet draws the glow at the edge of the screen."
+      proof: "grep: .fx-slowmo in src/style.css"
+    - claim: "invariant:effects-as-before the glow of a close pass and of a pickup and the crash flash fade as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T18 without the setting every effect fades as before"
+    - claim: "invariant:soft-with-less-motion with less motion no other effect is brighter than the cap."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T18 with less motion no screen effect is brighter than the cap"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something." and "Players who asked for less motion or no sound still see
+    everything that happened." Slow-mo is the one thing a player chooses to do besides steering. Its sound lasts as long as it
+    does, and its look does not.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after SLOW-MO the edge of the screen stays softly green while the world is slow. It fades in the
+    last half second, so the player sees the speed coming back without looking up at the chip.
+    Settled by lookup: is this already filed or built? -> no; T61 gave slow-mo a start: a glow of JUICE.pickupFlash (0.3 s), a
+    tone and a filled touch button. No shard changes the picture while it runs or as it ends.
+    Settled by lookup: what shows slow-mo today? -> the chip counts down (syncPowerups in src/rendering/HUD.ts), the touch button
+    is filled, and the music is muffled (MUSIC.cutoff.slowMo). On a keyboard there is no button.
+    Settled by lookup: is the time left real time? -> yes; tickEffects() in src/game/Powerups.ts takes real seconds off
+    slowMoTimer, so 0.6 is 0.6 seconds for the player whatever the car.
+    Settled by lookup: does it follow the setting for less motion? -> yes; it is under the cap of fxOpacity() for everyone, and
+    has no flash of its own.
+    Settled by lookup: is green right? -> it is the color of the slow-mo pickup and chip. Orange and red stay for danger.
+    Settled by lookup: does it cover the car, the traffic or a message? -> no; it is an inner edge of the size that .fx-edge has,
+    and the menus lie above it.
+    Settled by lookup: does it touch the seed, recorded runs, scoring or saved progress? -> no; it only reads the timer.
+    Settled by lookup: is a goal before 8 open? -> goal 1 has #420 (T70), goal 3 has #421 (T71) and goal 6 has NEONDRIFT-T72.
+    Settled by lookup: which existing tests change? -> none; no test in src/ or e2e/ names ScreenFx or its elements, fxOpacity()
+    stays as it is, and no saved picture shows a run.
+    Settled by lookup: does it collide with open work? -> #420 and #421 edit src/main.ts in other lines. NEONDRIFT-T72 also edits
+    src/main.ts and src/style.css, in other lines. None depends on another.
+    Not settled by lookup: whether 0.3 is bright enough on a phone in daylight. Nothing was tried on a phone.

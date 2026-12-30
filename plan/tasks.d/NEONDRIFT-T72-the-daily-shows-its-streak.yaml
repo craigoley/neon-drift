@@ -1,0 +1,106 @@
+- id: NEONDRIFT-T72
+  title: "The Daily shows how many days in a row the player has kept"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one streak that the store, the Daily screen and WIPEOUT must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/state/DailyStore.ts
+    - src/ui/streakLine.ts
+    - src/ui/Shell.ts
+    - src/main.ts
+    - src/style.css
+    - src/state/__tests__/daily_store.test.ts
+    - src/ui/__tests__/daily_streak.test.ts
+    - e2e/screens.spec.ts
+  design: |
+    The game counts the days in a row on which a player finished a Daily run, keeps the count on the device and pays more
+    credits for a longer one. No screen shows it. The player can't know that a streak stands, or that tomorrow would add to it.
+    1. src/state/DailyStore.ts: `streak(dateKey: number): number` gives the streak that still stands on that day. That is the
+       saved streak when streakDateKey is that day or the day before it (isConsecutiveDay), else 0. It reads and saves nothing new.
+    2. src/ui/streakLine.ts, pure: `streakLine(streak: number, playedToday: boolean): string`. With DAY as "tomorrow" when today
+       is played and "today" when it is not:
+       a. a streak of 0 or less gives an empty string,
+       b. a streak of 1 gives "Play DAY to make it 2 days in a row",
+       c. a longer one, for example 3, gives "3 days in a row · play DAY to make it 4".
+    3. src/ui/Shell.ts:
+       a. DailyPanel gets an optional `streak?: () => number`. Without it the streak is 0.
+       b. buildDaily(): a line `<p class="shell-daily-streak"></p>` right after .shell-daily-today. renderDaily() fills it with
+          streakLine and sets display none when it is empty, so the screen of a new player and its saved picture do not change.
+       c. renderPlacement(), in the branch for a Daily run: `target = streakLine(daily.streak, true)`. This uses the line that
+          names the next rank after a Classic run (.shell-crash-target), which is empty after a Daily run today.
+    4. src/main.ts, in the `daily` panel: `streak: () => daily.streak(dailyDateKey(new Date())),`.
+    5. src/style.css: add `.shell-daily-streak` to the rule that .shell-crash-target and .shell-crash-next share.
+    When it leaves: the line belongs to its screen and goes with it. A Classic WIPEOUT after a Daily one shows the next rank or
+    nothing. After a missed day the Daily screen shows no streak. Nothing moves or blinks, and nothing is drawn during a run.
+    NOT IN SCOPE: the credits a streak pays, what is saved, the DAILY tile on the start screen, reminders, the badge and the NEXT
+    line of WIPEOUT, sounds, and anything in src/game/.
+    src/state/__tests__/daily_store.test.ts, added to the existing tests, exact title:
+    "NEONDRIFT-T72 the streak stands today and the day after and is gone after a missed day" (also over New Year, from a store
+    that was opened again, and 0 for a new player and for saved data without a streak).
+    src/ui/__tests__/daily_streak.test.ts (jsdom; build the Shell as makeShell in shell.test.ts does, with a DailyStore(null)),
+    exact titles:
+    "NEONDRIFT-T72 the streak line says how many days and what the next one makes" (0, 1 and 3, each played and not played today),
+    "NEONDRIFT-T72 the Daily screen shows the streak and what today or tomorrow adds" (played yesterday, then today, and hidden
+    when there is no streak),
+    "NEONDRIFT-T72 WIPEOUT after a Daily run shows the streak and what tomorrow adds" (first run of the day and a replay),
+    "NEONDRIFT-T72 WIPEOUT after a Classic run shows the gap to the next rank and no streak" (also right after a Daily WIPEOUT).
+    e2e/screens.spec.ts: "NEONDRIFT-T72 the daily result card shows the streak" opens the fixture wipeout-daily, which has a
+    streak of 3, on a phone of 390 by 844. The line reads "3 days in a row · play tomorrow to make it 4" and is inside the screen.
+    INVARIANT streak-count-kept: the streak still grows on days in a row and starts again after a gap.
+    INVARIANT daily-screen-kept: the Daily screen still shows today's best and starts today's run.
+    INVARIANT classic-target-kept: a Classic WIPEOUT still names the gap to the next rank.
+  acceptance:
+    - claim: "The store says which streak still stands on a given day, and 0 after a missed day."
+      proof: "unit test: NEONDRIFT-T72 the streak stands today and the day after and is gone after a missed day"
+    - claim: "The line names the days in a row and what the next day makes."
+      proof: "unit test: NEONDRIFT-T72 the streak line says how many days and what the next one makes"
+    - claim: "The Daily screen shows the streak before and after today's run."
+      proof: "unit test: NEONDRIFT-T72 the Daily screen shows the streak and what today or tomorrow adds"
+    - claim: "WIPEOUT after a Daily run shows the streak and what tomorrow adds."
+      proof: "unit test: NEONDRIFT-T72 WIPEOUT after a Daily run shows the streak and what tomorrow adds"
+    - claim: "The game hands the saved streak to the Daily screen."
+      proof: "grep: daily.streak(dailyDateKey(new Date())) in src/main.ts"
+    - claim: "The new line has the style of the other goals to chase."
+      proof: "grep: .shell-daily-streak in src/style.css"
+    - claim: "A browser test reads the streak on the daily result card of a phone."
+      proof: "grep: NEONDRIFT-T72 the daily result card shows the streak in e2e/screens.spec.ts"
+    - claim: "invariant:streak-count-kept the streak still grows on days in a row and starts again after a gap."
+      kind: guard
+      proof: "unit test: the streak grows on consecutive days and resets after a gap"
+    - claim: "invariant:daily-screen-kept the Daily screen still shows today's best and starts today's run."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T64 the Daily screen still shows today's best and starts today's run"
+    - claim: "invariant:classic-target-kept a Classic WIPEOUT still names the gap to the next rank, with no streak."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T72 WIPEOUT after a Classic run shows the gap to the next rank and no streak"
+  rationale: |
+    Roadmap goal 6 (decided): "A clear next goal. The screen after a run shows the one mission or rank the player is closest to
+    and how much is left." After a Classic run WIPEOUT also names the next rank on the board. After a Daily run that line is
+    empty, and the one goal that only the Daily has, another day in a row, is counted and paid but never said.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: DAILY says "3 days in a row · play today to make it 4". After the run WIPEOUT says "4 days in a row
+    · play tomorrow to make it 5". That is a reason to come back for two minutes tomorrow.
+    Why one task (Rule 19): the same count must read the same on both screens, and neither shows it without the store.
+    Settled by lookup: is this already filed or built? -> no; no shard names a streak of days. "Streak" in the shards is the
+    clean streak of gates in one run. grep finds no use of the daily streak in src/ui/.
+    Settled by lookup: is the count real today? -> yes; submitDaily() in src/state/DailyStore.ts saves streak and streakDateKey,
+    and src/main.ts pays CREDITS.dailyComplete plus dailyStreakPerDay for each day of it, up to dailyStreakCap.
+    Settled by lookup: may a task touch it? -> yes; the roadmap keeps scoring, what credits buy and saved progress with the
+    owner. This task only reads the count and shows it.
+    Settled by lookup: when is a day over? -> at the player's own midnight, by dailyDateKey() in src/utils/daily.ts.
+    Settled by lookup: does an unfinished run count? -> no; submitDaily() runs only when a run ends, so the words stay true after
+    the first finished run of the day.
+    Settled by lookup: is a goal before 6 open? -> goal 1 has #420 (T70) and goal 3 has #421 (T71). Goals 2, 4 and 5 showed no
+    gap in this pass.
+    Settled by lookup: which existing tests change? -> none; `streak` in DailyPanel is optional, so the Shells in other tests
+    stay. The test of wipeout-daily in e2e/screens.spec.ts reads other lines. The saved picture of the Daily screen and the
+    T44 test in e2e/responsive.spec.ts have no streak, so the line is hidden there.
+    Settled by lookup: does it collide with open work? -> #420 also edits src/ui/Shell.ts and src/main.ts, and #421 src/main.ts,
+    in other lines. NEONDRIFT-T73 also edits src/main.ts and src/style.css, in other lines. None depends on another.
+    Not settled by lookup: how many players come back on a second day. The game sends nothing from the device.

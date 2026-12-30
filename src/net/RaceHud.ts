@@ -61,8 +61,10 @@ export function raceStrip(className: string): HTMLElement {
 export interface RaceHudOptions {
   /** Dismiss the result card (MENU / Esc) → leave the race. */
   onLeave: () => void;
-  /** Race again from the result card. Without it the card shows only MENU. */
+  /** Start another race immediately. */
   onRematch?: () => void;
+  /** Ask the connected friend to race again. */
+  onAskRematch?: () => void;
   /** Subtitle on a WIN card (e.g. "first to 10000m" or "you beat the HARD bot"). */
   winSubtitle?: (v: RaceView) => string;
   /** Mode status shown after the remaining distance. */
@@ -81,6 +83,8 @@ export class RaceHud {
   private readonly card: HTMLElement;
   private readonly cardTitle: HTMLElement;
   private readonly cardSub: HTMLElement;
+  private readonly rematchButton?: HTMLButtonElement;
+  private readonly rematchStatus?: HTMLElement;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private raceOver = false;
   private readonly opts: RaceHudOptions;
@@ -139,7 +143,7 @@ export class RaceHud {
     this.cardSub = el('p', 'margin:0;opacity:0.85;font-size:17px;', '');
     const menuBtn = el('button', BTN, 'MENU');
     this.card.append(this.cardTitle, this.cardSub);
-    const { onRematch } = opts;
+    const { onRematch, onAskRematch } = opts;
     if (onRematch) {
       const rematchBtn = el('button', BTN, 'REMATCH');
       rematchBtn.addEventListener('click', () => {
@@ -148,6 +152,20 @@ export class RaceHud {
         onRematch();
       });
       this.card.append(rematchBtn);
+    } else if (onAskRematch) {
+      const status = el('p', 'margin:0;');
+      status.setAttribute('role', 'status');
+      const button = el('button', BTN, 'REMATCH');
+      button.addEventListener('click', () => {
+        if (!this.raceOver || button.hidden || button.hasAttribute('aria-disabled')) return;
+        button.setAttribute('aria-disabled', 'true');
+        button.style.opacity = '0.5';
+        status.textContent = 'Waiting for your friend to tap REMATCH.';
+        onAskRematch();
+      });
+      this.rematchButton = button;
+      this.rematchStatus = status;
+      this.card.append(status, button);
     }
     this.card.append(menuBtn);
     parent.append(this.card);
@@ -166,6 +184,28 @@ export class RaceHud {
   render(v: RaceView): void {
     if (v.finished) this.showResult(v);
     else this.renderLive(v);
+  }
+
+  friendWants(): void {
+    if (this.rematchStatus) this.rematchStatus.textContent = 'Your friend wants a rematch.';
+  }
+
+  friendLeft(): void {
+    if (this.rematchButton) this.rematchButton.hidden = true;
+    if (this.rematchStatus) this.rematchStatus.textContent = 'Your friend left.';
+  }
+
+  raceAgain(): void {
+    this.card.style.display = 'none';
+    this.raceOver = false;
+    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.toast.style.opacity = '0';
+    if (this.rematchButton) {
+      this.rematchButton.hidden = false;
+      this.rematchButton.removeAttribute('aria-disabled');
+      this.rematchButton.style.opacity = '';
+    }
+    if (this.rematchStatus) this.rematchStatus.textContent = '';
   }
 
   private renderLive(v: RaceView): void {
@@ -195,6 +235,8 @@ export class RaceHud {
     this.bar.style.display = 'none';
     this.card.style.display = 'flex';
     if (v.disconnected) {
+      if (this.rematchButton) this.rematchButton.hidden = true;
+      if (this.rematchStatus) this.rematchStatus.hidden = true;
       this.cardTitle.textContent = 'YOU WIN';
       this.cardTitle.style.color = AHEAD;
       this.cardSub.textContent = 'opponent disconnected — win by default';

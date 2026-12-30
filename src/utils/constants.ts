@@ -3165,6 +3165,8 @@ export const NET = {
   joinFindMs: 20000, // 20 s
   /** Heartbeat ping interval over the data channel (ms) → drives the RTT readout. */
   heartbeatMs: 1000,
+  /** Retry interval for a rematch offer until the friend sends new-round race traffic. */
+  rematchSendMs: 250,
   /** Safety timeout (ms) for ICE gathering — resolves if the browser stalls on
    *  'gathering' state so signaling isn't blocked indefinitely. */
   iceGatheringTimeoutMs: 3000,

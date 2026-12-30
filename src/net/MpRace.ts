@@ -24,11 +24,16 @@ import { createGameState, type GameState, GameMode, startRun, update } from '../
 import type { InputIntent } from '../game/Input';
 import { handlingFor, MAX_FRAME_DT, MP_RACE, NET, scoringFor, slowMoFor, TIMESTEP } from '../utils/constants';
 
+type RematchOffer = { t: 'mp-again'; r: number; seed?: number };
+
 type MpMsg =
   | { t: 'mp-hello'; seed: number; carId: string }
   | { t: 'mp-ready'; carId: string }
-  | { t: 'mp-input'; w: FrameInput[] }
-  | { t: 'mp-sum'; sum: WorldSum };
+  | { t: 'mp-input'; r?: number; w: FrameInput[] }
+  | { t: 'mp-sum'; r?: number; sum: WorldSum }
+  | RematchOffer;
+
+const randomSeed = (): number => (Math.random() * 0x1_0000_0000) >>> 0;
 
 export type MpPhase = 'connecting' | 'handshaking' | 'racing' | 'stalled' | 'desynced' | 'failed';
 
@@ -64,6 +69,7 @@ export interface MpRaceEvents {
   onLeadChange?: (localLeads: boolean) => void;
   /** The opponent disconnected mid-race (the survivor wins by default). */
   onDisconnect?: () => void;
+  onRematch?: (state: 'wanted' | 'started' | 'gone') => void;
 }
 
 export class MpRace {
@@ -71,7 +77,11 @@ export class MpRace {
   private readonly isHost: boolean;
   private readonly localCarId: string;
   private readonly events: MpRaceEvents;
-  private readonly ls = new Lockstep();
+  private ls = new Lockstep();
+  private round = 0;
+  private friendGone = false;
+  private friendOffer: RematchOffer | null = null;
+  private rematchToSend: { offer: RematchOffer; lastSentAt: number | null } | null = null;
 
   /** The two sims. localGame is the app's `game` (assigned at beginRace). */
   private localGame: GameState | null = null;
@@ -144,17 +154,35 @@ export class MpRace {
     this.peer.close();
   }
 
+  askRematch(): void {
+    const r = this.round + 1;
+    if (!this.racing || !this.finished || this.friendGone || this.rematchToSend?.offer.r === r) return;
+    const offer: RematchOffer = { t: 'mp-again', r };
+    if (this.isHost) {
+      const seed = randomSeed();
+      offer.seed = seed === this.seed ? (seed + 1) >>> 0 : seed;
+    }
+    this.rematchToSend = { offer, lastSentAt: null };
+    this.maybeStartRematch();
+  }
+
   // --- handshake ---------------------------------------------------------------
 
   private onConnState(s: ConnState, info?: string): void {
     if (s === 'connected') {
       this.events.onPhase?.('handshaking');
       if (this.isHost) {
-        this.seed = (Math.random() * 0x1_0000_0000) >>> 0; // host picks the shared seed
+        this.seed = randomSeed();
         this.send({ t: 'mp-hello', seed: this.seed, carId: this.localCarId });
       }
-    } else if (s === 'failed' || s === 'closed') {
-      if (this.racing && !this.finished) {
+    } else if ((s === 'failed' || s === 'closed') && !this.friendGone) {
+      if (this.racing) {
+        this.friendGone = true;
+        this.rematchToSend = null;
+        if (this.finished) {
+          this.events.onRematch?.('gone');
+          return;
+        }
         // Mid-race DISCONNECT (distinct from a normal lockstep stall, which is
         // transient): the opponent's inputs will never arrive, so end the race rather
         // than hang the survivor waiting. The survivor (this peer) wins by default.
@@ -167,7 +195,6 @@ export class MpRace {
         // Pre-race connection failure — already stage-aware (PeerConnection).
         this.events.onPhase?.('failed', info);
       }
-      // else: an intentional close after the race ended → nothing to surface.
     }
   }
 
@@ -183,26 +210,87 @@ export class MpRace {
         this.remoteCarId = m.carId;
         this.begin();
         break;
-      case 'mp-input':
+      case 'mp-again':
+        this.receiveRematchOffer(m);
+        break;
+      case 'mp-input': {
+        const r = m.r ?? 0;
+        if (this.isHost && r === this.round + 1 && this.rematchToSend?.offer.r === r) {
+          // The joiner can start from the host's seed even if its own offer was lost.
+          this.receiveRematchOffer({ t: 'mp-again', r });
+        }
+        if (r !== this.round) return;
+        this.confirmRematch(r);
         this.ls.receiveRemote(m.w);
         break;
-      case 'mp-sum':
+      }
+      case 'mp-sum': {
+        const r = m.r ?? 0;
+        if (r !== this.round) return;
+        this.confirmRematch(r);
         this.checkDesync(m.sum);
         break;
+      }
     }
   }
 
   /** Start both sims on the shared seed once the handshake completes. */
   private begin(): void {
     if (this.racing || !this.localGame || !this.remoteCarId) return;
-    // mpRace=true (the 8th arg) on BOTH sims → a crash slows the car instead of ending
-    // the run, so neither stops producing intents (the lockstep never starves). Both
-    // peers simulate both cars with mpRace=true, so the slowdown is identical.
-    startRun(this.localGame, handlingFor(this.localCarId), 0, this.seed, scoringFor(this.localCarId), GameMode.Classic, slowMoFor(this.localCarId), true);
-    this.remoteGame = startRun(createGameState(this.seed), handlingFor(this.remoteCarId), 0, this.seed, scoringFor(this.remoteCarId), GameMode.Classic, slowMoFor(this.remoteCarId), true);
+    this.startSims(this.localGame);
     this.racing = true;
     this.everRaced = true;
     this.events.onPhase?.('racing');
+  }
+
+  private startSims(localGame: GameState): void {
+    // mpRace=true (the 8th arg) on BOTH sims → a crash slows the car instead of ending
+    // the run, so neither stops producing intents (the lockstep never starves). Both
+    // peers simulate both cars with mpRace=true, so the slowdown is identical.
+    startRun(localGame, handlingFor(this.localCarId), 0, this.seed, scoringFor(this.localCarId), GameMode.Classic, slowMoFor(this.localCarId), true);
+    this.remoteGame = startRun(createGameState(this.seed), handlingFor(this.remoteCarId), 0, this.seed, scoringFor(this.remoteCarId), GameMode.Classic, slowMoFor(this.remoteCarId), true);
+  }
+
+  private receiveRematchOffer(offer: RematchOffer): void {
+    if (!this.racing || this.friendGone || offer.r !== this.round + 1 || this.friendOffer) return;
+    if (!this.isHost && offer.seed === undefined) return;
+    this.friendOffer = offer;
+    this.maybeStartRematch();
+  }
+
+  private maybeStartRematch(): void {
+    if (!this.racing || !this.finished || this.friendGone || !this.friendOffer || !this.localGame) return;
+    const offer = this.rematchToSend?.offer;
+    if (offer?.r !== this.round + 1) {
+      this.events.onRematch?.('wanted');
+      return;
+    }
+    const seed = this.isHost ? offer.seed : this.friendOffer.seed;
+    if (seed === undefined) return;
+    this.round = offer.r;
+    this.seed = seed;
+    this.friendOffer = null;
+    this.ls = new Lockstep();
+    this.lastTickAt = null;
+    this.accumulator = 0;
+    this.pendingDeploy = false;
+    this.lastProgressAt = null;
+    this.waiting = false;
+    this.desynced = false;
+    this.desyncSummary = '';
+    this.localSums.clear();
+    this.hostFinishFrame = -1;
+    this.joinFinishFrame = -1;
+    this.finished = false;
+    this.winner = null;
+    this.localLeads = true;
+    this.startSims(this.localGame);
+    this.events.onRematch?.('started');
+  }
+
+  private confirmRematch(round: number): void {
+    // An offer says the friend tapped. Only race traffic confirms they started.
+    if (this.rematchToSend?.offer.r === round) this.rematchToSend = null;
   }
 
   // --- per-frame step (called by the render loop) ------------------------------
@@ -213,6 +301,11 @@ export class MpRace {
    */
   tick(localIntent: InputIntent, now: number = performance.now()): boolean {
     if (!this.racing || !this.localGame || !this.remoteGame) return false;
+    const rematch = this.rematchToSend;
+    if (rematch && (rematch.lastSentAt === null || now - rematch.lastSentAt >= NET.rematchSendMs)) {
+      rematch.lastSentAt = now;
+      this.send(rematch.offer);
+    }
     const elapsed = (now - (this.lastTickAt ?? now)) / 1000;
     this.lastTickAt = now;
     this.accumulator += Math.min(Math.max(0, elapsed), MAX_FRAME_DT);
@@ -231,14 +324,15 @@ export class MpRace {
       const intent = toNetIntent(localIntent);
       intent.deploy = this.pendingDeploy;
       this.pendingDeploy = false;
-      this.send({ t: 'mp-input', w: this.ls.produceLocal(intent) });
+      this.send({ t: 'mp-input', r: this.round, w: this.ls.produceLocal(intent) });
     }
     // Keep recent inputs available until the peer advances or reaches the finish.
-    if (resend) this.send({ t: 'mp-input', w: this.ls.resendWindow() });
+    if (resend) this.send({ t: 'mp-input', r: this.round, w: this.ls.resendWindow() });
 
     // Step both sims only while the race is live. Stop the instant the FIRST car
     // crosses the finish (in shared sim time) — both peers hit the identical frame.
-    if (!this.finished) {
+    const wasFinished = this.finished;
+    if (!wasFinished) {
       for (const step of this.ls.drain()) {
         this.lastProgressAt = now;
         update(this.localGame, step.local, TIMESTEP);
@@ -250,6 +344,7 @@ export class MpRace {
     }
 
     this.emitRaceState();
+    if (!wasFinished && this.finished) this.maybeStartRematch();
     // Once desynced, keep surfacing the (persistent) summary so it's readable
     // mid-race without catching the console live.
     if (this.desynced) {
@@ -313,7 +408,7 @@ export class MpRace {
     const joinGame = this.isHost ? this.remoteGame : this.localGame;
     const sum = worldSum(f, hostGame, joinGame);
     this.localSums.set(f, sum);
-    this.send({ t: 'mp-sum', sum });
+    this.send({ t: 'mp-sum', r: this.round, sum });
   }
 
   private checkDesync(remoteSum: WorldSum): void {

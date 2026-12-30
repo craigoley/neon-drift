@@ -19,7 +19,7 @@ export interface MpRaceUIOptions {
   game: GameState;
   /** The local player's selected car id. */
   localCarId: string;
-  /** Called once the race is live, so the composition root starts stepping it. */
+  /** Called at the start of each round, so the composition root enters play. */
   onRacing: (race: MpRace) => void;
   /** The local car took an MP crash-slowdown — for a crash cue (flash/thump). */
   onLocalCrash?: () => void;
@@ -68,6 +68,12 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   parent.append(root);
 
   const strip = raceStrip('mp-race-strip');
+  const stripStyle = strip.style.cssText;
+  const resetStrip = () => {
+    strip.style.cssText = stripStyle;
+    strip.style.display = 'block';
+    strip.textContent = 'RACING · 2P';
+  };
 
   let race: MpRace | null = null;
   let racingHandedOff = false;
@@ -95,14 +101,13 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   };
 
   // The shared in-race HUD (hidden until the first race tick renders it).
-  const raceHud = new RaceHud(parent, { onLeave: leaveRace, strip });
+  const raceHud = new RaceHud(parent, { onLeave: leaveRace, onAskRematch: () => race?.askRematch(), strip });
 
   const phase = (p: MpPhase, info?: string, code?: string) => {
     if (p === 'racing' && !racingHandedOff && race) {
       racingHandedOff = true;
       root.remove(); // hide the lobby; the race is on
-      strip.style.display = 'block';
-      strip.textContent = 'RACING · 2P';
+      resetStrip();
       opts.onRacing(race);
     } else if (p === 'racing' && racingHandedOff) {
       strip.textContent = 'RACING · 2P';
@@ -155,6 +160,19 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
         },
         onLeadChange: (localLeads) => {
           if (race === attempt) raceHud.flashLead(localLeads);
+        },
+        onRematch: (state) => {
+          if (race !== attempt) return;
+          if (state === 'wanted') {
+            raceHud.friendWants();
+          } else if (state === 'gone') {
+            raceHud.friendLeft();
+          } else {
+            resultFired = false;
+            resetStrip();
+            raceHud.raceAgain();
+            opts.onRacing(attempt);
+          }
         },
       });
     } catch (err) {

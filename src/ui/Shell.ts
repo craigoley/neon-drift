@@ -8,9 +8,8 @@
  * "any key" affordance on the start & crash screens), not from raw input in
  * Controls — so tapping a menu button never starts a run by accident.
  *
- * Layering: routes between screens; the game is "in play" when no screen is
- * shown (`go(null)`), at which point `body.playing` is set so the touch DRIFT
- * button shows.
+ * Layering: routes between screens and uses `body.playing` to show the in-run
+ * controls. The resume count leaves the road visible with those controls hidden.
  */
 
 import type { SettingsStore } from '../state/Settings';
@@ -228,6 +227,8 @@ export class Shell {
   private lastWasDaily = false;
   /** In-run PAUSE affordance (visible only while playing). */
   private readonly pauseBtn: HTMLButtonElement;
+  private readonly resumeCount: HTMLElement;
+  private resumeCountTimer?: number;
   /** Browse cursor for the start-biome selector in the missions panel. */
   private sbIndex = 0;
 
@@ -359,6 +360,11 @@ export class Shell {
     this.pauseBtn.textContent = '❚❚';
     this.pauseBtn.addEventListener('click', () => this.requestPause());
 
+    this.resumeCount = document.createElement('div');
+    this.resumeCount.className = 'shell-resume-count';
+    this.resumeCount.setAttribute('role', 'status');
+    this.resumeCount.hidden = true;
+
     this.root.append(
       this.startScreen,
       this.settingsScreen,
@@ -370,6 +376,7 @@ export class Shell {
       this.crashScreen,
       this.pauseScreen,
       this.pauseBtn,
+      this.resumeCount,
     );
     parent.appendChild(this.root);
 
@@ -512,8 +519,8 @@ export class Shell {
     return this.current === 'pause';
   }
 
-  /** Pause an active run from the PAUSE button, Esc/P, or a page going into the
-   *  background. Requires in-play mode with no shell screen open. */
+  /** Open PAUSED from the pause button, Esc/P, or a page going into the
+   *  background. This also cancels a resume count. */
   requestPause(): void {
     if (this.current !== null || this.externalMode) return;
     this.opts.onPause();
@@ -523,6 +530,7 @@ export class Shell {
   // --- routing ------------------------------------------------------------
 
   private go(screen: Screen): void {
+    this.stopResumeCount();
     const prev = this.current;
     this.current = screen;
     this.startScreen.style.display = screen === 'start' ? 'flex' : 'none';
@@ -619,8 +627,33 @@ export class Shell {
 
   /** Resume from the pause overlay back into the run. */
   private resumeRun(): void {
-    this.opts.onResume();
+    if (this.opts.raceGoesOn?.()) {
+      this.opts.onResume();
+      this.go(null);
+      return;
+    }
+
     this.go(null);
+    document.body.classList.remove('playing');
+    let remaining: number = UI.resumeCountFrom;
+    this.resumeCount.textContent = String(remaining);
+    this.resumeCount.hidden = false;
+    this.resumeCountTimer = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining > 0) {
+        this.resumeCount.textContent = String(remaining);
+      } else {
+        this.stopResumeCount();
+        this.opts.onResume();
+        this.go(null);
+      }
+    }, UI.resumeCountStepMs);
+  }
+
+  private stopResumeCount(): void {
+    window.clearInterval(this.resumeCountTimer);
+    this.resumeCountTimer = undefined;
+    this.resumeCount.hidden = true;
   }
 
   /** Abandon the current run and return to the (reset) start screen. */

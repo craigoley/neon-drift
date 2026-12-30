@@ -35,6 +35,8 @@ how smooth the game is.
 
 ## Deployment
 Vercel auto-deploys on merge to main. Framework preset: Vite.
+The production build writes `sw.js`, which keeps a playable copy of the game on the device.
+An online visit loads the newest page when the server responds, and the stored copy changes once the game has been closed.
 The game is a static client app with one server route, `api/signal.ts`, used only to connect a 2P RACE. It carries no game data. Its Redis URL and token come from `process.env` (`KV_REST_API_URL`/`KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_URL`/`UPSTASH_REDIS_REST_TOKEN`) and are never committed.
 
 ## PR workflow

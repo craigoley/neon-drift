@@ -423,6 +423,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
     leaveRace = mountMpRaceUI(app, {
       game,
       localCarId: carId,
+      onStartCount: (count) => audio.playRaceCount(count),
       onRacing: (race) => {
         audio.setMuted(document.hidden);
         shell.hide(); // the lobby was an external menu — NOW enter real play mode (body.playing on)

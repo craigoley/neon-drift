@@ -54,7 +54,7 @@ function pair(hostHz: number, joinHz: number) {
   const join = phone(false, joinHz);
   const deliveries = new Map<number, (() => void)[]>();
   let clock = 0;
-  let dropping = false;
+  let drop: (sender: MpRace) => boolean = () => false;
   let maxLead = 0;
 
   function link(from: MpRace, to: MpRace) {
@@ -62,7 +62,7 @@ function pair(hostHz: number, joinHz: number) {
       const message = raw as Parameters<MpRace['onMessage']>[0];
       // Inspect the lead at send time, before this tick has a chance to drain.
       if (message.t === 'mp-input') maxLead = Math.max(maxLead, from['ls'].lead);
-      if (dropping) return;
+      if (drop(from)) return;
       const at = clock + DELIVERY_TICKS;
       const queued = deliveries.get(at) ?? [];
       queued.push(() => to['onMessage'](message));
@@ -87,7 +87,7 @@ function pair(hostHz: number, joinHz: number) {
 
   return {
     host, join, advance,
-    set dropping(value: boolean) { dropping = value; },
+    set dropPackets(dropPackets: (sender: MpRace) => boolean) { drop = dropPackets; },
     get maxLead() { return maxLead; },
   };
 }
@@ -147,6 +147,12 @@ it('NEONDRIFT-T38 one SLOW-MO press spends one charge in a 2P race', () => {
   expect(effects.slowMoTimer).toBe(0);
   expect(effects.slowMoCharges).toBe(1);
   expect(host.game.runStats.slowMosDeployed).toBe(1);
+  expect(join.race.remoteGame!.powerups.effects.slowMoCharges).toBe(1);
+
+  host.intent.deploySlowMo = true;
+  advance(CLOCK_HZ);
+  expect(effects.slowMoCharges).toBe(0);
+  expect(host.game.runStats.slowMosDeployed).toBe(2);
 });
 
 it('NEONDRIFT-T38 the strip says waiting only while the race stands still', () => {
@@ -172,19 +178,23 @@ it('NEONDRIFT-T38 the strip says waiting only while the race stands still', () =
 });
 
 it('NEONDRIFT-T38 a 2P race goes on after a burst of lost messages', () => {
-  const race = pair(60, 60);
-  race.advance(5 * CLOCK_HZ);
-  race.dropping = true;
-  race.advance(CLOCK_HZ);
-  expect(race.host.phases.at(-1)).toBe('stalled');
-  expect(race.join.phases.at(-1)).toBe('stalled');
-  const hostFrame = race.host.frame;
-  const joinFrame = race.join.frame;
+  for (const bothWays of [true, false]) {
+    const race = pair(60, 60);
+    race.advance(5 * CLOCK_HZ);
+    race.dropPackets = (sender) => bothWays || sender === race.host.race;
+    race.advance(CLOCK_HZ);
+    expect(race.host.phases.at(-1)).toBe('stalled');
+    expect(race.join.phases.at(-1)).toBe('stalled');
+    const hostFrame = race.host.frame;
+    const joinFrame = race.join.frame;
+    // In the one-way outage the host has simulated inputs the joiner still needs.
+    if (!bothWays) expect(hostFrame).toBeGreaterThan(joinFrame);
 
-  race.dropping = false;
-  race.advance(CLOCK_HZ);
-  expect(race.host.frame - hostFrame).toBeGreaterThan(NET.maxInputLead);
-  expect(race.join.frame - joinFrame).toBeGreaterThan(NET.maxInputLead);
+    race.dropPackets = () => false;
+    race.advance(CLOCK_HZ);
+    expect(race.host.frame - hostFrame).toBeGreaterThan(NET.maxInputLead);
+    expect(race.join.frame - joinFrame).toBeGreaterThan(NET.maxInputLead);
+  }
 });
 
 // The full course steps four real GameStates, so allow more wall time on shared CI workers.

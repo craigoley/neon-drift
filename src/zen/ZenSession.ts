@@ -36,6 +36,7 @@ import { ZenLights } from './ZenLights';
 import { circleTrail, slideTrail } from './ZenTrails';
 import { voidHeart } from './ZenVoid';
 import { ZenHint } from './ZenHint';
+import { ZEN_SAFE_AREA, zenEdge, zenInset } from './ZenEdges';
 import { ZenMinimap } from './ZenMinimap';
 import { biomeAt, createZenBiomeState } from './ZenBiome';
 
@@ -238,12 +239,12 @@ export class ZenSession {
     // --- overlay: EXIT + (touch) GAS/BRAKE + a one-line hint ---
     this.overlay = document.createElement('div');
     this.overlay.className = 'zen-overlay';
-    this.overlay.style.cssText = OVERLAY;
+    this.overlay.style.cssText = OVERLAY + ZEN_SAFE_AREA;
 
     const exit = document.createElement('button');
     exit.className = 'zen-exit';
     exit.textContent = 'EXIT';
-    exit.style.cssText = `${BTN};position:absolute;top:12px;left:12px;padding:8px 16px;`;
+    exit.style.cssText = `${BTN}position:absolute;${zenEdge('top', 12)}${zenEdge('left', 12)}padding:8px 16px;`;
     exit.addEventListener('click', () => this.opts.onExit());
     this.overlay.appendChild(exit);
 
@@ -256,7 +257,7 @@ export class ZenSession {
     const hintStyle = document.createElement('style');
     hintStyle.textContent = `
       .zen-hint {
-        position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+        position: absolute; top: ${zenInset('top', 14)}; left: 50%; transform: translateX(-50%);
         display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0;
         max-width: min(560px, calc(100vw - 32px));
         text-align: center; pointer-events: none;
@@ -267,8 +268,8 @@ export class ZenSession {
       .zen-hint p { margin: 0; line-height: 1.3; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }
       @media (max-width: 520px) {
         .zen-hint {
-          /* below the minimap band: margin(14) + size(124) + gap(12) */
-          top: 150px; max-width: calc(100vw - 28px);
+          /* 136px is the minimap height plus a 12px gap. */
+          top: calc(136px + ${zenInset('top', 14)}); max-width: calc(100vw - 28px);
         }
       }`;
     this.overlay.appendChild(hintStyle);
@@ -294,8 +295,8 @@ export class ZenSession {
     this.hintBox = hintBox;
 
     if (opts.isTouch) {
-      this.overlay.appendChild(this.makeHoldButton('GAS', 'right:14px', (h) => (this.fwd = h)));
-      this.overlay.appendChild(this.makeHoldButton('BRAKE', 'left:14px', (h) => (this.back = h)));
+      this.overlay.appendChild(this.makeHoldButton('GAS', 'right', (h) => (this.fwd = h)));
+      this.overlay.appendChild(this.makeHoldButton('BRAKE', 'left', (h) => (this.back = h)));
     }
 
     // Live navigation radar in the top-right corner (the other corners hold EXIT + GAS/BRAKE).
@@ -763,10 +764,10 @@ export class ZenSession {
   }
 
   /** A hold-to-act touch button (GAS / BRAKE): held while pressed, released on lift. */
-  private makeHoldButton(label: string, side: string, set: (held: boolean) => void): HTMLButtonElement {
+  private makeHoldButton(label: string, side: 'left' | 'right', set: (held: boolean) => void): HTMLButtonElement {
     const b = document.createElement('button');
     b.textContent = label;
-    b.style.cssText = `${BTN};position:absolute;bottom:24px;${side};padding:16px 22px;font-size:15px;`;
+    b.style.cssText = `${BTN}position:absolute;${zenEdge('bottom', 24)}${zenEdge(side, 14)}padding:16px 22px;font-size:15px;`;
     const press = (held: boolean) => (e: Event) => {
       e.preventDefault();
       set(held);

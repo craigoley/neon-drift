@@ -1,0 +1,93 @@
+- id: NEONDRIFT-T45
+  title: "Zen: on a phone with a notch, EXIT, the map, GAS and BRAKE sit clear of the clock, the notch and the home bar"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule about the screen's edges, across the Zen overlay and map in src/zen and a browser check (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/zen/ZenEdges.ts
+    - src/zen/ZenSession.ts
+    - src/zen/ZenMinimap.ts
+    - src/zen/__tests__/zen_edges.test.ts
+    - e2e/zen_edges.spec.ts
+  design: |
+    index.html asks for the whole screen (viewport-fit=cover, black-translucent status bar). The run's HUD and the menus
+    keep clear of the notch with env(safe-area-inset-*). The Zen overlay does not. EXIT is 12 px from the top, so from the
+    home screen of a phone with a notch it lies under the clock. EXIT is the only way out of Zen. The map lies under the
+    battery, and GAS and BRAKE, 24 px from the bottom, reach into the home bar. With the phone on its side the notch
+    covers EXIT and BRAKE, or the map and GAS.
+    1. New src/zen/ZenEdges.ts (strings only: no DOM, no three):
+       a. `ZEN_SAFE_AREA`, a string that declares four custom properties, one per side, each like
+          `--safe-top:env(safe-area-inset-top, 0px);`.
+       b. `zenInset(side, px)` returns `max(12px, var(--safe-top, 0px))` for ('top', 12).
+       c. `zenEdge(side, px)` returns `top:max(12px, var(--safe-top, 0px));` for ('top', 12): the side, zenInset, and a
+          semicolon. `side` is 'top' | 'right' | 'bottom' | 'left'.
+       The custom properties are there so that a browser test can stand in for a phone with a notch.
+    2. src/zen/ZenSession.ts:
+       a. The overlay's style is OVERLAY followed by ZEN_SAFE_AREA.
+       b. EXIT uses zenEdge('top', 12) and zenEdge('left', 12) in place of top:12px and left:12px.
+       c. makeHoldButton takes the side as 'left' or 'right' and uses zenEdge('bottom', 24) and zenEdge(side, 14).
+       d. .zen-hint: `top: ${zenInset('top', 14)}`. In its max-width 520px block, `top: calc(136px + ${zenInset('top', 14)})`,
+          so that it stays 12 px under the map (14 + 124 + 12 = 150 px without a notch, as today).
+    3. src/zen/ZenMinimap.ts: zenEdge('top', ZEN_MINIMAP.margin) and zenEdge('right', ZEN_MINIMAP.margin).
+    When it leaves: no text, timer or effect is added. The hint goes as it does today.
+    NOT IN SCOPE: the sign that names a place, the size or look of any button, the race HUD, the menus, Esc in Zen, and
+    src/style.css.
+    src/zen/__tests__/zen_edges.test.ts, exact titles:
+    "NEONDRIFT-T45 a Zen control keeps its distance from the edge or the notch, whichever is larger" (the strings above for
+    all four sides), "NEONDRIFT-T45 the Zen overlay reads all four insets of the phone" (ZEN_SAFE_AREA has each side once).
+    e2e/zen_edges.spec.ts, "NEONDRIFT-T45 the notch and the home bar cover nothing a Zen player needs", with hasTouch and
+    isMobile. Boot with the helper, open ZEN, and set the properties on .zen-overlay with style.setProperty.
+    At 390 by 844: --safe-top 59px and --safe-bottom 34px. At 844 by 390: --safe-left 59px, --safe-right 59px and
+    --safe-bottom 21px. In both, the boxes of .zen-exit, .zen-minimap, GAS and BRAKE lie wholly inside what the insets
+    leave, .zen-hint starts at the top inset or lower and does not overlap .zen-minimap, and a tap on EXIT shows
+    .shell-start. In the same test, before the properties are set, EXIT is at 12, 12 and the map is 14 px from the top and
+    the right edge.
+    INVARIANT exit-leaves-zen: EXIT still disposes the session and shows the menu.
+    INVARIANT hint-goes: the hint still goes once the player has driven, and does not come back.
+    INVARIANT pedals-hold: GAS and BRAKE still act while they are held and stop when the finger is lifted.
+  acceptance:
+    - claim: "Each Zen control keeps its usual distance from the edge, or clears the notch or home bar when that is larger."
+      proof: "unit test: NEONDRIFT-T45 a Zen control keeps its distance from the edge or the notch, whichever is larger"
+    - claim: "The Zen overlay reads the insets of the phone for all four sides."
+      proof: "unit test: NEONDRIFT-T45 the Zen overlay reads all four insets of the phone"
+    - claim: "EXIT, the only way out of Zen, uses the rule."
+      proof: "grep: zenEdge('top', 12) in src/zen/ZenSession.ts"
+    - claim: "GAS and BRAKE use the rule and stay above the home bar."
+      proof: "grep: zenEdge('bottom', 24) in src/zen/ZenSession.ts"
+    - claim: "The map uses the rule and stays below the battery and the clock."
+      proof: "grep: zenEdge('top', ZEN_MINIMAP.margin) in src/zen/ZenMinimap.ts"
+    - claim: "A browser test gives Zen a notch and a home bar, upright and sideways, and finds every control clear of them."
+      proof: "grep: NEONDRIFT-T45 the notch and the home bar cover nothing a Zen player needs in e2e/zen_edges.spec.ts"
+    - claim: "invariant:exit-leaves-zen a tap on EXIT still leaves Zen for the menu."
+      kind: guard
+      proof: "grep: exit.addEventListener('click', () => this.opts.onExit()) in src/zen/ZenSession.ts"
+    - claim: "invariant:hint-goes the controls hint still goes once the player has driven, and never comes back."
+      kind: guard
+      proof: "unit test: goes after the player has driven long enough to read it, and never comes back"
+    - claim: "invariant:pedals-hold GAS and BRAKE still let go when the finger is lifted."
+      kind: guard
+      proof: "grep: b.addEventListener('touchend', press(false)) in src/zen/ZenSession.ts"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path." With goal 3
+    (decided): every mode returns to the menu. Goal 1 is the earliest goal with work left that no other task covers.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with the game on the home screen of a phone with a notch, EXIT is below the clock, where it can
+    be read and tapped. The map is no longer under the battery, and a thumb on GAS does not touch the home bar.
+    Settled by lookup: is this already filed or built? -> no; no shard names the edges of the Zen overlay. T13 changed the
+    hint's backing, T6 and T41 the HUD of a run, and T44 the menu screens.
+    Settled by lookup: does Zen read the insets anywhere? -> no; the only uses of safe-area-inset are in src/style.css, and
+    the Zen overlay has its styles in src/zen/ZenSession.ts, ZenMinimap.ts and ZenPlaceSign.ts.
+    Settled by lookup: does the page really reach under the notch? -> yes by its own settings: viewport-fit=cover and
+    black-translucent in index.html, display standalone in the manifest. Worked out from them and not tried on a phone.
+    Settled by lookup: is there another way out of Zen? -> no; its key handler knows only up, down, W and S, and Shell
+    ignores Esc there (NEONDRIFT-T36).
+    Settled by lookup: does an existing test change its values? -> no; without a notch every position is as today, so
+    ux_tier1.spec.ts passes unchanged, and capture-og.spec.ts hides the overlay.
+    Settled by lookup: does it collide with open work? -> no; #390 (T43) edits src/net/ and src/main.ts, T38 edits src/net/
+    and constants.ts, and T44 edits style.css, Shell.ts and BotRaceUI.ts. This task edits none of these.

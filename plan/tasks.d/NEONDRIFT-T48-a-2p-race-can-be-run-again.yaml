@@ -1,0 +1,122 @@
+- id: NEONDRIFT-T48
+  title: "2P race: a REMATCH button races the same friend again, with no new code to send"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rematch that the messages, the 2P screen and the result card in src/net and one line of src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/MpRace.ts
+    - src/net/MpRaceUI.ts
+    - src/net/RaceHud.ts
+    - src/utils/constants.ts
+    - src/main.ts
+    - src/net/__tests__/mp_rematch.test.ts
+  design: |
+    After a 2P race the card has only MENU. To race again one player hosts, sends a new code through another app, and the
+    friend types it in, while the two phones are still connected. Both now tap REMATCH, and a new course starts.
+    1. src/net/MpRace.ts:
+       a. A race has a round number, 0 for the first. 'mp-input' and 'mp-sum' carry it as `r`; a message without r is
+          round 0, so a page from before this change still races. A message of an earlier round is ignored. Without this,
+          late inputs of the last race would be played in the new one, because frames count from 0 again.
+       b. New message { t: 'mp-again', r, seed? } for the next round. Only the host puts a seed in it, picked once per round.
+       c. `askRematch(): void`, only after a race that finished with the friend still connected. A second call does nothing.
+       d. The channel may lose a message. So from the tap on, tick() sends 'mp-again' at once and then every
+          `NET.rematchSendMs` (250) until a message of the new round arrives. It goes on after its own new race has started,
+          because the friend may have missed it.
+       e. The host starts when it has asked and has heard the friend's 'mp-again' or a first input of the new round. The
+          friend starts when it has asked and has the host's seed. An input that starts the round is also used.
+       f. Starting again puts back everything a race owns: a new Lockstep, the clock, accumulator, pending deploy, waiting,
+          desync flag, summary and sums, both finish frames, finished, winner and localLeads = true. Then the same two
+          startRun calls as in begin(), with the new seed.
+       g. New event `onRematch?: (state: 'wanted' | 'started' | 'gone') => void`: the friend has asked and this player has
+          not, once; the new race starts; the friend's connection closed or failed after the finish. After 'gone' a rematch
+          can't start. The race that ended keeps its result.
+    2. src/net/RaceHud.ts, new option `onAskRematch?: () => void` beside onRematch, which stays as it is for the computer race.
+       With it the card has REMATCH before MENU and one line under the subtitle with role="status", empty at first:
+       a. a tap calls onAskRematch once, the button gets aria-disabled and half opacity, and the line says
+          "Waiting for your friend to tap REMATCH." It stays a focusable button, so Enter on it does not leave the race.
+       b. `friendWants()`: the line says "Your friend wants a rematch."
+       c. `friendLeft()`: REMATCH is hidden and the line says "Your friend left."
+       d. `raceAgain()`: hides the card, empties the line, puts the button back and sets raceOver to false.
+       A card that opens because the friend dropped out has no REMATCH and no line. MENU, Esc and Enter leave as today.
+    3. src/net/MpRaceUI.ts passes onAskRematch: () => race?.askRematch() and maps the event: 'wanted' to friendWants, 'gone' to
+       friendLeft. 'started' sets resultFired to false, gives the strip its first style and text back (a desync paints it
+       red), calls raceAgain() and then opts.onRacing(race), as a rematch against the computer does.
+    4. src/main.ts, first line of onRacing under onMultiplayer: `audio.setMuted(document.hidden);`. A player who had the
+       RACE STILL ON screen open at the finish has muted sound, and the next race must not be silent.
+    When each text leaves: the line goes with the card, when the new race starts or the player taps MENU, and a newer state
+    replaces an older one. There is no timer on the screen.
+    NOT IN SCOPE: a change of car between races, a count of wins, a share button for the code, the lobby, the credits for a
+    race, BotRace.ts, BotRaceUI.ts, Lockstep.ts, PeerConnection.ts and anything in src/game/.
+    src/net/__tests__/mp_rematch.test.ts (jsdom) links two MpRace objects as pair() in mp_race_clock.test.ts does, with a
+    way to lose messages, and mounts mountMpRaceUI with a stub peer as mp_lobby.test.ts does. Set a car's distance near
+    the finish in all its copies to end a race soon. Exact titles:
+    "NEONDRIFT-T48 both players tap REMATCH and the same new race starts on both phones" (either order; a new seed, equal on
+    both; distances from 0; one tap alone starts nothing; then steer, finish, equal results, no desync; and a third race),
+    "NEONDRIFT-T48 a rematch starts although messages are lost" (lose each side's first messages, and all of one side for a
+    second, before and after one phone has started),
+    "NEONDRIFT-T48 a late message of the last race does not reach the new one" (keep old inputs and sums and deliver
+    them after the start),
+    "NEONDRIFT-T48 the card says who is waiting, and the next race reports its own result" (the texts of 2a and 2b, a second
+    tap asks nothing more, the card is gone at the start, onResult is called once per race),
+    "NEONDRIFT-T48 a friend who left can't be asked for a rematch" (the line of 2c, no REMATCH; and none after a drop).
+    INVARIANT plain-card-kept: a result card that is given no rematch still shows only MENU.
+    INVARIANT drop-still-wins: a dropped connection still ends the race for the player who is left.
+    INVARIANT bot-rematch-kept: REMATCH against the computer still starts at once.
+    INVARIANT same-race-on-both: a first race still ends the same on both phones.
+  acceptance:
+    - claim: "When both players tap REMATCH, the same new course starts on both phones and has one winner."
+      proof: "unit test: NEONDRIFT-T48 both players tap REMATCH and the same new race starts on both phones"
+    - claim: "The rematch also starts when messages between the phones are lost."
+      proof: "unit test: NEONDRIFT-T48 a rematch starts although messages are lost"
+    - claim: "Steering from the last race never reaches the new one."
+      proof: "unit test: NEONDRIFT-T48 a late message of the last race does not reach the new one"
+    - claim: "The card says who is waiting, leaves when the race starts, and each race reports its result once."
+      proof: "unit test: NEONDRIFT-T48 the card says who is waiting, and the next race reports its own result"
+    - claim: "When the friend has left, the card says so and offers no REMATCH."
+      proof: "unit test: NEONDRIFT-T48 a friend who left can't be asked for a rematch"
+    - claim: "The race that starts has sound, also for a player who had the pause screen open."
+      proof: "grep: audio.setMuted(document.hidden); in src/main.ts"
+    - claim: "invariant:plain-card-kept a result card that is given no rematch still shows only MENU."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T8 a result card without a rematch shows only MENU"
+    - claim: "invariant:drop-still-wins a dropped connection still ends the race for the player who is left."
+      kind: guard
+      proof: "unit test: a mid-race connection drop finishes the race for the survivor"
+    - claim: "invariant:bot-rematch-kept REMATCH against the computer still starts a new race at the same tier at once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T8 rematch starts a new race with the same tier and a new seed"
+    - claim: "invariant:same-race-on-both two phones still finish a first race with the same result and no desync."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T38 two phones with different screens finish the same race"
+  rationale: |
+    Roadmap goal 7 (decided): "Another race is one tap away." It was built for the race against the computer only. Goals 1
+    and 2 are covered by T44 to T47, and no gap was found in goals 3 to 6.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after YOU WIN or YOU LOSE against a friend there is a REMATCH button. The friend reads "Your
+    friend wants a rematch.", taps it too, and both are on a new course. Today it takes a new code, a message in another
+    app and typing on the other phone.
+    Settled by lookup: is this already filed or built? -> no; T8 left the 2P card as it was, and T40 and T43 list "a rematch
+    in 2P" as not in scope. No later shard adds it.
+    Settled by lookup: are the phones still connected on the card? -> yes; MpRaceUI closes the race only in leaveRace, BACK
+    or a failure, and tick() goes on sending the last inputs after the finish (src/net/MpRace.ts).
+    Settled by lookup: does the loop still call tick() then? -> yes; isRacing stays true until close(), and frame() in
+    src/main.ts calls it whenever a live race is on.
+    Settled by lookup: can a message be lost? -> yes; the channel has ordered false and maxRetransmits 0
+    (src/net/PeerConnection.ts), so a single 'mp-again' would not do.
+    Settled by lookup: does the picture follow the new race? -> yes; frame() reads mpRace.remoteGame each time, and startRun
+    resets the player's own game in place, as in a rematch against the computer.
+    Settled by lookup: is it a second player or stranger feature that the roadmap refuses? -> no; it is the same friend on
+    the connection that both already made.
+    Settled by lookup: does it change what a race pays? -> no; each finished race pays what it pays today (onResult).
+    Settled by lookup: does an existing test change its values? -> no; the T8, T35, T38, T40 and T41 tests keep theirs. The
+    race that mp_race_clock.test.ts links accepts the added r.
+    Settled by lookup: does it collide with open work? -> #390 (T43) also edits tick() in src/net/MpRace.ts and frame() in
+    src/main.ts, but not begin(), the messages, MpRaceUI.ts or RaceHud.ts, and this task does not depend on it. If T43 is
+    in by then, a new race starts with empty moments. T47 shares only src/main.ts, at its last line.
+    Nothing was tried on two phones; the tests link two races in one process, as the T38 tests do.

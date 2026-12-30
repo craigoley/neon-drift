@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DAILY_STORAGE_KEY } from '../src/utils/constants';
 import { assertButtonsLabelled, boot, invisibleTextIn, trackErrors } from './_helpers';
 
 /**
@@ -103,6 +104,91 @@ for (const viewport of [{ width: 960, height: 600 }, { width: 1366, height: 650 
         await tile.scrollIntoViewIfNeeded();
         await expect(tile).toBeInViewport({ ratio: 1 });
       }
+    });
+  });
+}
+
+for (const viewport of [{ width: 844, height: 390 }, { width: 667, height: 375 }]) {
+  test.describe(`${viewport.width}×${viewport.height} touch`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test('NEONDRIFT-T44 every screen can be read and left on a phone on its side', async ({ page }) => {
+      const history = Array.from({ length: 7 }, (_, day) => ({
+        dateKey: 20260101 + day,
+        bestScore: 1500,
+        bestDistance: 600,
+        bestCarId: 'pulse',
+        runs: 1,
+      }));
+      await page.addInitScript(({ key, history }) => {
+        localStorage.setItem(key, JSON.stringify({ history }));
+      }, { key: DAILY_STORAGE_KEY, history });
+
+      const stopFrameLoop = () => page.evaluate(() => {
+        window.requestAnimationFrame = () => 0;
+      });
+      await boot(page);
+      await stopFrameLoop();
+
+      const start = page.locator('.shell-start');
+      await expect(start.locator('.shell-title')).toBeInViewport({ ratio: 1 });
+      await expect(start.locator('.shell-play')).toBeInViewport({ ratio: 1 });
+      const tileSelector = '.shell-start .shell-tile';
+      const tiles = page.locator(tileSelector);
+      await expect(tiles).toHaveCount(8);
+      for (const [index, tile] of (await tiles.all()).entries()) {
+        await tile.scrollIntoViewIfNeeded();
+        // Allow the same one-pixel scroll rounding as the other responsive checks.
+        await assertInViewport(page, `${tileSelector} >> nth=${index}`, viewport.width, viewport.height);
+      }
+
+      for (const [opener, screen, exitLabel] of [
+        ['.shell-missions-open', '.shell-missions', 'DONE'],
+        ['.shell-cars', '.shell-carpicker', 'DONE'],
+        ['.shell-daily-open', '.shell-daily', 'DONE'],
+        ['.shell-settings-open', '.shell-settings', 'CLOSE'],
+        ['.shell-store-open', '.shell-store', 'Back to menu'],
+        ['.shell-leaderboard-open', '.shell-leaderboard', 'Back to menu'],
+      ]) {
+        await start.locator(opener).tap();
+        const panel = page.locator(screen);
+        await expect(panel.locator('.shell-subtitle')).toBeInViewport({ ratio: 1 });
+        if (screen === '.shell-daily') await expect(panel.locator('.shell-daily-row')).toHaveCount(7);
+        const exit = panel.getByRole('button', { name: exitLabel, exact: true });
+        await expect(exit).toBeInViewport({ ratio: 1 });
+        await exit.tap();
+        await expect(start).toBeVisible();
+      }
+
+      await start.locator('.shell-vscpu-open').tap();
+      const picker = page.locator('.bot-race-ui');
+      await expect(picker.getByRole('heading', { name: 'VS COMPUTER' })).toBeInViewport({ ratio: 1 });
+      const back = picker.getByRole('button', { name: 'BACK', exact: true });
+      await back.scrollIntoViewIfNeeded();
+      await assertInViewport(page, '.bot-race-ui button:has-text("BACK")', viewport.width, viewport.height);
+      await back.tap();
+      await expect(start).toBeVisible();
+
+      const openWipeout = async () => {
+        await page.goto('/?screen=wipeout-unlock');
+        await page.waitForFunction(() => window.__READY__ === true);
+        await stopFrameLoop();
+      };
+      await openWipeout();
+      const crash = page.locator('.shell-crash');
+      await expect(crash.locator('.shell-wipeout')).toBeInViewport({ ratio: 1 });
+      const replay = crash.locator('.shell-play-again');
+      await expect(replay).toBeInViewport({ ratio: 1 });
+      const menu = crash.locator('.shell-menu');
+      await menu.scrollIntoViewIfNeeded();
+      await assertInViewport(page, '.shell-crash .shell-menu', viewport.width, viewport.height);
+      await menu.tap();
+      await expect(start).toBeVisible();
+
+      await openWipeout();
+      await replay.tap();
+      await expect(page.locator('body')).toHaveClass(/\bplaying\b/);
+      await expect(crash).toBeHidden();
     });
   });
 }

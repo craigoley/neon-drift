@@ -1,0 +1,109 @@
+- id: NEONDRIFT-T44
+  title: "menus: on a phone held sideways every screen can be read from its title, and DONE, BACK, PLAY AGAIN and MENU can be tapped"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule, a screen that is too tall scrolls, across the stylesheet, the shell, the computer-race picker and a browser check (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/style.css
+    - src/ui/Shell.ts
+    - src/ui/__tests__/shell.test.ts
+    - src/net/BotRaceUI.ts
+    - e2e/responsive.spec.ts
+  design: |
+    `.shell-screen` centres its column and does not scroll. A column taller than the window runs off both ends, and nothing
+    brings the ends back. On a phone held sideways (844 by 390) MISSIONS needs about 510 px, so its title is over the top
+    edge and DONE is wholly under the bottom edge. DONE is the only way out without an Esc key, so the player is stuck.
+    SELECT CAR has the same trap, and DAILY has it once a few days are listed. On WIPEOUT, MENU is under the edge after a
+    good run, and PLAY AGAIN too when something was unlocked. NEONDRIFT-T11 cured the start screen, only from 701 px wide.
+    1. src/style.css, one block after the last .shell- rule (so it wins over the gap of .shell-daily):
+       `@media (max-height: 700px)`:
+       a. `.shell-screen { justify-content: safe center; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }`.
+          A column that fits stays centred. One that does not starts at its top and scrolls.
+       b. The way on stays in view: `.shell-close, .shell-close-missions, .shell-close-daily, .shell-play-again` get
+          `position: sticky; bottom: max(8px, env(safe-area-inset-bottom)); z-index: 1;`. The three DONE buttons are
+          outlines, so they also get a solid #1a0033 background here. SCORES and STORE keep their own fixed BACK.
+    2. src/style.css, `@media (max-height: 430px)`, next to the block that already does this for .shell-settings:
+       a. .shell-crash, .shell-missions, .shell-daily and .shell-carpicker: gap 6 to 8 px, padding-block
+          `max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom))`.
+       b. .shell-subtitle 24 px, .shell-wipeout 32 px, .shell-crash-placement and .shell-crash-combo 20 px. A WIPEOUT with
+          no unlock then shows its score and PLAY AGAIN with nothing drawn over a line.
+    3. src/style.css: the media query of the T11 start-screen block becomes
+       `(min-width: 701px) and (max-height: 700px), (orientation: landscape) and (max-height: 430px)`, so a small phone
+       (667 by 375) gets that layout too. The rules in the block stay as they are.
+    4. src/ui/Shell.ts, go(): when another screen opens, set scrollTop to 0 on it after its display is set, because a
+       browser may restore the old position. Otherwise the next WIPEOUT could open at MENU and not at the score.
+    5. src/net/BotRaceUI.ts: in PANEL, `justify-content:safe center;overflow-y:auto;` in place of
+       `justify-content:center;`, so BACK in the VS COMPUTER picker can be reached.
+    When it leaves: no text, timer or effect is added. In a window 701 px or taller nothing changes, so the committed
+    pictures (1280 by 720) stay as they are.
+    NOT IN SCOPE: the pause screen and the race result card (both fit in 390 px), the 2P lobby (about 345 px), the Zen
+    overlay, the HUD in a run, any wording, and a lock of the screen's direction.
+    Tests, with these exact titles:
+    e2e/responsive.spec.ts, "NEONDRIFT-T44 every screen can be read and left on a phone on its side", at 844 by 390 and at
+    667 by 375 with hasTouch and isMobile. For the start screen, MISSIONS, SELECT CAR, DAILY (seven days put in
+    localStorage under DAILY_STORAGE_KEY before the page loads) and the VS COMPUTER picker: the title's box starts at 0 or
+    lower down. DONE is fully in the viewport without scrolling, and a tap on it shows the start screen. Every start tile
+    and the picker's BACK are fully in the viewport after scrollIntoViewIfNeeded(). Then `/?screen=wipeout-unlock`:
+    WIPEOUT starts at 0 or lower, PLAY AGAIN is fully in the viewport without scrolling, and MENU is after
+    scrollIntoViewIfNeeded(). Stop the frame loop after boot as the T11 test does, so software drawing can't slow it.
+    src/ui/__tests__/shell.test.ts, "NEONDRIFT-T44 a screen that opens again starts at its top" (showCrash, set the crash
+    screen's scrollTop to 80, showStart, showCrash: it is 0; and the same for the start screen).
+    The settings test at 844 by 390 that the browser suite already has must pass unchanged, so leave the .shell-settings
+    rule (gap 8px, padding-block 12px) as it is.
+    INVARIANT settings-fit-kept: on a phone held sideways the settings title and CLOSE still show without scrolling.
+    INVARIANT backdrop-retry-kept: a tap beside the text on WIPEOUT still retries, only after the short delay.
+    INVARIANT short-window-start-kept: on a short computer window the start screen keeps its four tiles to a row.
+  acceptance:
+    - claim: "A browser test checks on two phones held sideways that every menu screen shows its title and can be left by touch."
+      proof: "grep: NEONDRIFT-T44 every screen can be read and left on a phone on its side in e2e/responsive.spec.ts"
+    - claim: "A screen that is taller than the window starts at its top and scrolls: the start screen's rule now covers every menu screen."
+      proof: "grep: overflow-x: hidden in src/style.css"
+    - claim: "DONE and PLAY AGAIN stay on the screen while a tall screen scrolls."
+      proof: "grep: position: sticky in src/style.css"
+    - claim: "A small phone held sideways gets the start screen of a short window, with every tile in reach."
+      proof: "grep: (orientation: landscape) and (max-height: 430px) in src/style.css"
+    - claim: "The VS COMPUTER picker scrolls when it is taller than the screen, so BACK can be reached."
+      proof: "grep: justify-content:safe center in src/net/BotRaceUI.ts"
+    - claim: "A screen that opens again starts at its top, so the next WIPEOUT shows the score first."
+      proof: "unit test: NEONDRIFT-T44 a screen that opens again starts at its top"
+    - claim: "invariant:settings-fit-kept the settings screen keeps the tight spacing that lets its title and CLOSE fit on a phone held sideways."
+      kind: guard
+      proof: "grep: padding-block: 12px in src/style.css"
+    - claim: "invariant:backdrop-retry-kept a tap beside the text on WIPEOUT still retries after the short delay, and not before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T12 a backdrop tap retries only once the delay has passed"
+    - claim: "invariant:short-window-start-kept a short computer window still shows the start tiles four to a row."
+      kind: guard
+      proof: "grep: grid-template-columns: repeat(4, 1fr) in src/style.css"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path." With goal 3
+    (decided), every mode returns to the menu. Goal 1 is the earliest goal with work left that is not in progress.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with the phone held sideways, MISSIONS, SELECT CAR and DAILY can be read from the title and
+    closed with DONE. Today DONE is off the screen, and only turning the phone or loading the page again helps. After a
+    crash the score, PLAY AGAIN and MENU are all in reach. A laptop window under 700 px gains the same.
+    Settled by lookup: is this already filed or built? -> no; T11 covers only the start screen from 701 px wide, T26 and T41
+    cover the HUD in a run, and the one sideways rule in src/style.css is for .shell-settings.
+    Settled by lookup: do the screens really not fit? -> yes, worked out and not tried on a phone. In the committed
+    1280 by 720 picture MISSIONS spans 81 to 638 px. With the smaller gap of a 390 px window it is about 513 px, so DONE
+    starts near 396 px. SELECT CAR spans 24 to 696 px there, about 570 px at 390.
+    Settled by lookup: is there another way out by touch? -> no; missions, carpicker and daily close with DONE or a key
+    (src/ui/Shell.ts), and only SCORES and STORE have a fixed BACK.
+    Settled by lookup: is sideways play meant to work? -> yes in a browser; the HUD tests and the settings test run at 844 by
+    390. The manifest asks for portrait, which holds for the installed app and not for a page in a browser tab.
+    Settled by lookup: does a test cover it? -> no; e2e/responsive.spec.ts checks the start menu and the car picker, and no
+    window under 600 px high.
+    Settled by lookup: can a finger scroll these screens, with touch-action none on the page? -> yes; the value of an
+    ancestor outside the scrolling box does not apply, and .shell-scroll in STORE already scrolls that way.
+    Settled by lookup: does an existing test change its values? -> no; the car picker test at 360 by 640 wants DONE on
+    screen, and list_escape.spec.ts uses the fixed BACK of SCORES and STORE. shell.test.ts and responsive.spec.ts only gain
+    tests. The pictures are taken at 720 px high, above the new rule.
+    Settled by lookup: does it collide with open work? -> no; #389 (T42) edits AudioEngine.ts and #390 (T43) edits MpRace.ts,
+    BotRace.ts, raceMoments.ts and main.ts. This task edits none of them and depends on neither.
+    Settled by lookup: does it touch scoring, credits, saved progress or recorded runs? -> no; only layout changes.

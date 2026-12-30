@@ -1,0 +1,117 @@
+- id: NEONDRIFT-T47
+  title: "start-up: once played, the game opens and plays with no network, not the browser's error page"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one copy of the game on the device, across the build config, a worker, one line at start-up and a browser check (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - vite.config.ts
+    - src/offline/files.ts
+    - src/offline/sw.js
+    - src/offline/register.ts
+    - src/utils/__tests__/offline.test.ts
+    - src/main.ts
+    - playwright.config.ts
+    - e2e/offline.spec.ts
+    - CLAUDE.md
+  design: |
+    The game can be put on the home screen (display standalone in public/manifest.webmanifest), and every mode except 2P
+    RACE runs on the device alone. But nothing keeps a copy of it there, so with no network the icon opens the browser's
+    error page. A small service worker keeps the page and its scripts.
+    1. src/offline/files.ts, pure: `offlineFiles(built: readonly string[]): string[]` returns '/', '/favicon.svg',
+       '/manifest.webmanifest' and each built file under assets/ with a leading slash, sorted, each once, without .map
+       files. The Zen chunk is one of them. The share image and the home-screen icons are not needed to play.
+    2. New vite.config.ts with one plugin, `offlineWorker()`, for the build only. In writeBundle it writes dist/sw.js: two
+       lines that set `self.OFFLINE_VERSION` (a short sha256 of the file list, of index.html as built and of src/offline/sw.js)
+       and `self.OFFLINE_FILES`, followed by the text of src/offline/sw.js. So a release that changes the game changes
+       sw.js. No new package. Keep the output names as they are: scripts/live-check.sh looks for /assets/index-*.js.
+       vitest.config.ts stays and goes on being the one that the tests use.
+    3. src/offline/sw.js, a plain script without import or export:
+       a. install: put all OFFLINE_FILES into the cache `neon-drift-<version>`; fetch '/' with cache 'reload'. If one file
+          fails, the install fails and the game is as it is today.
+       b. activate: delete every other cache whose name starts with neon-drift-. Do not call skipWaiting or claim. A new
+          version then waits until the pages of the old one are closed, and an open page keeps its own Zen chunk.
+       c. fetch, for GET on the same origin only. A page load of '/' with any query: ask the network. Answer with the
+          stored '/' when it fails, answers 500 or more, or has said nothing after 3 seconds and a stored page exists.
+          A path under /assets/, or another file on the list: the stored copy, else the network. Everything else, /api/
+          first of all, is left to the browser: do not call respondWith.
+    4. src/offline/register.ts: `registerOffline(container = navigator.serviceWorker): void`. It does nothing when container
+       is undefined. It registers '/sw.js' after the window's load event, and a refusal is a console.warn.
+    5. src/main.ts, at the very end of the file: `if (import.meta.env.PROD) registerOffline();` and its import. The dev
+       server has no worker.
+    6. CLAUDE.md, Deployment: two sentences. The build writes sw.js, which keeps the game on the device. An online player
+       always gets the newest page, and the stored copy changes once the game has been closed.
+    What it stores: the game's own files. Scores, credits and settings stay in localStorage as they are.
+    When it leaves: no text, timer or effect is added. The copy of an old version is deleted when the new one takes over.
+    NOT IN SCOPE: an "offline" label, an install button, an update message, 2P RACE without a network (its lobby already says
+    that the server is unavailable), vercel.json, and anything in src/game/, src/net/, src/zen/ or src/state/.
+    src/utils/__tests__/offline.test.ts loads the worker with `import worker from '../../offline/sw.js?raw'` and runs it
+    against a stand-in for self, caches and fetch. Exact titles:
+    "NEONDRIFT-T47 the stored files are the page and every script of the build, Zen too",
+    "NEONDRIFT-T47 with no network the stored game answers" ('/?seed=1' and a script, with a fetch that rejects; the page
+    again with a fetch that answers 503, and with one that never settles, on fake timers),
+    "NEONDRIFT-T47 a new version deletes the old copy" (and leaves a cache with another name alone),
+    "NEONDRIFT-T47 with a network the newest page opens" (the answer of fetch, not the stored page),
+    "NEONDRIFT-T47 the 2P server is never answered from the device" (/api/signal, a POST and another origin: respondWith is
+    not called),
+    "NEONDRIFT-T47 a browser without service workers starts as before" (undefined, and a container that refuses).
+    playwright.config.ts: webServer becomes a list, the dev server as it is and
+    `npm run build && npm run preview -- --port 4174 --strictPort`. baseURL stays.
+    e2e/offline.spec.ts, on http://localhost:4174: "NEONDRIFT-T47 a second visit with no network opens the menu, a run and Zen".
+    Open the page, wait for __READY__ and navigator.serviceWorker.ready, then context.setOffline(true). First check that a
+    fetch of /robots.txt fails, so that the test is really offline. Reload: the start screen shows, PLAY starts a run
+    (body.playing). Reload, open ZEN: .zen-overlay shows.
+    INVARIANT newest-page-wins: a player with a network still gets the newest version at each page load.
+    INVARIANT race-server-untouched: connecting a 2P race still talks to the server each time.
+    INVARIANT old-browsers-start: a browser without service workers still starts the game.
+  acceptance:
+    - claim: "The copy on the device holds the page and every script, Zen too, so no mode but 2P RACE needs the network."
+      proof: "unit test: NEONDRIFT-T47 the stored files are the page and every script of the build, Zen too"
+    - claim: "When the network fails, answers with a server error or says nothing for 3 seconds, the stored game opens."
+      proof: "unit test: NEONDRIFT-T47 with no network the stored game answers"
+    - claim: "One version is stored: the new one deletes the old one when it takes over."
+      proof: "unit test: NEONDRIFT-T47 a new version deletes the old copy"
+    - claim: "The build that players get writes the worker."
+      proof: "grep: offlineWorker() in vite.config.ts"
+    - claim: "The game itself registers the worker in a build, so the copy reaches the player and not only the test."
+      proof: "grep: if (import.meta.env.PROD) registerOffline(); in src/main.ts"
+    - claim: "A browser test takes the network away from the built game and opens the menu, a run and Zen."
+      proof: "grep: NEONDRIFT-T47 a second visit with no network opens the menu, a run and Zen in e2e/offline.spec.ts"
+    - claim: "invariant:newest-page-wins a player with a network still gets the newest page at each load."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T47 with a network the newest page opens"
+    - claim: "invariant:race-server-untouched a 2P race still reaches the server itself, never a stored answer."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T47 the 2P server is never answered from the device"
+    - claim: "invariant:old-browsers-start a browser without service workers, or one that refuses, still starts the game."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T47 a browser without service workers starts as before"
+  rationale: |
+    Roadmap goal 2 (decided): "It always opens and always says what is wrong. ... It never gets a blank screen." It is the
+    earliest goal with work left that is not in progress: T42, T44 and T45 cover goal 1, T46 the lost picture of goal 2.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on the subway or a plane the icon opens the game, and Classic, Daily, VS COMPUTER and Zen
+    play. Today the player gets the browser's page about a missing connection. The roadmap's player is "someone with a
+    phone and two minutes", who is often in such a place.
+    Settled by lookup: is this already filed or built? -> no; no shard names offline or a worker, and no file in src/,
+    public/ or index.html has a service worker. T34 covers a Zen chunk that fails after the page has opened.
+    Settled by lookup: was it ever refused? -> no; plan/roadmap.md, under Not now, lists accounts, ads, scoring and handling.
+    Settled by lookup: does a solo run need the network? -> no; the shapes and sounds are made in code, saves are in
+    localStorage, and the only server route is api/signal.ts for 2P RACE (CLAUDE.md).
+    Settled by lookup: what does the 2P lobby say offline? -> "Multiplayer server unavailable — try again in a moment."; a
+    failed fetch becomes the 'server' reason (src/net/signaling.ts, connectionStatus.ts).
+    Settled by lookup: can the build write a file without a workflow change? -> yes; Vercel and CI run `npm run build`, and
+    e2e.yml already counts vite.config as part of the game. There is no Vite config yet.
+    Settled by lookup: can the smoke test see it? -> only with a built copy; playwright.config.ts serves the dev server, and
+    playwright.play.config.ts already builds and previews the game with the same command.
+    Settled by lookup: does an existing test change its values? -> no; the smoke stays on port 4173 and the dev server.
+    Not settled by lookup: how long each phone keeps the copy when the game is not opened for weeks. The web could not be
+    read in this run, and nothing was tried on a phone. Without the copy the game is as it is today.
+    Settled by lookup: does it collide with open work? -> #390 (T43) and #395 (T46) also edit src/main.ts, inside frame() and
+    beside the visibilitychange listener. This task adds an import and the last line, and depends on neither.
+    Settled by lookup: does it touch scoring, credits, saved progress or recorded runs? -> no.

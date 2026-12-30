@@ -14,6 +14,7 @@
  */
 
 import { MILESTONES, OBJECTIVES, type ObjectiveId } from '../utils/constants';
+import { milestoneText } from '../utils/milestoneMoment';
 import { grantPowerup, type PowerupEffects } from './Powerups';
 import type { ScoreState, TrafficEvents } from './Scoring';
 
@@ -71,13 +72,14 @@ export function updateMilestones(
   effects: PowerupEffects,
   score: ScoreState,
   events: TrafficEvents,
+  pointsCount = true,
 ): void {
   // Distance milestones (sorted ascending): grant each crossed threshold once.
   while (ms.nextIndex < MILESTONES.length && distance >= MILESTONES[ms.nextIndex].distance) {
     const m = MILESTONES[ms.nextIndex];
     if (m.reward.kind === 'powerup') grantPowerup(effects, m.reward.powerup);
     else score.score += m.reward.amount;
-    events.milestone = m.label; // last one this step wins the toast
+    events.milestone = milestoneText(m, pointsCount); // last one this step wins the toast
     ms.nextIndex++;
   }
 

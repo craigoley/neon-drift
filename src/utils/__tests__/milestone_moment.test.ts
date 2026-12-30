@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { AUDIO, MILESTONE_FX, MILESTONES } from '../constants';
-import { isBigMilestone } from '../milestoneMoment';
+import { isBigMilestone, milestoneText } from '../milestoneMoment';
 
 it('NEONDRIFT-T29 the LEGEND milestone and every one after it is a big moment', () => {
   for (const id of ['m5000', 'm7500', 'm10000']) {
@@ -25,5 +25,14 @@ it('NEONDRIFT-T29 the early milestones stay ordinary', () => {
 it('NEONDRIFT-T29 no milestone or an unknown label is never big', () => {
   for (const label of [null, undefined, '', 'NEW BEST!']) {
     expect(isBigMilestone(label)).toBe(false);
+  }
+});
+
+it('NEONDRIFT-T60 a far milestone in the Daily is still a big moment', () => {
+  const bigIds = ['m5000', 'm7500', 'm10000'];
+  for (const milestone of MILESTONES) {
+    const big = bigIds.includes(milestone.id);
+    expect(isBigMilestone(milestoneText(milestone, false))).toBe(big);
+    expect(isBigMilestone(milestoneText(milestone, true))).toBe(big);
   }
 });

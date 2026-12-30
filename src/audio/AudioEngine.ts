@@ -37,7 +37,7 @@ export class AudioEngine {
   private muted = false;
 
   get started(): boolean {
-    return this.ctx !== null;
+    return this.ctx?.state === 'running';
   }
 
   /**
@@ -82,8 +82,7 @@ export class AudioEngine {
   }
 
   /**
-   * Create/resume the context and start the persistent engine drone. Must be
-   * called from a user-gesture handler (keydown / pointerdown / touchstart).
+   * Create or wake the context. The first call must come from a user gesture.
    */
   async resume(): Promise<void> {
     if (!this.ctx) {
@@ -95,8 +94,24 @@ export class AudioEngine {
       this.noiseBuffer = this.makeNoiseBuffer();
       this.startEngine();
       this.music = new Music(this.ctx, this.master, this.noiseBuffer, this.musicEnabled);
+
+      const wake = () => void this.wake();
+      for (const event of ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click']) {
+        window.addEventListener(event, wake, { capture: true, passive: true });
+      }
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) wake();
+      });
     }
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
+    await this.wake();
+  }
+
+  private async wake(): Promise<void> {
+    if (this.ctx && !this.started) {
+      await this.ctx.resume().catch(() => {
+        // The browser may still require a gesture. The next one retries.
+      });
+    }
   }
 
   private makeNoiseBuffer(): AudioBuffer {
@@ -178,18 +193,20 @@ export class AudioEngine {
   /** Near-miss: a short upward whoosh plus a bright combo-tick blip. `pitch` (default 1 =
    *  unchanged) raises both with the combo tier, so a high streak's riser is brighter. */
   playNearMiss(pitch = 1): void {
-    if (!this.ctx) return;
+    if (!this.started) return;
     this.whoosh(pitch, AUDIO.whooshSweep);
     this.blip(AUDIO.comboBlipHz * pitch, AUDIO.comboBlipGain);
   }
 
   /** The car went through a light in Zen: one note of the soundtrack's scale. */
   playZenNote(note: number): void {
+    if (!this.started) return;
     this.music?.strike(note);
   }
 
   /** Something happened to the car in Zen. */
   playZenMoment(moment: ZenMoment): void {
+    if (!this.started) return;
     if (moment === 'boost') this.whoosh(1, AUDIO.whooshSweep);
     else if (moment === 'warp') this.whoosh(AUDIO.whooshSweep, 1 / AUDIO.whooshSweep);
     else if (moment === 'lit') this.playFanfare(AUDIO.zenLitHz);
@@ -280,7 +297,7 @@ export class AudioEngine {
 
   private playFanfare(notes: readonly number[]): void {
     const { ctx, master } = this;
-    if (!ctx || !master) return;
+    if (ctx?.state !== 'running' || !master) return;
     notes.forEach((hz, i) => {
       const t = ctx.currentTime + i * AUDIO.milestoneNoteGap;
       const osc = ctx.createOscillator();

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createGameState } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
-import { CREDITS, MP_RACE, NET, TIMESTEP } from '../../utils/constants';
+import { CREDITS, MP_RACE, RACE_START, TIMESTEP } from '../../utils/constants';
 import type { MpRace } from '../MpRace';
 import { mountMpRaceUI, type MpRaceUIOptions } from '../MpRaceUI';
 
@@ -72,6 +72,7 @@ function phone(carId: string) {
 
 type Packet = { from: 'host' | 'join'; data: string; t: string; r?: number; seed?: number };
 const ticksPerSecond = 1 / TIMESTEP;
+const countTicks = Math.ceil(RACE_START.countFrom * RACE_START.stepMs / 1000 * ticksPerSecond);
 
 function pair({ legacyRoundZero = false, hostSteer = 0 } = {}) {
   const host = phone('pulse');
@@ -118,7 +119,14 @@ function pair({ legacyRoundZero = false, hostSteer = 0 } = {}) {
     }
   }
 
+  function waitForStart() {
+    advance(countTicks + ticksPerSecond, () => host.game.distance > 0 && join.game.distance > 0);
+    expect(host.game.distance).toBeGreaterThan(0);
+    expect(join.game.distance).toBeGreaterThan(0);
+  }
+
   function finish(winner: Packet['from'] = 'host') {
+    waitForStart();
     const driver = winner === 'host' ? host : join;
     const rival = driver === host ? join : host;
     driver.game.distance = rival.race.remoteGame!.distance = MP_RACE.finishDistance;
@@ -127,9 +135,9 @@ function pair({ legacyRoundZero = false, hostSteer = 0 } = {}) {
     expect(rival.result?.result).toBe('lose');
   }
 
-  advance(12);
+  advance(countTicks + 12);
   return {
-    host, join, hostPeer, joinPeer, traffic, advance, finish,
+    host, join, hostPeer, joinPeer, traffic, advance, finish, waitForStart,
     set dropPackets(filter: (packet: Packet) => boolean) { drop = filter; },
   };
 }
@@ -188,7 +196,7 @@ it('NEONDRIFT-T57 the card of a 2P race shows the credits too', () => {
 });
 
 it('NEONDRIFT-T48 both players tap REMATCH and the same new race starts on both phones', { timeout: 20_000 }, () => {
-  const { host, join, advance, finish } = pair({ legacyRoundZero: true });
+  const { host, join, advance, finish, waitForStart } = pair({ legacyRoundZero: true });
   finish();
 
   for (const [first, second, roundCount] of [[host, join, 2], [join, host, 3]] as const) {
@@ -209,6 +217,7 @@ it('NEONDRIFT-T48 both players tap REMATCH and the same new race starts on both 
     expect(host.race.remoteGame?.seed).toBe(join.game.seed);
     expect(join.race.remoteGame?.seed).toBe(host.game.seed);
 
+    waitForStart();
     first.intent.steer = 1;
     advance(12);
     expect(first.game.vehicle.lateralVel).toBeGreaterThan(0);
@@ -222,7 +231,7 @@ it('NEONDRIFT-T48 both players tap REMATCH and the same new race starts on both 
 
 it('NEONDRIFT-T48 a rematch starts although messages are lost', { timeout: 20_000 }, () => {
   const network = pair();
-  const { host, join, advance, finish, traffic } = network;
+  const { host, join, advance, finish, traffic, waitForStart } = network;
   finish();
 
   // Lose every host packet for a second and the joiner's first offer. The host
@@ -239,6 +248,7 @@ it('NEONDRIFT-T48 a rematch starts although messages are lost', { timeout: 20_00
   advance(ticksPerSecond);
   expect(join.rounds).toHaveLength(2);
   expect(join.game.seed).toBe(host.game.seed);
+  waitForStart();
   const offers = traffic.filter((packet) => packet.t === 'mp-again' && packet.r === 1);
   expect(offers.filter((packet) => packet.from === 'join').every((packet) => packet.seed === undefined)).toBe(true);
   expect(new Set(offers.filter((packet) => packet.from === 'host').map((packet) => packet.seed))).toEqual(new Set([host.game.seed]));
@@ -252,13 +262,14 @@ it('NEONDRIFT-T48 a rematch starts although messages are lost', { timeout: 20_00
   network.dropPackets = (packet) => packet.from === 'join';
   host.rematch.click();
   join.rematch.click();
-  join.intent.steer = 1;
   advance(ticksPerSecond);
   expect(host.rounds).toHaveLength(2);
   expect(join.rounds).toHaveLength(3);
+  join.intent.steer = 1;
+  advance(countTicks);
 
   network.dropPackets = (packet) => packet.from === 'join' && (packet.t !== 'mp-input' || ++joinInputs > 1);
-  advance(20);
+  advance(countTicks + 20);
   expect(host.rounds).toHaveLength(3);
   expect(host.game.seed).toBe(join.game.seed);
   expect(host.race.remoteGame!.vehicle.lateralVel).toBeGreaterThan(0);
@@ -278,16 +289,17 @@ it('NEONDRIFT-T48 a late message of the last race does not reach the new one', (
   host.rematch.click();
   join.rematch.click();
   advance(ticksPerSecond, () => host.rounds.length === 2 && join.rounds.length === 2);
-  advance(NET.lockstepDelay + 2);
-  const rollingDistance = join.race.remoteGame!.distance;
-  expect(rollingDistance).toBeGreaterThan(0);
+  advance(countTicks + 12);
+  expect(join.race.remoteGame!.distance).toBe(0);
+  expect(join.race.remoteGame!.vehicle.speed).toBe(0);
   const legacyInput = JSON.parse(oldInput.data);
   delete legacyInput.r;
   for (const data of [oldInput.data, JSON.stringify(legacyInput), oldSum.data]) {
     joinPeer.channel.onmessage?.({ data });
   }
   advance(3);
-  expect(join.race.remoteGame!.distance).toBe(rollingDistance);
+  expect(join.race.remoteGame!.distance).toBe(0);
+  expect(join.race.remoteGame!.vehicle.speed).toBe(0);
   expect(join.strip.textContent).not.toContain('DESYNC');
 
   network.dropPackets = () => false;

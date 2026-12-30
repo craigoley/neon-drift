@@ -23,7 +23,7 @@ import { decideWinner, leadWithDeadband, resultFor, type RaceResult, type RaceWi
 import { addMoments, EMPTY_MOMENTS, type RaceMoments } from './raceMoments';
 import { createGameState, type GameState, GameMode, startRun, update } from '../game/GameState';
 import type { InputIntent } from '../game/Input';
-import { handlingFor, MAX_FRAME_DT, MP_RACE, NET, scoringFor, slowMoFor, TIMESTEP } from '../utils/constants';
+import { handlingFor, MAX_FRAME_DT, MP_RACE, NET, RACE_START, scoringFor, slowMoFor, TIMESTEP, VEHICLE } from '../utils/constants';
 
 type RematchOffer = { t: 'mp-again'; r: number; seed?: number };
 
@@ -71,6 +71,7 @@ export interface MpRaceEvents {
   /** The opponent disconnected mid-race (the survivor wins by default). */
   onDisconnect?: () => void;
   onRematch?: (state: 'wanted' | 'started' | 'gone') => void;
+  onStartCount?: (left: number) => void;
 }
 
 export class MpRace {
@@ -80,6 +81,7 @@ export class MpRace {
   private readonly isHost: boolean;
   private readonly localCarId: string;
   private readonly events: MpRaceEvents;
+  private readonly countFrom: number;
   private ls = new Lockstep();
   private round = 0;
   private friendGone = false;
@@ -92,6 +94,9 @@ export class MpRace {
   remoteCarId = '';
   private seed = 0;
   private racing = false;
+  // Zero waits for the friend's input. Null means the start gate is open.
+  private startMsLeft: number | null = null;
+  private remoteReady = false;
   private lastTickAt: number | null = null;
   private accumulator = 0;
   private pendingDeploy = false;
@@ -115,10 +120,11 @@ export class MpRace {
   /** Tracks the leader (local perspective) for overtake-alert edge detection. */
   private localLeads = true;
 
-  constructor(isHost: boolean, localCarId: string, events: MpRaceEvents = {}) {
+  constructor(isHost: boolean, localCarId: string, events: MpRaceEvents = {}, countFrom = 0) {
     this.isHost = isHost;
     this.localCarId = localCarId;
     this.events = events;
+    this.countFrom = countFrom;
     this.peer = new PeerConnection({
       onCode: (c) => this.events.onCode?.(c),
       onRtt: (ms) => {
@@ -225,6 +231,7 @@ export class MpRace {
         if (r !== this.round) return;
         this.confirmRematch(r);
         this.ls.receiveRemote(m.w);
+        this.remoteReady ||= m.w.length > 0;
         break;
       }
       case 'mp-sum': {
@@ -244,6 +251,7 @@ export class MpRace {
     this.racing = true;
     this.everRaced = true;
     this.events.onPhase?.('racing');
+    if (this.startMsLeft !== null) this.events.onStartCount?.(this.countFrom);
   }
 
   private startSims(localGame: GameState): void {
@@ -252,6 +260,11 @@ export class MpRace {
     // peers simulate both cars with mpRace=true, so the slowdown is identical.
     startRun(localGame, handlingFor(this.localCarId), 0, this.seed, scoringFor(this.localCarId), GameMode.Classic, slowMoFor(this.localCarId), true);
     this.remoteGame = startRun(createGameState(this.seed), handlingFor(this.remoteCarId), 0, this.seed, scoringFor(this.remoteCarId), GameMode.Classic, slowMoFor(this.remoteCarId), true);
+    if (this.countFrom > 0) {
+      this.startMsLeft = this.countFrom * RACE_START.stepMs;
+      localGame.vehicle.speed = 0;
+      this.remoteGame.vehicle.speed = 0;
+    }
   }
 
   private receiveRematchOffer(offer: RematchOffer): void {
@@ -274,6 +287,7 @@ export class MpRace {
     this.seed = seed;
     this.friendOffer = null;
     this.ls = new Lockstep();
+    this.remoteReady = false;
     this.lastTickAt = null;
     this.accumulator = 0;
     this.pendingDeploy = false;
@@ -289,6 +303,7 @@ export class MpRace {
     this.localLeads = true;
     this.startSims(this.localGame);
     this.events.onRematch?.('started');
+    if (this.startMsLeft !== null) this.events.onStartCount?.(this.countFrom);
   }
 
   private confirmRematch(round: number): void {
@@ -310,12 +325,22 @@ export class MpRace {
       rematch.lastSentAt = now;
       this.send(rematch.offer);
     }
-    const elapsed = (now - (this.lastTickAt ?? now)) / 1000;
+    const elapsed = Math.min(Math.max(0, (now - (this.lastTickAt ?? now)) / 1000), MAX_FRAME_DT);
     this.lastTickAt = now;
-    this.accumulator += Math.min(Math.max(0, elapsed), MAX_FRAME_DT);
+    if (!this.finished && this.startMsLeft !== null && this.startMsLeft > 0) {
+      const previous = Math.ceil(this.startMsLeft / RACE_START.stepMs);
+      this.startMsLeft = Math.max(0, this.startMsLeft - elapsed * 1000);
+      const left = Math.max(1, Math.ceil(this.startMsLeft / RACE_START.stepMs));
+      if (left !== previous) this.events.onStartCount?.(left);
+      localIntent.deploySlowMo = false;
+      this.lastProgressAt = now;
+      this.emitRaceState();
+      return true;
+    }
+    this.accumulator += elapsed;
     this.lastProgressAt ??= now;
 
-    this.pendingDeploy ||= localIntent.deploySlowMo;
+    if (this.startMsLeft === null) this.pendingDeploy ||= localIntent.deploySlowMo;
     localIntent.deploySlowMo = false;
 
     let resend = false;
@@ -336,7 +361,13 @@ export class MpRace {
     // Step both sims only while the race is live. Stop the instant the FIRST car
     // crosses the finish (in shared sim time) — both peers hit the identical frame.
     const wasFinished = this.finished;
-    if (!wasFinished) {
+    if (!wasFinished && this.startMsLeft === 0 && this.remoteReady) {
+      this.startMsLeft = null;
+      this.localGame.vehicle.speed = this.remoteGame.vehicle.speed = VEHICLE.startSpeed;
+      this.lastProgressAt = now;
+      this.events.onStartCount?.(0);
+    }
+    if (!wasFinished && this.startMsLeft === null) {
       for (const step of this.ls.drain()) {
         this.lastProgressAt = now;
         update(this.localGame, step.local, TIMESTEP);

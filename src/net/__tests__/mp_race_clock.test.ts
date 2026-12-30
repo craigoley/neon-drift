@@ -263,6 +263,7 @@ it("NEONDRIFT-T43 a 2P tick reports the close passes, pickups, ramps and shield 
     seen.ramp ||= moments.rampBoosts > 0;
     seen.shieldSave ||= moments.shieldBlocked;
     seen.rivalOnly ||= moments.nearMisses === 0 && (host.race.remoteGame?.score.nearMisses ?? 0) > rivalPasses;
+    if (Object.values(seen).every(Boolean)) break;
   }
   expect(seen).toEqual({ closePass: true, pickup: true, ramp: true, shieldSave: true, earlierStep: true, rivalOnly: true });
 });

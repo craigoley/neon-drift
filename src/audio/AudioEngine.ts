@@ -198,6 +198,12 @@ export class AudioEngine {
     this.blip(AUDIO.comboBlipHz * pitch, AUDIO.comboBlipGain);
   }
 
+  /** A short start-count beep, pitched up for GO! */
+  playRaceCount(left: number): void {
+    if (!this.started) return;
+    this.blip(left > 0 ? AUDIO.raceCountHz : AUDIO.raceGoHz, AUDIO.raceCountGain);
+  }
+
   /** The car went through a light in Zen: one note of the soundtrack's scale. */
   playZenNote(note: number): void {
     if (!this.started) return;

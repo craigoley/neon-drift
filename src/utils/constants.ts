@@ -431,6 +431,17 @@ export const MP_RACE = {
   progressNearFinishFraction: 0.9,
 } as const;
 
+export const RACE_START = {
+  /** First number shown before a VS Computer race. */
+  countFrom: 3,
+  /** Time each number stays on screen (ms). */
+  stepMs: 600,
+  /** Starting lateral separation between the two rendered cars (world units). */
+  gridOffset: 4,
+  /** Distance at which the rendered rival returns to its sim position (world units). */
+  gridFadeDistance: 150,
+} as const;
+
 /** Finish-line visual tuning (render-only — the actual finish is decided in MpRace). */
 export const FINISH_LINE_VIS = {
   barHeight: 0.4,
@@ -2915,6 +2926,11 @@ export const AUDIO = {
   raceWinHz: [587.33, 739.99, 880, 1174.66, 1479.98] as readonly number[],
   /** Race loss: four falling notes for a soft consolation. */
   raceLoseHz: [659.25, 587.33, 523.25, 440] as readonly number[],
+  /** Beep pitch for each starting number, and the higher pitch for GO! (Hz). */
+  raceCountHz: 440,
+  raceGoHz: 880,
+  /** Gain of a starting beep before the master bus. */
+  raceCountGain: 0.1,
   milestoneGain: 0.16,
   milestoneNoteGap: 0.085,
   milestoneDecay: 0.2,

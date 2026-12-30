@@ -8,7 +8,7 @@
 import { BotRace } from './BotRace';
 import { RaceHud, raceStrip, type RaceView } from './RaceHud';
 import type { GameState } from '../game/GameState';
-import { BOT_DIFFICULTY, type BotDifficulty } from '../utils/constants';
+import { BOT_DIFFICULTY, RACE_START, type BotDifficulty } from '../utils/constants';
 
 export interface BotRaceUIOptions {
   /** The app's local GameState — bound + raced by BotRace (renderers read it). */
@@ -21,6 +21,8 @@ export interface BotRaceUIOptions {
   makeSeed: () => number;
   /** Called once the race starts, so the composition root steps it + shows the rival. */
   onRacing: (race: BotRace) => void;
+  /** A starting number or zero for the GO! cue. */
+  onStartCount?: (left: number) => void;
   /** The PLAYER took a crash-slowdown — for a crash cue (flash/thump). */
   onLocalCrash?: () => void;
   /** Fired once per finish. The caller can display the credits it awarded. */
@@ -96,6 +98,10 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
   const startRace = (tier: BotTier) => {
     raced = tier;
     race = new BotRace(BOT_DIFFICULTY[tier.id], {
+      onStartCount: (left) => {
+        raceHud.showStartCount(left);
+        opts.onStartCount?.(left);
+      },
       onRaceState: (v) => {
         raceHud.render(v);
         if (v.finished && !resultFired) {
@@ -108,7 +114,7 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
     });
     strip.textContent = `RACING · vs COMPUTER · ${tier.label}`;
     strip.style.display = 'block';
-    race.begin(opts.game, opts.makeSeed(), opts.localCarId, opts.botCarId);
+    race.begin(opts.game, opts.makeSeed(), opts.localCarId, opts.botCarId, RACE_START.countFrom);
     opts.onRacing(race);
   };
   const pick = (tier: BotTier) => {

@@ -3187,6 +3187,12 @@ export const NET = {
   lockstepDelay: 4,
   lockstepRedundancy: 8,
   desyncCheckFrames: 30,
+  /** Cap on queued local input, in simulation frames (0.2 s). */
+  maxInputLead: 12,
+  /** Retain twice the lead cap so a stalled peer can recover its oldest missing input. */
+  lockstepResend: 24,
+  /** Time without a simulated frame before showing the waiting notice. */
+  waitingNoticeMs: 500,
 } as const;
 
 /**

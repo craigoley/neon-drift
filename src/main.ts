@@ -35,6 +35,7 @@ import { HUD } from './rendering/HUD';
 import { DebugOverlay } from './rendering/DebugOverlay';
 import { Shell } from './ui/Shell';
 import { openMode, ZEN_LOAD_FAILED_TEXT } from './ui/modeLoad';
+import { watchPicture } from './ui/pictureNotice';
 import { orStartupNotice } from './ui/startupNotice';
 import { registerOffline } from './offline/register';
 import { LeaderboardStore, type RunPlacement } from './state/Leaderboard';
@@ -698,6 +699,8 @@ if (import.meta.env.DEV) {
     }
   }
 }
+
+watchPicture(scene.renderer.domElement, app, () => shell.requestPause());
 
 // Auto-pause an active run when the page goes into the background. Keep audio
 // muted while the page is hidden or the pause screen is open.

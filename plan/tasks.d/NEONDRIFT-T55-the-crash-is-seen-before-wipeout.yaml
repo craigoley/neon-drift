@@ -1,0 +1,122 @@
+- id: NEONDRIFT-T55
+  title: "crash: the player sees what the car hit, with the flash and the sparks, for half a second before WIPEOUT covers the road"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one short wait that the crash screen in src/ui, its stylesheet, the sound engine and one place in src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/Shell.ts
+    - src/style.css
+    - src/utils/constants.ts
+    - src/audio/AudioEngine.ts
+    - src/main.ts
+    - src/ui/__tests__/crash_reveal.test.ts
+    - src/ui/__tests__/shell.test.ts
+    - e2e/crash.spec.ts
+  design: |
+    main.ts calls shell.showCrash in the same frame as the crash. The crash screen is a dark layer (55% in the middle, 93%
+    at the edges) at z-index 50, so it lies over the car, the thing that was hit, the 36 sparks and even the white flash
+    (z-index 40). The game draws a crash that nobody gets to see.
+    1. src/utils/constants.ts, UI: `crashRevealMs: 600`, the time from the crash until WIPEOUT is fully there. And
+       `crashRetryDelayMs` goes from 600 to 1100, counted from the crash as before. Otherwise a key could skip a screen that
+       had only just appeared.
+    2. src/ui/Shell.ts:
+       a. buildCrash sets `--crash-reveal` on the screen to `${UI.crashRevealMs}ms`, so the time has one source.
+       b. showCrash still fills and opens the screen at once. The wait is only in how it is drawn.
+       c. The pop of the placement badge and of the unlock line get `delay: UI.crashRevealMs, fill: 'backwards'`, or both would
+          be over before anyone sees them.
+    3. src/style.css: `.shell-crash { animation: wipeout-in var(--crash-reveal, 0ms) linear; }` and
+       `@keyframes wipeout-in { 0%, 80% { visibility: hidden; opacity: 0; } 100% { visibility: visible; opacity: 1; } }`.
+       So it is hidden for 480 ms and fades in over 120 ms. It must be visibility and not only opacity: a hidden button can't
+       be tapped, so a finger that steers as the car hits does not press PLAY AGAIN unseen. The animation starts again each
+       time the screen opens, because its display goes from none to flex.
+    4. src/audio/AudioEngine.ts: playMilestone, playRankUp and the private playFanfare take `delay = 0` in seconds, added to
+       the start and stop of every note. src/main.ts passes `UI.crashRevealMs / 1000` in the two wipeout lines only
+       (`audio.playRankUp(...)` and the 'celebrate' playMilestone). The crash sound still plays at once.
+    When it leaves: the road is seen for half a second, then WIPEOUT is there as today and stays until the player goes on. The
+    flash (0.24 s) and the sparks (0.9 s) end by themselves. frame() goes on drawing after a crash, so nothing else is
+    needed. The HUD and the pause button go at the crash, as today. Players who ask for less motion get the same wait, no
+    shake and the soft flash, because ScreenFx and the camera already follow that setting.
+    NOT IN SCOPE: words that say what was hit, a slow-motion replay, a change of the car or the sparks, the result card of a
+    race, any wording, and anything in src/game/ or src/state/. The run ends in the same step with the same score.
+    src/ui/__tests__/crash_reveal.test.ts (jsdom; build the Shell as makeShell in shell.test.ts does, and stub AudioContext as
+    audio_wake.test.ts does), exact titles:
+    "NEONDRIFT-T55 the wait before WIPEOUT is one value that the screen hands to the stylesheet" (--crash-reveal reads 600ms),
+    "NEONDRIFT-T55 a key goes on only once WIPEOUT has been there for a moment" (no retry 700 ms after the crash, a retry at
+    UI.crashRetryDelayMs, and that is at least 400 ms after crashRevealMs),
+    "NEONDRIFT-T55 the badge and the unlock line pop when WIPEOUT is there" (stub Element.prototype.animate and read the
+    options, for a run with a placement and an unlock),
+    "NEONDRIFT-T55 a wipeout fanfare can wait for the screen" (playRankUp and playMilestone with a delay start their first
+    note that much later, and with none at once).
+    src/ui/__tests__/shell.test.ts: the T12 tests take their retry time from UI.crashRetryDelayMs in place of 600. Their titles
+    and meaning stay.
+    e2e/crash.spec.ts, "NEONDRIFT-T55 the crash is seen before WIPEOUT covers it": boot at seed 21. Before PLAY, add a
+    MutationObserver for the style of .shell-crash that notes, when its display turns to flex, its computed visibility and
+    whether the element at the middle of PLAY AGAIN belongs to the crash screen. After the crash the notes say hidden and
+    no. Then the screen becomes visible, and a tap on PLAY AGAIN starts a run.
+    The other browser tests wait for .shell-crash to be visible and need no change. The committed picture of WIPEOUT stays as
+    it is, because Playwright ends a running animation before it takes a picture.
+    INVARIANT esc-menu-at-once: Esc after a crash still goes to the menu at once.
+    INVARIANT play-again-works: a press of PLAY AGAIN still starts a run without a further delay.
+    INVARIANT key-still-retries: a key pressed after the delay still starts a new run.
+    INVARIANT nothing-earned-is-quiet: a wipeout with nothing earned still plays no fanfare.
+  acceptance:
+    - claim: "A browser test crashes a real run and finds WIPEOUT hidden and out of reach of a tap at first, and then there."
+      proof: "grep: NEONDRIFT-T55 the crash is seen before WIPEOUT covers it in e2e/crash.spec.ts"
+    - claim: "The crash screen is drawn only after the wait."
+      proof: "grep: animation: wipeout-in var(--crash-reveal in src/style.css"
+    - claim: "The length of the wait is one tuning value that the screen hands to the stylesheet."
+      proof: "unit test: NEONDRIFT-T55 the wait before WIPEOUT is one value that the screen hands to the stylesheet"
+    - claim: "A key pressed as WIPEOUT appears does not skip it."
+      proof: "unit test: NEONDRIFT-T55 a key goes on only once WIPEOUT has been there for a moment"
+    - claim: "The placement badge and the unlock line pop when they can be seen."
+      proof: "unit test: NEONDRIFT-T55 the badge and the unlock line pop when WIPEOUT is there"
+    - claim: "The sound engine can start a wipeout fanfare later."
+      proof: "unit test: NEONDRIFT-T55 a wipeout fanfare can wait for the screen"
+    - claim: "The game plays the rank-up fanfare as WIPEOUT appears, not over the crash."
+      proof: "grep: audio.playRankUp(UI.crashRevealMs / 1000) in src/main.ts"
+    - claim: "The game plays the chime for a finished mission as WIPEOUT appears, not over the crash."
+      proof: "grep: audio.playMilestone(UI.crashRevealMs / 1000) in src/main.ts"
+    - claim: "invariant:esc-menu-at-once Esc after a crash still goes to the menu at once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T12 Esc goes to the menu at once after a crash"
+    - claim: "invariant:play-again-works a press of PLAY AGAIN still starts a run without a further delay."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T12 PLAY AGAIN retries at once after a crash"
+    - claim: "invariant:key-still-retries a key pressed after the delay still starts a new run."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T12 a key pressed after the delay retries"
+    - claim: "invariant:nothing-earned-is-quiet a wipeout with nothing earned still plays no fanfare."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T31 a wipeout with nothing earned plays no fanfare"
+  rationale: |
+    Roadmap goal 8 (decided): "A close pass, a pickup, a milestone, a new best and a wipeout each have their own look and
+    sound." The wipeout has its sound, but its look is covered. Goal 5 has one gap left, and NEONDRIFT-T54 fills it. No gap was
+    found in goals 1 to 4, 6 and 7 beyond what is merged or open.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the car hits something, the screen flashes, sparks fly, and the player sees what it was. Half a
+    second later WIPEOUT comes with the score. Today a dark screen with text covers the road in the same instant, so a run
+    seems to stop for no reason. That matters most in a game that asks for one more run.
+    Settled by lookup: is this already filed or built? -> no; T12 only makes keys wait and leaves the screen itself at once,
+    T17 lists flash, sparks and sound as the wipeout's moment and changes none of them, and T30 and T31 change lines and a
+    fanfare on that screen.
+    Settled by lookup: does the picture go on behind the screen? -> yes; frame() in src/main.ts updates the shake, the
+    sparks and the flash and draws in every phase.
+    Settled by lookup: is the flash really behind the screen? -> yes; .fx-flash has z-index 40 and .shell 50 (src/style.css).
+    Settled by lookup: do the race modes have this? -> no; a crash there slows the car and opens no screen
+    (MP_CRASH, src/game/GameState.ts), so the player sees it already.
+    Settled by lookup: does it make a retry slower? -> yes, by about half a second for a key or a tap. Esc still leaves at
+    once.
+    Settled by lookup: which existing tests change? -> only shell.test.ts, whose T12 tests have 600 written in them. The
+    T14, T30 and T44 tests read text and scroll position, and audio_wake.test.ts calls playMilestone with no delay.
+    Settled by lookup: does it collide with open work? -> #390 (T43) edits the moments in frame() of src/main.ts and #395
+    (T46) adds a line beside the visibilitychange listener. This task changes the two wipeout lines and one import, and
+    depends on neither. It shares no file with NEONDRIFT-T54.
+    Settled by lookup: does it touch scoring, credits, saved progress or recorded runs? -> no; the results are saved in the
+    same frame as today.
+    Not settled by lookup: whether 600 ms feels right on a phone. Nothing was tried there. It is one number to change.

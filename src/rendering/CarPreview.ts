@@ -117,6 +117,7 @@ export class CarPreview {
     this.trailMat.dispose();
     this.car.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.renderer.domElement.remove();
   }
 }

@@ -32,4 +32,18 @@ describe('HUD goals per mode', () => {
     hud.sync(start(game, GameMode.Classic), NO_BEST);
     expect(shownGoals(parent)).toHaveLength(OBJECTIVES.length);
   });
+
+  it('NEONDRIFT-T41 a race lists no run goals, and the solo run after it does', () => {
+    const parent = document.createElement('div');
+    const hud = new HUD(parent);
+    const game = createGameState(1);
+    const panel = parent.querySelector<HTMLElement>('.hud-objectives')!;
+
+    hud.sync(startRun(game, undefined, undefined, 1, undefined, GameMode.Classic, undefined, true), NO_BEST);
+    expect(panel.style.display).toBe('none');
+
+    hud.sync(start(game, GameMode.Classic), NO_BEST);
+    expect(panel.style.display).toBe('flex');
+    expect(shownGoals(parent)).toHaveLength(OBJECTIVES.length);
+  });
 });

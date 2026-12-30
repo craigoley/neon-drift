@@ -6,7 +6,7 @@
  */
 
 import { BotRace } from './BotRace';
-import { RaceHud, type RaceView } from './RaceHud';
+import { RaceHud, raceStrip, type RaceView } from './RaceHud';
 import type { GameState } from '../game/GameState';
 import { BOT_DIFFICULTY, type BotDifficulty } from '../utils/constants';
 
@@ -40,9 +40,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style: string, text?:
 }
 
 const PANEL = 'position:fixed;inset:0;z-index:9998;background:rgba(26,0,51,0.96);color:#e9d5ff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;';
-// The mode label sits just BELOW the main stats bar (top:0, ~44px tall) — its own slot, clear of the
-// speed/best readout it used to overlap. The position/gap readout (RaceHud) sits below this in turn.
-const STRIP = 'position:fixed;top:calc(50px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9998;background:rgba(26,0,51,0.85);color:#e9d5ff;font:600 13px system-ui,sans-serif;padding:6px 12px;border-radius:8px;';
 // Mirrors the shell's `.shell-btn--ghost` design tokens (audit #191, F13) — cyan outline,
 // 10px radius, uppercase, cyan glow, 46px tap target — so the picker matches the rest of the
 // shell. Kept inline (not the CSS class) to preserve this panel's deliberate self-contained
@@ -75,20 +72,17 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
   const backBtn = el('button', BTN, 'BACK');
   root.append(title, sub, tiers);
 
-  const strip = el('div', STRIP, '');
-  strip.className = 'bot-race-strip';
-  strip.style.display = 'none';
-  parent.append(strip);
+  const strip = raceStrip('bot-race-strip');
 
   let race: BotRace | null = null;
 
   const leaveRace = () => {
     raceHud.remove();
     race?.close();
-    strip.remove();
     opts.onLeaveRace?.();
   };
   const raceHud = new RaceHud(parent, {
+    strip,
     onLeave: leaveRace,
     onRematch: () => {
       race?.close();
@@ -144,7 +138,6 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
 
   backBtn.addEventListener('click', () => {
     raceHud.remove();
-    strip.remove();
     root.remove();
     opts.onExit();
   });

@@ -1,10 +1,8 @@
 /**
  * Minimal in-game 2-PLAYER entry (MP-1 PR2). A small overlay: Host (shows a code) /
  * Join (enter a code); on connect + handshake it starts the live lockstep race and
- * hands the running MpRace back to the composition root, then collapses to a tiny
- * status strip. The in-race HUD (position/gap/finish bar/overtake toast/result card)
- * is the SHARED RaceHud, used by both MP and vs-Computer. Self-contained DOM (inline
- * styles) so it doesn't touch the game Shell screens.
+ * hands the running MpRace back to the composition root. The shared RaceHud
+ * displays connection status in a row beneath the race readings.
  *
  * Handshake (over the DataChannel, before racing):
  *   host → 'mp-hello' { seed, carId }     (host picks the shared seed)
@@ -13,7 +11,7 @@
 
 import { MpRace, type MpPhase, type MpRaceView } from './MpRace';
 import { reportConnectError } from './connectionStatus';
-import { RaceHud } from './RaceHud';
+import { RaceHud, raceStrip } from './RaceHud';
 import type { GameState } from '../game/GameState';
 
 export interface MpRaceUIOptions {
@@ -42,7 +40,6 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style: string, text?:
 }
 
 const PANEL = 'position:fixed;inset:0;z-index:9998;background:rgba(26,0,51,0.96);color:#e9d5ff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;';
-const STRIP = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9998;background:rgba(26,0,51,0.85);color:#e9d5ff;font:600 13px system-ui,sans-serif;padding:6px 12px;border-radius:8px;';
 // Mirrors the shell's `.shell-btn--ghost` design tokens (audit #191, F13) — cyan outline,
 // 10px radius, uppercase, cyan glow, 46px tap target — so the lobby matches the rest of the
 // shell. Kept inline (not the CSS class) to preserve this panel's deliberate self-contained
@@ -69,10 +66,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   root.append(title, sub, row, codeLine, status, backBtn);
   parent.append(root);
 
-  const strip = el('div', STRIP, '');
-  strip.className = 'mp-race-strip';
-  strip.style.display = 'none';
-  parent.append(strip);
+  const strip = raceStrip('mp-race-strip');
 
   let race: MpRace | null = null;
   let racingHandedOff = false;
@@ -81,12 +75,11 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   const leaveRace = () => {
     raceHud.remove();
     race?.close();
-    strip.remove();
     opts.onLeaveRace?.();
   };
 
   // The shared in-race HUD (hidden until the first race tick renders it).
-  const raceHud = new RaceHud(parent, { onLeave: leaveRace });
+  const raceHud = new RaceHud(parent, { onLeave: leaveRace, strip });
 
   const phase = (p: MpPhase, info?: string) => {
     if (p === 'racing' && !racingHandedOff && race) {
@@ -155,7 +148,6 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   backBtn.addEventListener('click', () => {
     race?.close();
     raceHud.remove();
-    strip.remove();
     root.remove();
     opts.onExit();
   });

@@ -49,7 +49,7 @@ test('NEONDRIFT-T46 opening CARS twenty times keeps the picture', async ({ page 
     await expect(preview).toBeVisible();
     const context = await preview.evaluateHandle((element: HTMLCanvasElement) => element.getContext('webgl2'));
     await picker.locator('.shell-close').click();
-    expect(await context.evaluate((gl) => gl?.isContextLost())).toBe(true);
+    await expect.poll(() => context.evaluate((gl) => gl?.isContextLost())).toBe(true);
     await context.dispose();
   }
 

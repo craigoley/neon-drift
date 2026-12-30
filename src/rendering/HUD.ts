@@ -188,7 +188,7 @@ export class HUD {
     const slalom = isSlalom(game);
     this.stats.style.display = playing ? 'flex' : 'none';
     this.powerups.style.display = playing ? 'flex' : 'none';
-    this.objectives.style.display = playing ? 'flex' : 'none';
+    this.objectives.style.display = playing && !game.mpRace ? 'flex' : 'none';
     this.roadCue.style.display = playing ? '' : 'none';
     if (!playing) {
       this.nearMissAnimation?.cancel();

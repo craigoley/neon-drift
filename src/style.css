@@ -48,8 +48,7 @@ body,
   gap: clamp(12px, 4vw, 40px);
   justify-content: center;
   align-items: baseline;
-  /* safe-area-inset clears the iPhone notch (viewport-fit=cover); 0 on non-notch (desktop snapshots
-     unchanged). The race overlays (mode strip, position readout) stack BELOW this bar — no overlap. */
+  /* The safe-area inset clears the iPhone notch. */
   padding: calc(10px + env(safe-area-inset-top)) 16px 14px;
   font-variant-numeric: tabular-nums;
   background: linear-gradient(
@@ -136,6 +135,10 @@ body,
   font-size: clamp(11px, 2.4vw, 15px);
 }
 
+.race-hud {
+  top: calc(clamp(44px, 9vw, 64px) + 40px);
+}
+
 /* On a phone the stats bar starts beside the pause button and a long score can wrap. */
 @media (max-width: 700px) {
   body.playing .hud-stats {
@@ -149,6 +152,10 @@ body,
 @media (max-width: 700px), (max-height: 400px) {
   .hud-messages {
     top: calc(52px + env(safe-area-inset-top));
+  }
+
+  .race-hud {
+    top: calc(90px + env(safe-area-inset-top));
   }
 }
 
@@ -1257,6 +1264,21 @@ body.playing .touch-slowmo {
   display: block;
 }
 
+.race-progress {
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, 88vw);
+}
+
+/* Leave room for the touch button and its glow. */
+#app:has(.touch-slowmo) .race-progress {
+  left: calc(16px + env(safe-area-inset-left));
+  right: calc(40px + clamp(72px, 22vw, 110px));
+  width: auto;
+  max-width: 640px;
+  transform: none;
+}
+
 .touch-slowmo:active {
   background: rgba(255, 102, 0, 0.35);
 }
@@ -1289,10 +1311,7 @@ body.playing .shell-pause-btn {
 }
 
 body:not(.playing) .race-hud,
-body:not(.playing) .race-progress,
-body:not(.playing) .race-toast,
-body:not(.playing) .bot-race-strip,
-body:not(.playing) .mp-race-strip {
+body:not(.playing) .race-progress {
   visibility: hidden;
 }
 

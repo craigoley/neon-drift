@@ -1,11 +1,10 @@
 /**
  * Shared in-race HUD: position + gap readout, a finish-progress bar with a YOU + a
  * RIVAL marker, the overtake/passed toast, and the win/lose/draw result card. Pure
- * DOM (inline styles), no game/sim coupling — it renders a `RaceView` snapshot.
+ * DOM that renders a `RaceView` snapshot.
  *
  * Extracted from the 2-player overlay so BOTH the live MP race and the local
- * vs-COMPUTER race present the IDENTICAL race HUD (no duplication). Each mode keeps
- * its own lobby + status strip; this owns only the shared in-race chrome.
+ * vs-COMPUTER race use the same layout. Each mode supplies the text for its status row.
  */
 
 import { finishProgress, type RaceResult } from './raceLogic';
@@ -53,6 +52,12 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style: string, text?:
   return e;
 }
 
+export function raceStrip(className: string): HTMLElement {
+  const strip = el('div', 'display:none;background:rgba(26,0,51,0.85);color:#e9d5ff;font:600 12px system-ui,sans-serif;padding:2px 10px;border-radius:8px;max-width:92vw;');
+  strip.className = className;
+  return strip;
+}
+
 export interface RaceHudOptions {
   /** Dismiss the result card (MENU / Esc) → leave the race. */
   onLeave: () => void;
@@ -60,6 +65,8 @@ export interface RaceHudOptions {
   onRematch?: () => void;
   /** Subtitle on a WIN card (e.g. "first to 10000m" or "you beat the HARD bot"). */
   winSubtitle?: (v: RaceView) => string;
+  /** Mode status shown after the remaining distance. */
+  strip?: HTMLElement;
 }
 
 export class RaceHud {
@@ -82,24 +89,33 @@ export class RaceHud {
   constructor(parent: HTMLElement, opts: RaceHudOptions) {
     this.opts = opts;
 
-    // Position + gap readout. Sits in its OWN clear band BELOW the main stats bar (top:0, ~44px) and the
-    // mode strip (~50px), so the three top elements stack cleanly instead of piling up + occluding each
-    // other. safe-area-inset keeps it clear of the iPhone notch (viewport-fit=cover).
+    // Stack the race readings below the held powerups.
     this.hud = el(
       'div',
-      'position:fixed;top:calc(82px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:9998;display:none;flex-direction:column;align-items:center;gap:2px;font-family:system-ui,sans-serif;text-shadow:0 0 8px currentColor;pointer-events:none;',
+      'position:fixed;left:0;right:0;z-index:9998;display:none;flex-direction:column;align-items:center;gap:2px;font-family:system-ui,sans-serif;text-shadow:0 0 8px currentColor;pointer-events:none;',
     );
     this.hud.className = 'race-hud';
     this.posEl = el('div', 'font:800 22px system-ui,sans-serif;letter-spacing:0.05em;');
     this.gapEl = el('div', 'font:700 16px ui-monospace,monospace;');
     this.finishEl = el('div', 'font:600 11px system-ui,sans-serif;opacity:0.6;color:#e9d5ff;');
-    this.hud.append(this.posEl, this.gapEl, this.finishEl);
+    const place = el('div', 'display:flex;align-items:baseline;gap:8px;');
+    place.append(this.posEl, this.gapEl);
+    this.hud.append(place, this.finishEl);
+    if (opts.strip) this.hud.append(opts.strip);
+
+    // The alert sits below the rows without moving them.
+    this.toast = el(
+      'div',
+      'position:absolute;top:100%;left:0;right:0;text-align:center;white-space:nowrap;margin-top:6px;font:900 clamp(20px,6vw,40px) system-ui,sans-serif;letter-spacing:0.08em;opacity:0;transition:opacity 0.25s;text-shadow:0 0 16px currentColor;',
+    );
+    this.toast.className = 'race-toast';
+    this.hud.append(this.toast);
     parent.append(this.hud);
 
     // Finish-progress bar (NOT a minimap): two markers advancing toward the finish post.
     this.bar = el(
       'div',
-      'position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:9998;width:min(640px,88vw);display:none;pointer-events:none;font-family:system-ui,sans-serif;',
+      'position:fixed;bottom:22px;z-index:9998;display:none;pointer-events:none;font-family:system-ui,sans-serif;',
     );
     this.bar.className = 'race-progress';
     const track = el('div', 'position:relative;height:8px;border-radius:5px;background:rgba(233,213,255,0.16);box-shadow:inset 0 0 8px rgba(0,255,255,0.18);');
@@ -115,14 +131,6 @@ export class RaceHud {
     );
     this.bar.append(track, legend);
     parent.append(this.bar);
-
-    // Transient overtake/passed alert.
-    this.toast = el(
-      'div',
-      'position:fixed;top:38%;left:50%;transform:translateX(-50%);z-index:9999;font:900 clamp(26px,7vw,52px) system-ui,sans-serif;letter-spacing:0.08em;opacity:0;transition:opacity 0.25s;pointer-events:none;text-shadow:0 0 16px currentColor;',
-    );
-    this.toast.className = 'race-toast';
-    parent.append(this.toast);
 
     // Win / lose / draw card.
     this.card = el('div', `${PANEL};display:none;background:rgba(26,0,51,0.92);`);
@@ -222,7 +230,6 @@ export class RaceHud {
     window.removeEventListener('keydown', this.onKey);
     this.hud.remove();
     this.bar.remove();
-    this.toast.remove();
     this.card.remove();
   }
 }

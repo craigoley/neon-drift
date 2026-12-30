@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { boot } from './_helpers';
+import { SETTINGS_STORAGE_KEY } from '../src/utils/constants';
 
 /** The phone HUD: the pause button sits in the top-left corner and must cover no reading. */
 
@@ -111,6 +112,67 @@ for (const { width, height, touch } of MESSAGE_VIEWPORTS) {
         expect(right, text).toBeLessThanOrEqual(width);
       }
       expect(messages.at(-1)!.bottom).toBeLessThan(height * 0.6);
+    });
+
+    test('NEONDRIFT-T41 no race readout lies over another or over a button', async ({ page }) => {
+      // Keep software rendering cheap while the browser measures the DOM.
+      await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ lowFx: true })), SETTINGS_STORAGE_KEY);
+      await boot(page);
+      await page.locator('.shell-vscpu-open').click();
+      await page.locator('.bot-race-ui').getByRole('button', { name: 'MEDIUM', exact: true }).click();
+      await expect(page.locator('.bot-race-strip')).toBeVisible();
+      await expect(page.locator('.bot-race-strip')).toHaveText('RACING · vs COMPUTER · MEDIUM');
+      await expect(page.locator('.race-progress')).toBeVisible();
+      await expect(page.locator('.hud-stats')).toBeVisible();
+      await expect(page.locator('.shell-pause-btn')).toBeVisible();
+      if (touch) await expect(page.locator('.touch-slowmo')).toBeVisible();
+
+      // The game updates the gap and chips every frame, so set the readings and measure in one call.
+      const { overlaps, readouts, toastBottom, goalsHidden, chipsVisible } = await page.evaluate(() => {
+        const chips = document.querySelectorAll<HTMLElement>('.hud-pup');
+        for (const chip of chips) {
+          chip.style.display = 'flex';
+          chip.querySelector('.hud-pup-timer')!.textContent = '2/4';
+        }
+        const gap = document.querySelector('.race-hud > :first-child > :last-child')!;
+        gap.textContent = '+0.25 mi ahead';
+        const toast = document.querySelector<HTMLElement>('.race-toast')!;
+        toast.textContent = 'OVERTAKE!';
+        toast.style.opacity = '1';
+
+        const box = (el: Element) => {
+          const { left, top, right, bottom } = el.getBoundingClientRect();
+          return { text: el.textContent || el.className, left, top, right, bottom };
+        };
+        const readouts = Array.from(document.querySelectorAll('.race-hud > *, .race-progress'), box);
+        const chipBoxes = Array.from(chips, box);
+        const controls = Array.from(document.querySelectorAll('.hud-stats > *, .shell-pause-btn, .touch-slowmo'), box);
+        const otherBoxes = [...chipBoxes, ...controls].filter((b) => b.right > b.left && b.bottom > b.top);
+        const overlaps = readouts.flatMap((a, index) =>
+          [...readouts.slice(index + 1), ...otherBoxes]
+            .filter((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+            .map((b) => `${a.text} overlaps ${b.text}`),
+        );
+        return {
+          overlaps,
+          readouts,
+          toastBottom: box(toast).bottom,
+          goalsHidden: getComputedStyle(document.querySelector('.hud-objectives')!).display === 'none',
+          chipsVisible: chipBoxes.length > 0 && chipBoxes.every((b) => b.right > b.left && b.bottom > b.top),
+        };
+      });
+
+      expect(readouts).toHaveLength(5);
+      expect(chipsVisible).toBe(true);
+      expect(overlaps).toEqual([]);
+      for (const { text, left, top, right, bottom } of readouts) {
+        expect(right, text).toBeGreaterThan(left);
+        expect(bottom, text).toBeGreaterThan(top);
+        expect(left, text).toBeGreaterThanOrEqual(0);
+        expect(right, text).toBeLessThanOrEqual(width);
+      }
+      expect(toastBottom).toBeLessThan(height * 0.6);
+      expect(goalsHidden).toBe(true);
     });
   });
 }

@@ -1,0 +1,116 @@
+- id: NEONDRIFT-T61
+  title: "The slow-mo button shows when it can be used, and using it glows and sounds"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one slow-mo state that the touch button, the glow, the sound and the loop must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/utils/slowMoState.ts
+    - src/utils/constants.ts
+    - src/input/Controls.ts
+    - src/audio/AudioEngine.ts
+    - src/main.ts
+    - src/style.css
+    - src/utils/__tests__/slow_mo_state.test.ts
+    - src/ui/__tests__/slow_mo_button.test.ts
+    - e2e/flows.spec.ts
+  design: |
+    On a phone the round SLOW-MO button is equally bright all the time. A run starts with no charge, so a tap on it does
+    nothing, and nothing says why. When a tap does work, the button does not change and no sound of its own plays.
+    1. src/utils/slowMoState.ts, pure (type imports only from src/game/):
+       a. `slowMoState(effects: PowerupEffects): 'empty' | 'ready' | 'running'`. 'running' while slowMoTimer is above 0,
+          else 'ready' with at least one charge, else 'empty'.
+       b. `slowMoStarted(timerBefore: number, timerNow: number): boolean` is true when the timer went up. It only rises when
+          a charge is spent, and it falls or stays the same in every other frame.
+    2. src/input/Controls.ts: keep the button that attachTouch makes, with `data-state="empty"` from the start. New method
+       `showSlowMo(state)` writes `data-state` when it differs from the current one. Without a touch button it does nothing.
+       The label, the aria-label and the touchstart handler stay. Do not set `disabled` or `aria-disabled`.
+    3. src/style.css, after `.touch-slowmo`: `[data-state='empty']` has opacity 0.4 and no box-shadow.
+       `[data-state='running']` has the filled background that `:active` uses. 'ready' looks as the button does today.
+       No animation and no blinking, so players who ask for less motion get the same.
+    4. src/utils/constants.ts, in AUDIO, each with a doc comment: `slowMoStartHz: 880`, `slowMoEndHz: 220`,
+       `slowMoGain: 0.14`, `slowMoGlide: 0.45` and `slowMoStop: 0.47`.
+    5. src/audio/AudioEngine.ts: `playSlowMo(): void` returns unless `started`. Then one triangle tone glides from
+       slowMoStartHz down to slowMoEndHz over slowMoGlide while it fades out, and stops at slowMoStop. A single falling tone
+       is unlike the rising pickup chime and the falling four-note tune of a lost race.
+    6. src/main.ts, in frame() after the step of the game in any mode:
+       a. `controls.showSlowMo(slowMoState(game.powerups.effects))` every frame.
+       b. Keep the timer of the last frame. When slowMoStarted is true, call screenFx.pulsePickup with the slow-mo color, just
+          before the glow for a collected pickup, so a pickup or a shield save in the same frame keeps its own color. With
+          `audio.started`, call `audio.playSlowMo()`. This covers a solo run and both kinds of race, with a finger or SPACE.
+    When it leaves: the glow fades in JUICE.pickupFlash as every pickup glow does, and is softer with less motion through
+    fxOpacity. The tone stops by itself. The filled button goes back to bright or dim in the frame in which the slow-mo ends.
+    NOT IN SCOPE: how long or how strong slow-mo is, how many charges a car holds, the count on the chip, the size and place of
+    the button, the rival's slow-mo, Zen, and anything in src/game/.
+    src/utils/__tests__/slow_mo_state.test.ts, exact titles:
+    "NEONDRIFT-T61 the slow-mo state follows the bank and the timer" (through collecting, deploying and tickEffects from
+    src/game/Powerups.ts: empty, ready, running, and ready or empty again after the time is over),
+    "NEONDRIFT-T61 slow-mo starts once for each charge spent" (one true in a whole slow-mo. A press with an empty bank, a press
+    while one runs and a new run give none).
+    src/ui/__tests__/slow_mo_button.test.ts (jsdom), exact titles:
+    "NEONDRIFT-T61 the touch button carries the slow-mo state" (empty from the start, then each state that showSlowMo is given),
+    "NEONDRIFT-T61 a tap still asks for slow-mo whatever the button shows" (a touchstart sets intent.deploySlowMo in every state),
+    "NEONDRIFT-T61 the slow-mo tone falls and ends by itself" (AudioContext stubbed as in audio_wake.test.ts, with the
+    frequency calls and the stop time recorded. One tone, a lower end than start, a stop, and nothing while suspended).
+    e2e/flows.spec.ts, on a touch phone: "NEONDRIFT-T61 the slow-mo button is dim while the bank is empty". Start a run. The
+    button is visible, its state is empty and its computed opacity is below 1. Set the state to ready in the page and read
+    the opacity in the same call: it is 1.
+    INVARIANT one-press-one-charge: a press still spends one charge and no more.
+    INVARIANT two-player-press-kept: a press in a 2P race still spends one charge on both phones.
+    INVARIANT lost-focus-kept: a press is still dropped when the window loses focus.
+  acceptance:
+    - claim: "The slow-mo state says empty, ready or running from the bank and the timer."
+      proof: "unit test: NEONDRIFT-T61 the slow-mo state follows the bank and the timer"
+    - claim: "The touch button carries that state."
+      proof: "unit test: NEONDRIFT-T61 the touch button carries the slow-mo state"
+    - claim: "The game hands the state to the button on every frame."
+      proof: "grep: controls.showSlowMo(slowMoState(game.powerups.effects)) in src/main.ts"
+    - claim: "A browser test sees the button dim with no charge and bright with one."
+      proof: "grep: NEONDRIFT-T61 the slow-mo button is dim while the bank is empty in e2e/flows.spec.ts"
+    - claim: "Spending a charge counts as one start of slow-mo, and nothing else does."
+      proof: "unit test: NEONDRIFT-T61 slow-mo starts once for each charge spent"
+    - claim: "Slow-mo has its own falling tone, which ends by itself."
+      proof: "unit test: NEONDRIFT-T61 the slow-mo tone falls and ends by itself"
+    - claim: "The game plays that tone."
+      proof: "grep: audio.playSlowMo() in src/main.ts"
+    - claim: "A tap on the button still asks for slow-mo in every state."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T61 a tap still asks for slow-mo whatever the button shows"
+    - claim: "invariant:one-press-one-charge a press still spends one charge and no more."
+      kind: guard
+      proof: "unit test: deploying a banked slow-mo increments the run count once per press, and resets each run"
+    - claim: "invariant:two-player-press-kept a press in a 2P race still spends one charge on both phones."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T38 one SLOW-MO press spends one charge in a 2P race"
+    - claim: "invariant:lost-focus-kept a press is still dropped when the window loses focus."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T5 a blur lets go of a held steering key"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard." The one button a phone player has in a run looks
+    ready when it is not. It also serves goal 8, "Every moment feels like something": slow-mo is the only thing a player
+    chooses to do besides steering, and starting it has no glow and no sound of its own.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: SLOW-MO is dim at the start of a run and lights up with the first charge. A tap then fills the
+    button, the edge of the screen glows green and a tone falls as the world slows down.
+    Settled by lookup: is this already filed or built? -> no; T38 made one press spend one charge in a 2P race and T41 keeps
+    the readouts off the button. No shard changes how the button looks or what starting slow-mo looks or sounds like.
+    Settled by lookup: does the button show its state today? -> no; attachTouch in src/input/Controls.ts makes it once and
+    nothing changes it after. src/style.css has one look and `:active`.
+    Settled by lookup: does a run start with a charge? -> no; createPowerupEffects in src/game/Powerups.ts sets
+    slowMoCharges to 0, and deploySlowMo returns false with an empty bank.
+    Settled by lookup: is anything said when slow-mo starts? -> the chip counts down and the music is muffled
+    (src/rendering/HUD.ts, MUSIC.cutoff.slowMo). With the music off there is no sound, and the only glow is for collecting.
+    Settled by lookup: why not mark the empty button as disabled? -> a tap on it is harmless, and a disabled button could
+    swallow the tap that comes just after a pickup.
+    Settled by lookup: does it touch recorded runs, scores or the seed? -> no; it only reads the effects.
+    Settled by lookup: which existing tests change? -> none; the browser tests only ask if the button is visible, and no saved
+    picture in e2e/visual.spec.ts-snapshots/ shows a touch run.
+    Settled by lookup: does it collide with open work? -> #409 (T59) also edits src/main.ts, src/utils/constants.ts and
+    src/audio/AudioEngine.ts, in other places, and this task needs nothing from it. #408 (T60) shares no file. It shares no
+    file with NEONDRIFT-T62 either, so the two can be built at the same time.
+    Not settled by lookup: whether opacity 0.4 and the tone feel right on a phone. Nothing was tried there.

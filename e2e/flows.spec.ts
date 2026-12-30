@@ -6,8 +6,8 @@ import { boot, trackErrors } from './_helpers';
  * Catches broken inter-screen plumbing (a button that renders but does the wrong
  * thing, state that leaks between runs, a persisted setting that doesn't stick).
  *
- * CANVAS WALL: verification uses DOM/localStorage signals only — the HUD overlay
- * (`.hud-*`, all DOM), `body.playing`, and localStorage. The HUD distinguishes
+ * CANVAS WALL: verification uses the DOM, localStorage, and the read-only debug mirror.
+ * The HUD distinguishes
  * mode via `.hud-lives` (slalom-only) and `.hud-combo` ("x1.0" classic vs
  * "CLEAN x" slalom). No in-scene assertions.
  */
@@ -168,6 +168,69 @@ test('Esc pause → Esc resume returns to the SAME run (distance keeps climbing)
   await expect.poll(rawDist).toBeGreaterThan(distAtPause);
   expect(errors).toEqual([]);
 });
+
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+  test.describe(`touch phone ${viewport.width} × ${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test('NEONDRIFT-T56 RESUME counts down before the run goes on', async ({ page }) => {
+      const errors = trackErrors(page);
+      const distance = () => page.evaluate(() => window.__neonDebug?.distance ?? 0);
+      const mode = () => page.evaluate(() => window.__neonDebug?.mode);
+      const pause = page.locator('.shell-pause-btn');
+      const slowMo = page.getByRole('button', { name: 'deploy slow-mo' });
+      await boot(page);
+      await page.locator('.shell-play').tap();
+      await expect(slowMo).toBeVisible();
+      await expect.poll(distance).toBeGreaterThan(0);
+      await pause.tap();
+      const resume = page.getByRole('button', { name: 'RESUME', exact: true });
+      await expect(resume).toBeVisible();
+      await expect.poll(mode).toBe('paused');
+      const pausedDistance = await distance();
+
+      const count = page.locator('.shell-resume-count');
+      const notes = await count.evaluateHandle((element: HTMLElement) => {
+        const samples: Array<{
+          number: string | null; width: number; height: number; top: number; bottom: number;
+          distance: number | undefined; playing: boolean;
+        }> = [];
+        const observer = new MutationObserver(() => {
+          if (element.hidden) {
+            observer.disconnect();
+            return;
+          }
+          const { width, height, top, bottom } = element.getBoundingClientRect();
+          samples.push({
+            number: element.textContent, width, height, top, bottom,
+            distance: window.__neonDebug?.distance,
+            playing: document.body.classList.contains('playing'),
+          });
+        });
+        observer.observe(element, { childList: true, attributes: true, attributeFilter: ['hidden'] });
+        return samples;
+      });
+
+      await resume.tap();
+      await expect(page.locator('body')).toHaveClass(/\bplaying\b/);
+      await expect(count).toBeHidden();
+      const samples = await notes.jsonValue();
+      expect(samples.map(({ number }) => number)).toEqual(['3', '2', '1']);
+      for (const sample of samples) {
+        expect(sample.width).toBeGreaterThan(0);
+        expect(sample.height).toBeGreaterThan(0);
+        expect(sample.top).toBeGreaterThanOrEqual(0);
+        expect(sample.bottom).toBeLessThanOrEqual(viewport.height / 3);
+        expect(sample.distance).toBe(pausedDistance);
+        expect(sample.playing).toBe(false);
+      }
+      await expect(slowMo).toBeVisible();
+      await expect(pause).toBeVisible();
+      await expect.poll(distance).toBeGreaterThan(pausedDistance);
+      expect(errors).toEqual([]);
+    });
+  });
+}
 
 test('NEONDRIFT-T35 a paused VS Computer race stands still and QUIT TO MENU ends it', async ({ page }) => {
   const errors = trackErrors(page);

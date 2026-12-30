@@ -3066,6 +3066,10 @@ export const UI = {
   crashRevealMs: 600,
   /** Time from impact before retry keys and backdrop taps can skip WIPEOUT (ms). */
   crashRetryDelayMs: 1100,
+  /** First number shown before resuming a paused run. */
+  resumeCountFrom: 3,
+  /** Time each resume countdown number stays on screen (ms). */
+  resumeCountStepMs: 600,
   /** Horizontal swipe distance (px) to cycle cars in the picker. */
   carSwipeThresholdPx: 40,
   /** Car-picker 3D preview: gentle auto-rotate speed (radians/second). */

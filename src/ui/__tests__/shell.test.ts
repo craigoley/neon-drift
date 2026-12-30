@@ -213,6 +213,10 @@ describe('Shell — menu return + pause routing', () => {
   });
 
   it('pause -> resume routes through the pause overlay and back into play', () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const { shell, parent, calls } = makeShell();
     shell.hide(); // enter "in play" (no overlay)
     expect(document.body.classList.contains('playing')).toBe(true);
@@ -223,6 +227,7 @@ describe('Shell — menu return + pause routing', () => {
     expect(document.body.classList.contains('playing')).toBe(false); // controls hidden
 
     (parent.querySelector('.shell-resume') as HTMLButtonElement).click();
+    vi.advanceTimersByTime(UI.resumeCountFrom * UI.resumeCountStepMs);
     expect(calls.resume).toBe(1);
     expect(shown(parent, '.shell-pause')).toBe(false);
     expect(document.body.classList.contains('playing')).toBe(true);

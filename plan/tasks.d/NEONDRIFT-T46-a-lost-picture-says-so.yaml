@@ -1,0 +1,108 @@
+- id: NEONDRIFT-T46
+  title: "picture: when the device stops drawing the game, the run pauses and a sentence with RELOAD shows, not a black screen"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one failure, a lost WebGL context, across a notice in src/ui, the car preview in src/rendering and src/main.ts (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/ui/pictureNotice.ts
+    - src/ui/__tests__/picture_notice.test.ts
+    - src/rendering/CarPreview.ts
+    - src/main.ts
+    - e2e/picture_lost.spec.ts
+  design: |
+    A browser can take the WebGL context away from a page: a phone short of memory, a return from another app, a driver
+    reset, or too many contexts on one page. The canvas is then empty. Three.js draws again if the browser gives the
+    context back, but nothing in src/ listens for the loss. The run goes on unseen until the car crashes, and when the
+    context does not come back the screen stays empty with no word. NEONDRIFT-T3 covers only a device that never had WebGL.
+    The game also adds to the risk: every visit to CARS or STORE makes a WebGLRenderer in src/rendering/CarPreview.ts, and
+    dispose() does not give its context back. A browser allows only a limited number and then drops the oldest, which is
+    the game's own.
+    1. New src/ui/pictureNotice.ts (imports nothing from three):
+       a. `PICTURE_LOST_TEXT = "Your device stopped drawing the game. It may come back by itself. If it doesn't, reload the page."`
+       b. `watchPicture(canvas: HTMLCanvasElement, parent: HTMLElement, onLost: () => void, reload: () => void = () => window.location.reload()): void`.
+       c. On 'webglcontextlost': when no notice shows, add one role="alert" element to parent with the text and a RELOAD
+          button (type button, at least 48 px high, calls reload), focus the button, and call onLost once.
+       d. While the notice shows, a capture listener for keydown on window calls stopPropagation, so that no key starts,
+          resumes or steers a run behind it. It does not call preventDefault, so Enter and Space still press RELOAD and Tab
+          still works. Keyup is left alone, so that a held key is let go.
+       e. On 'webglcontextrestored': remove the notice and the keydown listener. A later loss shows it again.
+       f. Style inline, as src/ui/startupNotice.ts does: position fixed over the whole page, z-index 10000 (Zen uses 9990
+          and the race screens 9998), solid #1a0033, light text, padding that clears the safe area, and a cyan button. Not
+          orange or red, which mean danger on the road.
+    2. src/main.ts, one line next to the visibilitychange listener:
+       `watchPicture(scene.renderer.domElement, app, () => shell.requestPause());` and its import. requestPause already
+       does the right thing in every mode: it pauses a solo run and a computer race, says RACE STILL ON in a 2P race, and
+       does nothing on a menu or in Zen.
+    3. src/rendering/CarPreview.ts, dispose(): `this.renderer.forceContextLoss();` directly after
+       `this.renderer.dispose();`, so that the preview gives its context back at once.
+    When it leaves: the notice goes when the picture is back. The pause screen is then in front, and RESUME goes on with the
+    run. If the picture does not come back, RELOAD opens the game again. It has no timer and no animation.
+    NOT IN SCOPE: keeping a run across a reload, a notice for the small preview canvas, and changes to Shell.ts, style.css,
+    src/zen/, src/net/ or src/game/.
+    src/ui/__tests__/picture_notice.test.ts (jsdom, plain events sent to a canvas), exact titles:
+    "NEONDRIFT-T46 a lost picture shows one notice with RELOAD and asks for a pause once" (send the loss twice: one alert,
+    one call; a click on RELOAD calls reload),
+    "NEONDRIFT-T46 the notice leaves when the picture comes back" (and a second loss shows it again),
+    "NEONDRIFT-T46 no key reaches the game while the notice shows" (a keydown listener on window hears nothing from
+    document.body, then hears it again after the return; a keyup is heard all the time).
+    e2e/picture_lost.spec.ts:
+    "NEONDRIFT-T46 a run whose picture is lost pauses, says so and goes on when it is back": start a run, keep
+    getExtension('WEBGL_lose_context') of the main canvas's webgl2 context on window, call loseContext(): the alert shows
+    and __neonDebug.mode is 'paused'. Call restoreContext(): the alert goes, RESUME is tapped and the mode is 'playing'.
+    Then hide .shell and .hud with a style tag and check that a screenshot of the canvas is over 5000 bytes, as
+    smoke.spec.ts does. Do not assert an empty console, because Three.js logs the loss.
+    "NEONDRIFT-T46 opening CARS twenty times keeps the picture": open and close it twenty times. The main context's
+    isContextLost() is false and no alert shows.
+    INVARIANT no-webgl-notice-kept: a device without WebGL still gets its own message at the start.
+    INVARIANT pause-scope-kept: the pause screen still does not open over Zen, the race picker or the 2P lobby.
+    INVARIANT hidden-page-pauses: a page that goes into the background still pauses the run.
+  acceptance:
+    - claim: "When the picture is lost, one notice with a RELOAD button shows and the game is asked to pause once."
+      proof: "unit test: NEONDRIFT-T46 a lost picture shows one notice with RELOAD and asks for a pause once"
+    - claim: "The notice leaves by itself when the picture comes back, and shows again at a later loss."
+      proof: "unit test: NEONDRIFT-T46 the notice leaves when the picture comes back"
+    - claim: "No key starts, resumes or steers a run behind the notice."
+      proof: "unit test: NEONDRIFT-T46 no key reaches the game while the notice shows"
+    - claim: "The game itself watches its canvas and pauses the run, so the notice reaches the player and not only the test."
+      proof: "grep: watchPicture(scene.renderer.domElement, app, () => shell.requestPause()) in src/main.ts"
+    - claim: "The car preview gives its WebGL context back when CARS or STORE closes."
+      proof: "grep: this.renderer.forceContextLoss() in src/rendering/CarPreview.ts"
+    - claim: "A browser test takes the picture away in a run and finds the pause, the sentence and a run that goes on."
+      proof: "grep: NEONDRIFT-T46 a run whose picture is lost pauses, says so and goes on when it is back in e2e/picture_lost.spec.ts"
+    - claim: "A browser test opens CARS twenty times and still has the game's picture."
+      proof: "grep: NEONDRIFT-T46 opening CARS twenty times keeps the picture in e2e/picture_lost.spec.ts"
+    - claim: "invariant:no-webgl-notice-kept a device without WebGL still gets its own message at the start."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T3 a failed start shows the notice and throws the same error"
+    - claim: "invariant:pause-scope-kept the pause screen still does not open over Zen, the race picker or the 2P lobby."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T36 the pause screen does not open over Zen, the race picker or the 2P lobby"
+    - claim: "invariant:hidden-page-pauses a page that goes into the background still pauses the run."
+      kind: guard
+      proof: "grep: if (document.hidden) shell.requestPause(); in src/main.ts"
+  rationale: |
+    Roadmap goal 2 (decided): "It always opens and always says what is wrong. ... It never gets a blank screen." The
+    earlier work of goal 1 is filed: NEONDRIFT-T44 and NEONDRIFT-T45.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: when the phone drops the picture, the run waits and a sentence says what happened, with a
+    RELOAD button. If the picture comes back, so does the run. Today the screen is empty and the car drives on and crashes.
+    Looking through the cars many times also no longer puts the game's own picture at risk.
+    Settled by lookup: is this already filed or built? -> no; T3 covers a context that cannot be made, T34 a Zen that cannot
+    load, and T42 the sound after another app. No file in src/ or e2e/ names contextlost, contextrestored or loseContext.
+    Settled by lookup: what does the frame loop do after a loss? -> it goes on; frame() in src/main.ts steps the game
+    whatever the canvas shows, and only a hidden page or the player pauses a run.
+    Settled by lookup: does the preview give its context back? -> no; dispose() in src/rendering/CarPreview.ts calls only
+    renderer.dispose() and removes the canvas, and onCarPickerEnter and onPreviewEnter build a new one each time.
+    Not settled by lookup: how often a phone drops the picture, and how many contexts each browser allows. No figure was
+    looked up, and nothing was tried on a phone. The browser tests show both cases in Chromium.
+    Settled by lookup: does an existing test change? -> no; none reads the preview's context or the new notice.
+    Settled by lookup: does it collide with open work? -> #390 (T43) also edits src/main.ts, but inside frame(). This task
+    adds one import and one line beside the visibilitychange listener, and does not depend on #390. It shares no file with
+    T38, T44 or T45.
+    Settled by lookup: does it touch scoring, credits, saved progress or recorded runs? -> no; it uses the pause that exists.

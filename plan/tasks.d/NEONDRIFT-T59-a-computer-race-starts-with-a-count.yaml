@@ -1,0 +1,139 @@
+- id: NEONDRIFT-T59
+  title: "VS Computer: a race starts with 3, 2, 1, GO! and both cars side by side, not at speed with one car inside the other"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one start that the race in src/net, its readout, the sounds, the picture in src/main.ts and a browser check must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/BotRace.ts
+    - src/net/BotRaceUI.ts
+    - src/net/RaceHud.ts
+    - src/audio/AudioEngine.ts
+    - src/main.ts
+    - src/utils/constants.ts
+    - src/utils/startGrid.ts
+    - src/utils/__tests__/start_grid.test.ts
+    - src/net/__tests__/race_start.test.ts
+    - src/net/__tests__/bot_rematch.test.ts
+    - src/net/__tests__/race_credits.test.ts
+    - e2e/hud_phone.spec.ts
+  design: |
+    A tap on EASY, MEDIUM, HARD or REMATCH starts the race in the same instant, at 45 MPH. The finger that tapped is not
+    steering yet, and the first obstacle is about three seconds away in the middle of the road. Both cars also start on the
+    same spot, so the rival is drawn inside the player's car.
+    1. src/utils/constants.ts: `RACE_START = { countFrom: 3, stepMs: 600, gridOffset: 4, gridFadeDistance: 150 }`, each value
+       with a doc comment. In AUDIO: `raceCountHz: 440`, `raceGoHz: 880` and `raceCountGain: 0.1`.
+    2. src/net/BotRace.ts:
+       a. begin() gets a last argument `countFrom = 0`. At 0 it does what it does today, so the direct callers in the tests
+          stay valid. Above 0 it sets the speed of both cars to 0 and reports the first number.
+       b. A new event `onStartCount?: (left: number) => void` tells each number once and 0 at the start.
+       c. While the count runs, tick() takes realDt off it, sets playerIntent.deploySlowMo to false, steps neither car and
+          still calls emitRaceState(). The tick that ends the count sets both speeds to VEHICLE.startSpeed, reports 0 and
+          banks no time. The next tick is the first step, so the race itself is the same as one without a count.
+       d. The check for Phase.Paused stays first, so a pause holds the count too.
+    3. src/net/RaceHud.ts: `showStartCount(left: number): void`. Above 0 it puts an element `.race-count` first in the
+       `.race-hud` column with the number and hides the place, gap and finish rows ("1st, +0 ft ahead" says nothing yet).
+       Font size clamp(48px, 14vh, 96px), weight 900, line-height 1, cyan, no animation. At 0 it removes the element, shows the
+       rows again and flashes GO! in the toast that OVERTAKE! uses, in CSS_PALETTE.ahead. Let flashLead and GO! share one
+       private method for that toast.
+    4. src/net/BotRaceUI.ts: startRace passes RACE_START.countFrom to begin() and sends onStartCount to
+       raceHud.showStartCount and to a new option `onStartCount?: (left: number) => void`. REMATCH goes through startRace too.
+    5. src/audio/AudioEngine.ts: `playRaceCount(left: number): void` returns unless `started`, then plays the existing blip at
+       AUDIO.raceCountHz for a number and at AUDIO.raceGoHz for 0.
+    6. src/utils/startGrid.ts, pure: `startGridShift(distance: number): number` is RACE_START.gridOffset at 0, eases smoothly
+       to 0 at RACE_START.gridFadeDistance and stays 0 after it.
+    7. src/main.ts: pass `onStartCount: (left) => audio.playRaceCount(left)` in onVsComputer. After rivalRenderer.sync, add
+       `startGridShift(game.distance)` to rivalRenderer.group.position.x. This is only where the rival is drawn. Both race
+       modes share that line, so a friend's car also starts beside the player's car. No simulated position changes.
+    When it leaves: each number goes when the next one comes, the last one in the tick that starts the race. GO! fades after
+    MP_RACE.toastDurationMs, or when OVERTAKE! or PASSED takes its place. Quitting removes all of it with the race readout.
+    Players who ask for less motion get the same count, because nothing in it moves or blinks. Without sound the numbers say
+    the same.
+    NOT IN SCOPE: a count in a 2P race (both phones must agree on it), at the start of a Classic or Daily run or after a pause
+    (NEONDRIFT-T56), how the cars handle, the bot's skill, the length of the race, and anything in src/game/.
+    src/net/__tests__/race_start.test.ts (jsdom), exact titles:
+    "NEONDRIFT-T59 a race against the computer counts 3, 2, 1 while both cars stand still" (mountBotRaceUI: the numbers in
+    order, both distances 0 and both speeds 0 until the count ends, then .race-count is gone, the toast says GO! and both cars
+    move),
+    "NEONDRIFT-T59 GO! leaves after its time" (fake timers and MP_RACE.toastDurationMs),
+    "NEONDRIFT-T59 a pause holds the count, and a SLOW-MO press during it spends nothing",
+    "NEONDRIFT-T59 a rematch counts down again",
+    "NEONDRIFT-T59 the race after the count is the same as one without it" (one seed and one steering script: both cars at the
+    same distance and place after 600 steps).
+    src/utils/__tests__/start_grid.test.ts: "NEONDRIFT-T59 the rival starts clear of the player's car and is in its true
+    place by the fade distance" (the shift at 0 is more than CAR_VIS.width, it never grows, and it is 0 from the fade
+    distance on).
+    src/net/__tests__/bot_rematch.test.ts: its finish() helper ticks the count to its end before it sets the distance. Titles
+    and expected values stay. src/net/__tests__/race_credits.test.ts comes with #406. If it is on main by then, change its
+    helper in the same way. If not, leave the file alone.
+    e2e/hud_phone.spec.ts: "NEONDRIFT-T41 no race readout lies over another or over a button" waits until .race-count is gone
+    before it measures. A new test in the same loop of three screens, "NEONDRIFT-T59 the start count is clear of the car and
+    of every button": .race-count has a box that is not empty, ends in the top 40% of the screen and overlaps no
+    .hud-stats reading, pause button or SLOW-MO button. Then it goes away.
+    INVARIANT bot-stays-fair: the computer's car drives the same no matter how the player drives.
+    INVARIANT pause-kept: a paused race still goes on as if it had never been paused.
+    INVARIANT one-result: each race still reports its result once, also after a rematch.
+    INVARIANT two-player-kept: a 2P race still runs and ends the same on both phones.
+  acceptance:
+    - claim: "A race against the computer shows 3, 2, 1 with both cars standing still, then GO! as they move."
+      proof: "unit test: NEONDRIFT-T59 a race against the computer counts 3, 2, 1 while both cars stand still"
+    - claim: "GO! leaves the screen by itself."
+      proof: "unit test: NEONDRIFT-T59 GO! leaves after its time"
+    - claim: "A pause holds the count, and SLOW-MO pressed during the count spends no charge."
+      proof: "unit test: NEONDRIFT-T59 a pause holds the count, and a SLOW-MO press during it spends nothing"
+    - claim: "REMATCH starts with the count too."
+      proof: "unit test: NEONDRIFT-T59 a rematch counts down again"
+    - claim: "The count changes nothing about the race that follows it."
+      proof: "unit test: NEONDRIFT-T59 the race after the count is the same as one without it"
+    - claim: "The rival is drawn beside the player's car at the start and in its true place soon after."
+      proof: "unit test: NEONDRIFT-T59 the rival starts clear of the player's car and is in its true place by the fade distance"
+    - claim: "The game draws the rival with that shift."
+      proof: "grep: startGridShift(game.distance) in src/main.ts"
+    - claim: "Each number and GO! make a sound."
+      proof: "grep: audio.playRaceCount(left) in src/main.ts"
+    - claim: "A browser test sees the number clear of the car, the readings and the buttons on a phone held upright, on its side and on a computer."
+      proof: "grep: NEONDRIFT-T59 the start count is clear of the car and of every button in e2e/hud_phone.spec.ts"
+    - claim: "invariant:bot-stays-fair the computer's car still drives the same no matter how the player drives."
+      kind: guard
+      proof: "unit test: the bot drives identically no matter how the player drives"
+    - claim: "invariant:pause-kept a paused race still goes on as if it had never been paused."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T35 a paused race holds the rival and then gives the same race as one never paused"
+    - claim: "invariant:one-result the second race still shows and reports its own result once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T8 the second race shows and reports its own result"
+    - claim: "invariant:two-player-kept a 2P race still ends the same on both phones."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T38 two phones with different screens finish the same race"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard." The finger that taps EASY is the one that steers,
+    as with RESUME in NEONDRIFT-T56. It also serves goal 8, "Every moment feels like something": the start of a race has no
+    look and no sound of its own today.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after a tap on EASY the two cars stand side by side, 3, 2, 1 counts with a beep each, and GO!
+    sends both off. Today the race is already moving, and the rival's car sticks out of the player's own.
+    Settled by lookup: is this already filed or built? -> no; no shard counts down a race. T56 counts after a pause and lists a
+    count at the start of a race as not in scope.
+    Settled by lookup: how does a race start today? -> pick() in src/net/BotRaceUI.ts calls begin() and onRacing() in the same
+    click, and createVehicleState() in src/game/Vehicle.ts starts at VEHICLE.startSpeed, 45.
+    Settled by lookup: how far is the first obstacle? -> 200 units ahead in the middle of the road (OPENING_SEED in
+    src/utils/constants.ts). A race places it too, because startRun() does for every mode but the Daily.
+    Settled by lookup: are the cars on one spot? -> yes; both states start at lateral 0 and distance 0, and src/main.ts draws
+    the rival at its own lateral, moved only by the gap in distance.
+    Settled by lookup: does standing still need a change in src/game/? -> no; BotRace steps both cars itself, and a car it does
+    not step stays where it is. With speed 0 the HUD says 0 MPH and the trail behind the car is off.
+    Settled by lookup: does it touch recorded runs, the daily or scores? -> no; a race is not recorded and pays only credits.
+    Settled by lookup: why not the 2P race as well? -> its two phones run in step (src/net/Lockstep.ts), so a count there is a
+    change of its own, as T39 and T43 were two tasks.
+    Settled by lookup: which existing tests change? -> the finish() helper in bot_rematch.test.ts, which ends a race with one
+    tick, and the T41 browser test, which measures the rows right after the start. botRace.test.ts, race_moments.test.ts and
+    race_quit.test.ts call begin() without a count or only quit. race_layout.test.ts never starts a race.
+    Settled by lookup: does it collide with open work? -> #406 (T57) edits the card in RaceHud.ts, onResult in BotRaceUI.ts
+    and the credit lines in src/main.ts, and #405 (T56) adds values to UI. This task edits other parts and needs neither.
+    It shares no file with NEONDRIFT-T60.
+    Not settled by lookup: whether 600 ms a number feels right. Nothing was tried on a phone. It is one number to change.

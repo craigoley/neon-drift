@@ -1,0 +1,117 @@
+- id: NEONDRIFT-T40
+  title: "2P lobby: it tells the host to send the code, answers JOIN with no code, and says so when a browser can't connect"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule, every lobby failure ends in a sentence, across the reason table and the lobby that shows it (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/MpRaceUI.ts
+    - src/net/connectionStatus.ts
+    - src/net/__tests__/mp_lobby.test.ts
+    - src/net/__tests__/connectionStatus.test.ts
+  design: |
+    The status line of the 2P lobby prints the internal phase name. Five moments leave the player without help:
+    - A host sees a code and the word "connecting" for up to ten minutes. Nothing says to send the code to anyone.
+    - JOIN with an empty field does nothing at all.
+    - A browser without RTCPeerConnection makes `new MpRace(...)` throw in begin(). HOST and JOIN are already disabled by
+      then, so both stay dead and no text appears.
+    - After a failure the dead code stays on the screen in large letters.
+    - The message for "no route" talks about "a relay (TURN)".
+    1. src/net/connectionStatus.ts:
+       a. The on-screen text of 'no-route' becomes
+          `Your two devices couldn't reach each other. Put both on the same Wi-Fi, then host again.`
+          Its console text keeps VITE_TURN_*.
+       b. New reason 'unsupported', with the on-screen text
+          `This browser can't connect to a friend. Open the game in Chrome or Safari.` and a console text that names
+          RTCPeerConnection.
+    2. src/net/MpRaceUI.ts, lobby only:
+       a. The status element gets role="status". The phases before a race read as sentences:
+          connecting as host: `Send this code to your friend. The race starts when they join.`
+          connecting as joiner: `Looking for <CODE>…`
+          handshaking: `Friend found. Starting the race…`
+          failed with no text of its own: `The connection closed. Host a new code to try again.`
+       b. JOIN with an empty field writes `Type your friend's code first.` and focuses the field. Enter in the field does
+          the same as JOIN. Typing in the field clears the status line while no attempt is running.
+       c. Every failure (the 'failed' phase, a rejected host() or join(), and a throw from new MpRace) goes through one
+          helper. It empties the code line, writes the sentence and enables HOST and JOIN. A throw from the constructor
+          reports `new ConnectError('unsupported', String(err))` through reportConnectError.
+       d. begin() closes the attempt before it, and an attempt that is no longer the current one can't change the lobby:
+          each MpRace gets its own events, which do nothing once `race` is another object, and the catch on its promise
+          checks the same. This matters because a closed channel reports 'closed' later, and an aborted poll rejects later.
+    When each text leaves: a status sentence is replaced by the next one, cleared by typing, or removed with the lobby
+    when the race starts or on BACK. The code line is emptied on failure. No timer and no motion is added.
+    NOT IN SCOPE: a link or a share button that carries the code, a rematch in 2P, the strip during the race
+    (NEONDRIFT-T41), MpRace.ts, PeerConnection.ts and signaling.ts, and the text of an error with no known stage.
+    src/net/__tests__/mp_lobby.test.ts (`// @vitest-environment jsdom`, which has no RTCPeerConnection of its own) stubs
+    RTCPeerConnection with a class that records its instances and can make an offer and an answer, and stubs fetch: a
+    POST answers ok or 503, and a GET never settles. It has these exact titles:
+    "NEONDRIFT-T40 the host reads to send the code to a friend" (press HOST: a code shows with that sentence),
+    "NEONDRIFT-T40 the joiner reads which code is looked for, and Enter joins like JOIN",
+    "NEONDRIFT-T40 JOIN with no code asks for it, and the line leaves when the player types" (no MpRace is made),
+    "NEONDRIFT-T40 a failed host clears the dead code, says why and can host again" (POST answers 503),
+    "NEONDRIFT-T40 an attempt that was given up cannot change the message of the new one" (fail the first with
+    connectionState 'failed', host again, then close the first one's channel: the sentence and the code stay),
+    "NEONDRIFT-T40 a browser that cannot connect says so and keeps its buttons" (no stub: HOST and JOIN are enabled and
+    the sentence shows),
+    "NEONDRIFT-T40 BACK leaves the lobby once" (the lobby is gone and onExit ran once).
+    src/net/__tests__/connectionStatus.test.ts: add 'unsupported' to ALL. The test that ends in "and no-route names TURN"
+    keeps its two lines about the expired code under the title "the expiry message names the fix (fresh code)". Its two
+    no-route lines move to a new test, "NEONDRIFT-T40 no-route names the Wi-Fi to the player and TURN only in the console".
+    INVARIANT known-stage-kept: a failure with a known stage shows that stage's sentence and logs its detail.
+    INVARIANT back-leaves: BACK removes the lobby and reports the exit once.
+    INVARIANT quit-2p: quitting a 2P race still clears its HUD and leaves once.
+  acceptance:
+    - claim: "A host reads to send the code to a friend and that the race starts when they join."
+      proof: "unit test: NEONDRIFT-T40 the host reads to send the code to a friend"
+    - claim: "A joiner reads which code is being looked for, and Enter in the field joins."
+      proof: "unit test: NEONDRIFT-T40 the joiner reads which code is looked for, and Enter joins like JOIN"
+    - claim: "JOIN with an empty field asks for the code, and that sentence leaves when the player types."
+      proof: "unit test: NEONDRIFT-T40 JOIN with no code asks for it, and the line leaves when the player types"
+    - claim: "A failed attempt takes its dead code off the screen, says why and lets the player host again."
+      proof: "unit test: NEONDRIFT-T40 a failed host clears the dead code, says why and can host again"
+    - claim: "An attempt that was given up can't overwrite the sentence or the code of the new one."
+      proof: "unit test: NEONDRIFT-T40 an attempt that was given up cannot change the message of the new one"
+    - claim: "A browser that can't connect gets a plain sentence, and HOST, JOIN and BACK still work."
+      proof: "unit test: NEONDRIFT-T40 a browser that cannot connect says so and keeps its buttons"
+    - claim: "The lobby itself raises the 'unsupported' reason, so the sentence reaches the player and not only the test."
+      proof: "grep: new ConnectError( in src/net/MpRaceUI.ts"
+    - claim: "Two devices that can't reach each other get advice that a player can follow, without the word TURN."
+      proof: "unit test: NEONDRIFT-T40 no-route names the Wi-Fi to the player and TURN only in the console"
+    - claim: "invariant:known-stage-kept a failure with a known stage still shows its own sentence and logs the detail."
+      kind: guard
+      proof: "unit test: logs the developer detail and returns the human message for a ConnectError"
+    - claim: "invariant:back-leaves BACK still removes the lobby and reports the exit once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T40 BACK leaves the lobby once"
+    - claim: "invariant:quit-2p quitting a 2P race still clears its HUD and leaves once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T35 quitting a 2P race clears its HUD and leaves once"
+  rationale: |
+    Roadmap goal 2 (decided): it always opens and always says what is wrong. "A device that cannot run the game, or a mode
+    that cannot connect, gets a plain sentence and a way back." It also serves goal 3, that 2P Race starts.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after HOST, the lobby says to send the code to a friend, not just "connecting". JOIN without
+    a code asks for one. A browser that can't do it says so, where today both buttons go dead without a word. When two
+    phones can't reach each other, the advice is to use the same Wi-Fi.
+    Why one task (Rule 19): the lobby can't report 'unsupported' until the reason table has it, and the reason alone shows
+    nothing. The test for a browser that can't connect needs both files. Hence risk high, band_meaning span.
+    Settled by lookup: is this already filed or built? -> no; T34 and T29 note that a failed connect already shows a
+    sentence, which is true only for the known stages. T36 keeps the PAUSED screen away from the lobby. No shard names
+    the waiting text, an empty code or a browser without RTCPeerConnection.
+    Settled by lookup: what does a waiting host read? -> "connecting"; MpRace.host() reports that phase, MpRaceUI prints it
+    as it is, and MpRace.onConnState drops PeerConnection's 'signaling' text "waiting for a peer".
+    Settled by lookup: how long can that last? -> ten minutes, NET.hostWaitMs (src/utils/constants.ts).
+    Settled by lookup: is a missing RTCPeerConnection caught? -> no; the PeerConnection constructor uses it at once, and
+    begin() disables the buttons before it, outside any catch.
+    Settled by lookup: which existing test changes? -> connectionStatus.test.ts expects 'turn' in the on-screen text of
+    no-route, so it is in files. e2e/mp.spec.ts reads TURN from the ?mp=1 panel's own line, which stays.
+    e2e/mp_race.spec.ts reads only the title, the buttons and the field.
+    Settled by lookup: does it collide with open work? -> no; PR #381 (T39) edits BotRace.ts and main.ts, and T38 edits
+    Lockstep.ts, MpRace.ts and constants.ts. NEONDRIFT-T41 also edits MpRaceUI.ts, in the STRIP style and the lines that
+    create the strip, so the two are built one after the other. Neither depends on the other.
+    Settled by lookup: does it touch the message form, scoring or saved data? -> no; only the lobby's texts and buttons.

@@ -1,0 +1,80 @@
+- id: NEONDRIFT-T60
+  title: "Daily: a distance milestone reads 0.6 mi!, not +1000! for points that the Daily score never gets"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one wording that the milestone step in src/game and the milestone helper in src/utils must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/Milestones.ts
+    - src/game/GameState.ts
+    - src/utils/milestoneMoment.ts
+    - src/game/__tests__/daily_milestones.test.ts
+    - src/utils/__tests__/milestone_moment.test.ts
+  design: |
+    A Daily run shows the large words "0.6 mi — +1000!" after about 16 seconds, then "+2000!", "+3000!" and so on. The PTS in
+    the HUD do not move. The Daily scores gates only, and updateMilestones adds the points to the Classic score, which a
+    Daily run neither shows nor saves as its result.
+    1. src/utils/milestoneMoment.ts: `milestoneText(milestone: Milestone, pointsCount: boolean): string`. When the points count
+       it is the label. When they do not, the promise at the end of the label goes and "!" stays: '0.6 mi — +1000!' becomes
+       '0.6 mi!'. A label that promises no points, such as '3.1 mi — LEGEND', stays as it is.
+       isBigMilestone also knows the short text, so 4.7 mi! and 6.2 mi! keep the glow and the longer fanfare.
+    2. src/game/Milestones.ts: updateMilestones gets a last argument `pointsCount = true` and sets events.milestone to
+       `milestoneText(m, pointsCount)`. Everything else in it stays, also what it adds to the Classic score.
+    3. src/game/GameState.ts: update() passes `!slalom`.
+    When it leaves: the toast shows and fades as today, after JUICE.milestoneToastMs.
+    NOT IN SCOPE: giving the Daily these points, the ×2 pickup in a Daily run, the other toasts, src/main.ts,
+    src/utils/constants.ts and the HUD.
+    src/game/__tests__/daily_milestones.test.ts (as the update() test in milestones.test.ts: start a run, set the distance just
+    below a threshold, step once), exact titles:
+    "NEONDRIFT-T60 a Daily milestone names the distance and promises no points" (every entry of MILESTONES in a Daily run: the
+    text starts with usDistance(distance), has no "+", and slalomScore.score is unchanged by that step),
+    "NEONDRIFT-T60 a Classic milestone still names its points and pays them" (the label as in MILESTONES, and the reward added).
+    src/utils/__tests__/milestone_moment.test.ts: "NEONDRIFT-T60 a far milestone in the Daily is still a big moment" (m5000,
+    m7500 and m10000 are big in both texts, and m1000 to m4000 in neither).
+    INVARIANT classic-toast-kept: a Classic milestone still shows its points and adds them.
+    INVARIANT paid-once: a milestone still adds its score exactly once.
+    INVARIANT big-kept: LEGEND and every later milestone is still a big moment.
+  acceptance:
+    - claim: "In a Daily run a milestone names the distance and promises no points."
+      proof: "unit test: NEONDRIFT-T60 a Daily milestone names the distance and promises no points"
+    - claim: "A far milestone in a Daily run still glows and plays the longer fanfare."
+      proof: "unit test: NEONDRIFT-T60 a far milestone in the Daily is still a big moment"
+    - claim: "The game step picks the text by mode."
+      proof: "grep: milestoneText(m, pointsCount) in src/game/Milestones.ts"
+    - claim: "invariant:classic-toast-kept a Classic milestone still names its points and pays them."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T60 a Classic milestone still names its points and pays them"
+    - claim: "invariant:paid-once a milestone still adds its score exactly once."
+      kind: guard
+      proof: "unit test: a score-reward milestone adds to the score exactly once"
+    - claim: "invariant:big-kept LEGEND and every later milestone is still a big moment."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T29 the LEGEND milestone and every one after it is a big moment"
+  rationale: |
+    Roadmap goal 3 (decided): "Every mode on the start screen works." The Daily tells every player who drives for 16 seconds
+    about points that never arrive. It also serves goal 8, where a milestone is a moment of its own.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in a Daily run the words read 0.6 mi! and the score next to them is right. Today they read
+    +1000! while the PTS stay the same.
+    Settled by lookup: is this already filed or built? -> no; T15 gave the labels miles, T29 the later ones a bigger moment and
+    T7 took the goals away that a Daily run can't meet. No shard says which score the points go to.
+    Settled by lookup: do the points really go nowhere? -> yes; updateMilestones in src/game/Milestones.ts adds them to
+    state.score, and in a Daily run the HUD, WIPEOUT and DailyStore all use state.slalomScore (src/rendering/HUD.ts,
+    src/main.ts).
+    Settled by lookup: when is the first one shown? -> at distance 1000. A Daily car drives 64 units a second
+    (SLALOM.constantSpeed), so after about 16 seconds.
+    Settled by lookup: why not pay the points? -> the roadmap leaves scoring to the owner, and saved Daily results would no
+    longer compare.
+    Settled by lookup: does it touch recorded runs or the seed? -> no; only the text in lastEvents.milestone changes, and no
+    replay or checksum reads it (src/net/Desync.ts).
+    Settled by lookup: which existing tests change? -> none; the calls in milestones.test.ts leave the new argument out, and no
+    browser test reads a milestone's text.
+    Settled by lookup: does it collide with open work? -> no; #405 and #406 touch none of these files, and it shares none with
+    NEONDRIFT-T59.
+    Not settled by lookup: the ×2 pickup also changes nothing in a Daily score, because threadGate in src/game/SlalomScore.ts
+    never reads it. Whether it should double the gates is a change to scoring, so that stays with the owner.

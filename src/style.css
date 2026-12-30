@@ -1311,6 +1311,16 @@ body,
   -webkit-tap-highlight-color: transparent;
 }
 
+.touch-slowmo[data-state='empty'] {
+  opacity: 0.4;
+  box-shadow: none;
+}
+
+.touch-slowmo:active,
+.touch-slowmo[data-state='running'] {
+  background: rgba(255, 102, 0, 0.35);
+}
+
 body.playing .touch-slowmo {
   display: block;
 }
@@ -1328,10 +1338,6 @@ body.playing .touch-slowmo {
   width: auto;
   max-width: 640px;
   transform: none;
-}
-
-.touch-slowmo:active {
-  background: rgba(255, 102, 0, 0.35);
 }
 
 /* --- in-run PAUSE button ----------------------------------------------- */

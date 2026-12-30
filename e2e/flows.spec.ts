@@ -173,6 +173,23 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
   test.describe(`touch phone ${viewport.width} × ${viewport.height}`, () => {
     test.use({ viewport, hasTouch: true, isMobile: true });
 
+    test('NEONDRIFT-T61 the slow-mo button is dim while the bank is empty', async ({ page }) => {
+      await boot(page, 21);
+      await page.locator('.shell-play').tap();
+      const button = page.getByRole('button', { name: 'deploy slow-mo' });
+      await expect(button).toBeVisible();
+      await expect(button).toHaveAttribute('data-state', 'empty');
+
+      const { empty, ready } = await button.evaluate((element: HTMLElement) => {
+        const empty = Number(getComputedStyle(element).opacity);
+        element.dataset.state = 'ready';
+        const ready = Number(getComputedStyle(element).opacity);
+        return { empty, ready };
+      });
+      expect(empty).toBeLessThan(1);
+      expect(ready).toBe(1);
+    });
+
     test('NEONDRIFT-T56 RESUME counts down before the run goes on', async ({ page }) => {
       const errors = trackErrors(page);
       const distance = () => page.evaluate(() => window.__neonDebug?.distance ?? 0);

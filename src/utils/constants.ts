@@ -2911,6 +2911,16 @@ export const AUDIO = {
   pickupDecay: 0.16,
   pickupStop: 0.18,
   pickupNoteGap: 0.07,
+  /** Slow-mo deploy tone starting pitch (Hz). */
+  slowMoStartHz: 880,
+  /** Slow-mo deploy tone ending pitch (Hz). */
+  slowMoEndHz: 220,
+  /** Slow-mo deploy tone peak gain. */
+  slowMoGain: 0.14,
+  /** Slow-mo deploy tone pitch glide and fade duration (s). */
+  slowMoGlide: 0.45,
+  /** Slow-mo deploy tone stop time from onset (s). */
+  slowMoStop: 0.47,
   /** Milestone fanfare: a brighter THREE-note ascending arpeggio (a bigger
    *  "achievement" than a pickup). Frequencies (Hz), per-note gain, gap between
    *  notes (s), and note decay/stop (s). */

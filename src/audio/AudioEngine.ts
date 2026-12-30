@@ -265,6 +265,22 @@ export class AudioEngine {
     osc.stop(t + AUDIO.pickupStop);
   }
 
+  playSlowMo(): void {
+    if (!this.started) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(AUDIO.slowMoStartHz, t);
+    osc.frequency.exponentialRampToValueAtTime(AUDIO.slowMoEndHz, t + AUDIO.slowMoGlide);
+    gain.gain.setValueAtTime(AUDIO.slowMoGain, t);
+    gain.gain.linearRampToValueAtTime(0, t + AUDIO.slowMoGlide);
+    osc.connect(gain).connect(this.master!);
+    osc.start(t);
+    osc.stop(t + AUDIO.slowMoStop);
+  }
+
   /** Milestone reached: a three-note ascending fanfare (a bigger "achievement"
    *  than a pickup). Respects the sound toggle via the muted master bus. */
   playMilestone(delay = 0): void {

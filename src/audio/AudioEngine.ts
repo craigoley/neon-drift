@@ -261,8 +261,8 @@ export class AudioEngine {
 
   /** Milestone reached: a three-note ascending fanfare (a bigger "achievement"
    *  than a pickup). Respects the sound toggle via the muted master bus. */
-  playMilestone(): void {
-    this.playFanfare(AUDIO.milestoneHz);
+  playMilestone(delay = 0): void {
+    this.playFanfare(AUDIO.milestoneHz, delay);
   }
 
   /** LEGEND and later milestones: an extended six-note fanfare. */
@@ -283,8 +283,8 @@ export class AudioEngine {
   }
 
   /** Rank up: a seven-note fanfare over the wipeout. */
-  playRankUp(): void {
-    this.playFanfare(AUDIO.rankUpHz);
+  playRankUp(delay = 0): void {
+    this.playFanfare(AUDIO.rankUpHz, delay);
   }
 
   playRaceWin(): void {
@@ -295,11 +295,11 @@ export class AudioEngine {
     this.playFanfare(AUDIO.raceLoseHz);
   }
 
-  private playFanfare(notes: readonly number[]): void {
+  private playFanfare(notes: readonly number[], delay = 0): void {
     const { ctx, master } = this;
     if (ctx?.state !== 'running' || !master) return;
     notes.forEach((hz, i) => {
-      const t = ctx.currentTime + i * AUDIO.milestoneNoteGap;
+      const t = ctx.currentTime + delay + i * AUDIO.milestoneNoteGap;
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = 'triangle';

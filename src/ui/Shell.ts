@@ -461,7 +461,7 @@ export class Shell {
             { opacity: 1, transform: 'scale(1.06)', offset: 0.6 },
             { opacity: 1, transform: 'scale(1)' },
           ],
-          { duration: 700, easing: 'ease-out' },
+          { duration: 700, easing: 'ease-out', delay: UI.crashRevealMs, fill: 'backwards' },
         );
       }
     } else {
@@ -1301,7 +1301,7 @@ export class Shell {
             { opacity: 1, transform: 'scale(1.06)', offset: 0.6 },
             { opacity: 1, transform: 'scale(1)' },
           ],
-          { duration: 600, easing: 'ease-out' },
+          { duration: 600, easing: 'ease-out', delay: UI.crashRevealMs, fill: 'backwards' },
         );
       }
     } else {
@@ -1320,6 +1320,7 @@ export class Shell {
 
   private buildCrash(): HTMLElement {
     const s = screen('shell-crash');
+    s.style.setProperty('--crash-reveal', `${UI.crashRevealMs}ms`);
     s.innerHTML =
       `<h1 class="shell-title shell-wipeout">WIPEOUT</h1>` +
       `<p class="shell-crash-line shell-crash-score"></p>` +

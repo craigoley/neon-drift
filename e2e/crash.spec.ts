@@ -14,6 +14,38 @@ import { assertButtonsLabelled, boot, invisibleTextIn, trackErrors } from './_he
 
 const CRASH_SEED = 21; // straight run crashes at ~177 sim steps (~3s); deterministic
 
+test.describe('touch crash reveal', () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test('NEONDRIFT-T55 the crash is seen before WIPEOUT covers it', async ({ page }) => {
+    await boot(page, CRASH_SEED);
+    const crash = page.locator('.shell-crash');
+    await crash.evaluate((screen: HTMLElement) => {
+      const replay = screen.querySelector<HTMLButtonElement>('.shell-play-again')!;
+      const observer = new MutationObserver(() => {
+        if (screen.style.display !== 'flex') return;
+        observer.disconnect();
+
+        const rect = replay.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        screen.dataset.initialVisibility = getComputedStyle(screen).visibility;
+        screen.dataset.initialHit = hit ? String(screen.contains(hit)) : 'outside viewport';
+      });
+      observer.observe(screen, { attributes: true, attributeFilter: ['style'] });
+    });
+
+    await page.locator('.shell-play').tap();
+    await expect(page.locator('.touch-slowmo')).toBeVisible();
+    await expect(crash).toHaveAttribute('data-initial-visibility', 'hidden', { timeout: 20_000 });
+    await expect(crash).toHaveAttribute('data-initial-hit', 'false');
+    await expect(crash).toBeVisible();
+
+    await crash.locator('.shell-play-again').tap();
+    await expect(page.locator('body')).toHaveClass(/\bplaying\b/);
+    await expect(crash).toBeHidden();
+  });
+});
+
 test('a real run crashes → WIPEOUT screen is legible, labelled, and PLAY AGAIN / leaderboard work', async ({ page }) => {
   const errors = trackErrors(page);
   await boot(page, CRASH_SEED);

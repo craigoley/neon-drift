@@ -103,6 +103,7 @@ import {
   SLALOM_FX,
   STARTER_CAR_ID,
   TIMESTEP,
+  UI,
   ZEN_MUSIC,
 } from './utils/constants';
 
@@ -1031,8 +1032,8 @@ function frame(now: number): void {
     if (isSlalom(game) && gateMissed) audio.playCrash();
     // Rank ups play their own longer fanfare over the WIPEOUT.
     const wipeout = wipeoutFanfare(rankUps, unlockedNames.length + missionLines.length);
-    if (wipeout === 'rankUp') audio.playRankUp();
-    else if (wipeout === 'celebrate') audio.playMilestone();
+    if (wipeout === 'rankUp') audio.playRankUp(UI.crashRevealMs / 1000);
+    else if (wipeout === 'celebrate') audio.playMilestone(UI.crashRevealMs / 1000);
   }
 
   // Celebration priority: new best > shield saved > milestone > biome > objective.

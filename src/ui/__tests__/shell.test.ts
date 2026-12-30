@@ -8,6 +8,7 @@ import { Shell } from '../Shell';
 import { SettingsStore } from '../../state/Settings';
 import { LeaderboardStore } from '../../state/Leaderboard';
 import type { AudioEngine } from '../../audio/AudioEngine';
+import { UI } from '../../utils/constants';
 
 interface Spy {
   shell: Shell;
@@ -57,7 +58,7 @@ const shown = (parent: HTMLElement, sel: string): boolean => {
 
 describe('Shell — WIPEOUT retry', () => {
   const crashAt = 1500;
-  const retryAt = crashAt + 600;
+  const retryAt = crashAt + UI.crashRetryDelayMs;
 
   function showWipeout(isTouch = false) {
     const now = vi.spyOn(performance, 'now').mockReturnValue(crashAt);

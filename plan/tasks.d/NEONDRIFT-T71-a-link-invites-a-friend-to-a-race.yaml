@@ -1,0 +1,113 @@
+- id: NEONDRIFT-T71
+  title: "A host can send a link that opens the 2P lobby with the code filled in"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one link that the host's lobby writes and the friend's start-up reads (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/invite.ts
+    - src/net/MpRaceUI.ts
+    - src/ui/share.ts
+    - src/main.ts
+    - src/net/__tests__/invite.test.ts
+    - src/net/__tests__/mp_lobby.test.ts
+    - e2e/mp_race.spec.ts
+  design: |
+    HOST shows a code of five characters and says "Send this code to your friend". Nothing in the lobby sends it. The host has
+    to remember it and type it into another app. The friend has to find the game, tap 2P RACE and type the code again.
+    1. src/net/invite.ts, pure:
+       a. `inviteUrl(base: string, code: string): string` gives the address of the game with `?race=CODE`.
+       b. `inviteCode(search: string): string | null` reads it back in capitals. It gives null unless the code has NET.codeLength
+          characters that are all in NET.codeAlphabet.
+    2. src/net/MpRaceUI.ts, two new options, `gameUrl?: string` and `invitedCode?: string`:
+       a. A button SEND LINK in the style of the others (BTN), between the status line and BACK. It is hidden until onCode shows a
+          code, and only there when gameUrl is given. A tap calls share() from src/ui/share.ts directly, with the title
+          "Race me in Neon Drift" and inviteUrl(gameUrl, the code on the screen), and with `root` as the parent of its message.
+       b. fail() and begin() hide it, as the code line is emptied.
+       c. With invitedCode the field holds the code and the status line reads "Your friend is waiting. Press JOIN to race." The
+          friend still presses JOIN, because the race starts by itself after that and the browser needs a tap for the sound.
+    3. src/ui/share.ts: showToast() moves its one element to the given parent when it sits in another one. Today it stays where
+       it was first shown, which is behind the lobby. Keep the rule in the file header: title and url, never text.
+    4. src/main.ts: move the body of onMultiplayer into one function that takes an optional code, and pass gameUrl: canonicalUrl.
+       After shell.showStart(), when inviteCode(window.location.search) gives a code: take `race` out of the address with
+       `history.replaceState(history.state, '', ...)`, so a reload does not bring the lobby back, then call
+       shell.hideForExternal() and that function with the code. Other parameters of the address stay.
+    When it leaves: the button goes when the attempt fails, and with the lobby on BACK or when the race starts. "Link copied" goes
+    after UI.toastDurationMs, as in the menu. The sentence for the friend is replaced on JOIN and cleared by typing.
+    NOT IN SCOPE: joining without a press, how long a code lasts, a list of friends, names, a QR code, the SHARE buttons of the
+    menu and WIPEOUT, api/signal.ts, src/net/signaling.ts, src/net/MpRace.ts, src/style.css and anything in src/game/.
+    src/net/__tests__/invite.test.ts, exact titles:
+    "NEONDRIFT-T71 a link gives back the code it was made with" (also in small letters and beside another parameter),
+    "NEONDRIFT-T71 an address without a proper code invites nobody" (none, empty, too short, too long, a letter not in use).
+    src/net/__tests__/mp_lobby.test.ts, added to the existing tests, which stay as they are (they find the code line as the
+    element before the status line, so nothing may go between those two), exact titles:
+    "NEONDRIFT-T71 the host sends a link that holds the code" (no visible button before HOST; then navigator.share gets the
+    title and the link with the shown code, in the same call as the click),
+    "NEONDRIFT-T71 without a share sheet the link is copied and the lobby says so" (the clipboard has the link, and the message
+    is inside .mp-race-ui although an earlier one was shown elsewhere),
+    "NEONDRIFT-T71 a failed host takes the link button away",
+    "NEONDRIFT-T71 an invited friend has the code filled in and joins with one press".
+    e2e/mp_race.spec.ts, "NEONDRIFT-T71 a link with a code opens the lobby with that code": open /?race=PQRSZ. The lobby shows
+    with PQRSZ in the field and the sentence, the address no longer has `race`, and BACK leads to the start screen.
+    INVARIANT host-sentence: a host still sees the code and reads to send it to a friend.
+    INVARIANT typed-code: a friend who types the code still joins with JOIN or Enter.
+    INVARIANT back-leaves: BACK still removes the lobby and reports the exit once.
+  acceptance:
+    - claim: "SEND LINK opens the phone's share sheet with a link that holds the code on the screen."
+      proof: "unit test: NEONDRIFT-T71 the host sends a link that holds the code"
+    - claim: "Without a share sheet the link is copied, and the message shows inside the lobby."
+      proof: "unit test: NEONDRIFT-T71 without a share sheet the link is copied and the lobby says so"
+    - claim: "When hosting fails, the button for the dead code goes away with it."
+      proof: "unit test: NEONDRIFT-T71 a failed host takes the link button away"
+    - claim: "An invited friend finds the code filled in and joins with one press."
+      proof: "unit test: NEONDRIFT-T71 an invited friend has the code filled in and joins with one press"
+    - claim: "The link gives back exactly the code it was made with."
+      proof: "unit test: NEONDRIFT-T71 a link gives back the code it was made with"
+    - claim: "The game reads the code from its address when it starts."
+      proof: "grep: inviteCode( in src/main.ts"
+    - claim: "A browser test opens a link and sees the lobby with the code, and BACK leads to the start screen."
+      proof: "grep: NEONDRIFT-T71 a link with a code opens the lobby with that code in e2e/mp_race.spec.ts"
+    - claim: "An address without a proper code invites nobody, so the game opens on the start screen as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T71 an address without a proper code invites nobody"
+    - claim: "invariant:host-sentence a host still sees the code and reads to send it to a friend."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T40 the host reads to send the code to a friend"
+    - claim: "invariant:typed-code a friend who types the code still joins with JOIN or Enter."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T40 the joiner reads which code is looked for, and Enter joins like JOIN"
+    - claim: "invariant:back-leaves BACK still removes the lobby and reports the exit once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T40 BACK leaves the lobby once"
+  rationale: |
+    Roadmap goal 3 (decided): "Every mode on the start screen works. Classic, Daily, VS Computer, 2P Race and Zen each start, end
+    and return to the menu." A 2P race starts only when a friend gets there, and today that takes the most steps in the game. The
+    roadmap also asks whoever plans to look at the round as a player and ask "where would I stop?".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after HOST, SEND LINK opens the phone's own share sheet. The friend taps the link in the message and
+    is in the lobby with the code filled in. One press on JOIN, and the count to the race begins.
+    Why one task (Rule 19): a link that nothing reads, or a reader that no link reaches, gives the player nothing.
+    Settled by lookup: is this already filed or built? -> no; T40 named "a link or a share button that carries the code" as out of
+    its scope, and no later shard has it. Only the menu and WIPEOUT share, and they share the plain address (src/ui/Shell.ts).
+    Settled by lookup: is it ruled out? -> no; the roadmap's "Not now" list has accounts, names, chat and racing against strangers.
+    This link goes only to whom the host sends it, and carries nothing but the code that the host sends by hand today.
+    Settled by lookup: how long does the friend have? -> the host waits ten minutes (NET.hostWaitMs). After that the friend reads
+    "Code expired or not found" with advice, as with a typed code (src/net/connectionStatus.ts).
+    Settled by lookup: may the message carry a text beside the link? -> no; the header of src/ui/share.ts says why an iPhone would
+    then copy the wrong thing. So the invitation is in the title and the code is in the link.
+    Settled by lookup: does the stored offline copy open such a link? -> yes; src/offline/sw.js answers every visit to "/" whatever
+    follows the question mark, and it goes to the network first.
+    Settled by lookup: is goal 2 done? -> one line is left: when two phones disagree, the 2P race shows a red strip with words of
+    the code. A comment in src/net/MpRaceUI.ts keeps it for the owner to read, so this pass leaves it and says so here.
+    Settled by lookup: does it touch the race, scoring, the seed or saved progress? -> no; the lobby starts the same MpRace.
+    Settled by lookup: which existing tests change? -> none; mp_lobby.test.ts and mp_race.spec.ts only gain tests, and no test
+    reads the message of share.ts.
+    Settled by lookup: does it collide with open work? -> #418 (T69) shares no file. NEONDRIFT-T70 also edits src/main.ts and
+    src/net/MpRaceUI.ts, in other lines. Neither depends on the other. replaceState keeps history.state for that reason.
+    Not settled by lookup: whether every phone keeps the host's page connected while the share sheet is open. Nothing was tried on a
+    phone. Today the host has to leave the game for another app to send the code, which is harder on the page.

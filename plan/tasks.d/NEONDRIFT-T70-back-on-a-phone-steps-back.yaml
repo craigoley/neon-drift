@@ -1,0 +1,117 @@
+- id: NEONDRIFT-T70
+  title: "Back on a phone closes the open screen or pauses the run"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule for Back that the shell, Zen and the two race screens must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/backStep.ts
+    - src/ui/Shell.ts
+    - src/main.ts
+    - src/net/BotRaceUI.ts
+    - src/net/MpRaceUI.ts
+    - src/ui/__tests__/back_step.test.ts
+    - src/net/__tests__/race_quit.test.ts
+    - e2e/flows.spec.ts
+  design: |
+    The game is one page and never adds an entry to the browser's history. So Back, by button or by a swipe from the edge,
+    leaves the game from every screen and in the middle of a run. On a keyboard, Esc closes a menu screen or pauses the run.
+    1. src/ui/backStep.ts (DOM only): `watchBack(target: Window, stepBack: () => void): (atStart: boolean) => void`.
+       The function that it returns is told each time a screen opens. The page keeps at most one extra history entry:
+       a. Told false (any place but the start screen) while there is no extra entry: `history.pushState({ neonBack: true }, '')`.
+          No URL is passed, so the address stays. Told true: it adds and removes nothing.
+       b. On `popstate` whose state has neonBack, the player went Forward onto the entry: note that it is there, no more.
+       c. On any other `popstate` the entry is used up. Away from the start screen, call stepBack(), and if the game is still
+          away after it, add the entry again. On the start screen, call `history.back()`, so one press leaves the game.
+       d. When it starts, `history.state?.neonBack` says if the entry is already there, as after a reload.
+    2. src/ui/Shell.ts:
+       a. An optional option `onScreen?: (atStart: boolean) => void`, called at the end of go() with `screen === 'start'`.
+       b. A public stepBack(): in a run or during the resume count it calls requestPause(). On PAUSED it calls menu(), as QUIT
+          TO MENU does, so Back twice always leads out. On WIPEOUT it calls menu(). On every other screen it calls showStart().
+          On the start screen, and while another system owns the screen, it does nothing.
+    3. src/main.ts: create it before the Shell with `watchBack(window, stepBack)` and pass the result as onScreen. stepBack is:
+       - in Zen: leave Zen as EXIT does. Move the body of onExit into one function that both call.
+       - in the VS COMPUTER picker, the 2P lobby or on the card after a race: leaveRace(). Know the card by a flag that endRace
+         sets and both onRacing callbacks clear.
+       - otherwise shell.stepBack(). This covers a race that is being driven: Back opens its pause screen first.
+    4. src/net/BotRaceUI.ts and src/net/MpRaceUI.ts: leaveRace() first removes `root`, so it also closes a picker or lobby in
+       which no race has begun. Removing it a second time does nothing.
+    When it leaves: nothing new is drawn. While Zen still loads, Back does nothing and the page stays.
+    NOT IN SCOPE: one history entry for each screen, a question before leaving, Esc in Zen or in the race lobbies, the start of
+    a race, how a touch steers (src/input/Controls.ts), the ?mp=1 test page, src/style.css and anything in src/game/.
+    src/ui/__tests__/back_step.test.ts (jsdom; build the Shell as makeShell in pause_scope.test.ts does, and give watchBack a
+    small stand-in for window that records pushState and back and lets the test send popstate), exact titles:
+    "NEONDRIFT-T70 Back steps back while a screen is open and leaves the game from the start screen",
+    "NEONDRIFT-T70 many screens add one history entry" (also after Forward, and after a reload that kept the entry),
+    "NEONDRIFT-T70 Back pauses a run, and Back on PAUSED quits to the menu" (and during the resume count PAUSED opens again),
+    "NEONDRIFT-T70 Back on every menu screen and on WIPEOUT opens the start screen",
+    "NEONDRIFT-T70 the start screen alone adds no history entry".
+    src/net/__tests__/race_quit.test.ts: "NEONDRIFT-T70 leaving closes a picker or lobby with no race yet" (both screens: the
+    panel and the HUD parts are gone and onLeaveRace ran once). Its other tests stay as they are.
+    e2e/flows.spec.ts, "NEONDRIFT-T70 Back steps back through a run, Zen and the race screens": go to /robots.txt, then boot the
+    game. With page.goBack(): MISSIONS leads to the start screen. PLAY leads to PAUSED and then to the start screen. ZEN, the
+    VS COMPUTER picker and the 2P lobby each lead to the start screen, and their panel is gone. One more leads to /robots.txt.
+    INVARIANT pause-routes: Esc and the pause button still pause, and RESUME leads back into play.
+    INVARIANT quit-2p: quitting a 2P race still clears its HUD and leaves once.
+    INVARIANT quit-bot: quitting a VS Computer race still stops it, clears its HUD and reports no result.
+  acceptance:
+    - claim: "Back closes what is open and keeps the game, and on the start screen one Back leaves the game."
+      proof: "unit test: NEONDRIFT-T70 Back steps back while a screen is open and leaves the game from the start screen"
+    - claim: "However many screens a player opens, the game adds one history entry."
+      proof: "unit test: NEONDRIFT-T70 many screens add one history entry"
+    - claim: "Back during a run opens PAUSED, and Back on PAUSED quits to the menu."
+      proof: "unit test: NEONDRIFT-T70 Back pauses a run, and Back on PAUSED quits to the menu"
+    - claim: "Back on every menu screen and on WIPEOUT opens the start screen."
+      proof: "unit test: NEONDRIFT-T70 Back on every menu screen and on WIPEOUT opens the start screen"
+    - claim: "Leaving the VS COMPUTER picker or the 2P lobby before a race closes the panel."
+      proof: "unit test: NEONDRIFT-T70 leaving closes a picker or lobby with no race yet"
+    - claim: "The game itself listens for Back, and not only the test."
+      proof: "grep: watchBack( in src/main.ts"
+    - claim: "A browser test presses Back in a menu screen, a run, Zen, the picker and the lobby, and then leaves the game."
+      proof: "grep: NEONDRIFT-T70 Back steps back through a run, Zen and the race screens in e2e/flows.spec.ts"
+    - claim: "A visit that never leaves the start screen adds nothing to the history."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T70 the start screen alone adds no history entry"
+    - claim: "invariant:pause-routes pause still opens the pause screen and RESUME still leads back into play."
+      kind: guard
+      proof: "unit test: pause -> resume routes through the pause overlay and back into play"
+    - claim: "invariant:quit-2p quitting a 2P race still clears its HUD and leaves once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T35 quitting a 2P race clears its HUD and leaves once"
+    - claim: "invariant:quit-bot quitting a VS Computer race still stops it, clears its HUD and reports no result."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T35 quitting a VS Computer race stops it, clears its HUD and reports no result"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path". It is the
+    earliest goal in which this pass found work left. Esc steps back on a keyboard. Back is what a phone has for that, and
+    in this game it ends the visit and loses the run.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: Back in MISSIONS, the store or Zen returns to the menu. Back in a run opens PAUSED with the run
+    still there. Today the game is gone and another page, or the home screen, is in its place.
+    Why one task (Rule 19): the history entry is right only if every place in the game answers Back. With one place left out,
+    Back would do nothing there and the player would be stuck.
+    Settled by lookup: is this already filed or built? -> no; no shard names Back or the history, and pushState and popstate are
+    nowhere in src/.
+    Settled by lookup: what does Esc do today? -> onKeyDown() in src/ui/Shell.ts leads every menu screen and WIPEOUT back to the
+    start screen and pauses a run. On PAUSED it resumes. Back quits there instead, because a player who keeps pressing Back
+    wants out, and two answers that undo each other would never let them go.
+    Settled by lookup: does every screen change pass one place? -> yes; go() in src/ui/Shell.ts, also for Zen, the picker and
+    the lobby (hideForExternal) and for a race (hide).
+    Settled by lookup: can the picker and the lobby be left from outside? -> only in part; the function that they return clears the
+    race and its HUD and leaves the panel standing (src/net/BotRaceUI.ts, src/net/MpRaceUI.ts). Hence point 4.
+    Settled by lookup: does a steering finger start a swipe back by itself? -> the canvas already calls preventDefault() on
+    touchstart with passive false (src/input/Controls.ts). If a phone still takes the swipe, the run is now paused and not lost.
+    Settled by lookup: does it touch scoring, the seed, recorded runs or saved progress? -> no; a run quit from PAUSED is dropped
+    exactly as QUIT TO MENU drops it.
+    Settled by lookup: which existing tests change? -> none; no test in src/ or e2e/ uses the history. race_quit.test.ts and
+    flows.spec.ts only gain tests, and onScreen is optional, so the Shells built in other tests stay as they are.
+    Settled by lookup: does it collide with open work? -> #418 (T69) edits HUD.ts, style.css and a test, and this task edits none
+    of them. NEONDRIFT-T71 also edits src/main.ts and src/net/MpRaceUI.ts, in other lines. Neither depends on the other.
+    Not settled by lookup: how each phone's own swipe behaves. Web search was not available in this pass and nothing was tried on
+    a phone. A browser may also skip an entry that was added without a tap. Every screen here opens by a tap, and the entry that
+    comes back after PAUSED opens is followed by one before the run goes on.

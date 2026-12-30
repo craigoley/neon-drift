@@ -4,11 +4,12 @@
  * routing (return to menu, pause overlay) added in polish pass 3.
  */
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { Shell } from '../Shell';
+import { Shell, type ShellOptions } from '../Shell';
+import { DailyStore } from '../../state/DailyStore';
 import { SettingsStore } from '../../state/Settings';
 import { LeaderboardStore } from '../../state/Leaderboard';
 import type { AudioEngine } from '../../audio/AudioEngine';
-import { UI } from '../../utils/constants';
+import { SLALOM, UI } from '../../utils/constants';
 
 interface Spy {
   shell: Shell;
@@ -24,7 +25,7 @@ interface Spy {
   };
 }
 
-function makeShell(isTouch = false): Spy {
+function makeShell(isTouch = false, dailyOptions?: Pick<ShellOptions, 'daily' | 'onPlayDaily'>): Spy {
   const parent = document.createElement('div');
   const audio = { setEnabled() {}, setMuted() {} } as unknown as AudioEngine;
   const calls = {
@@ -47,6 +48,7 @@ function makeShell(isTouch = false): Spy {
     onCarPickerEnter: () => void calls.pickerEnter++,
     onCarPickerCar: (id: string) => void calls.pickerCar.push(id),
     onCarPickerExit: () => void calls.pickerExit++,
+    ...dailyOptions,
   });
   return { shell, parent, calls };
 }
@@ -55,6 +57,56 @@ const shown = (parent: HTMLElement, sel: string): boolean => {
   const el = parent.querySelector(sel) as HTMLElement | null;
   return !!el && el.style.display !== 'none';
 };
+
+describe('Shell — Daily Challenge', () => {
+  const dateKey = 20261230;
+
+  function openDaily(store = new DailyStore(null)) {
+    const onPlayDaily = vi.fn();
+    const addListener = vi.spyOn(window, 'addEventListener');
+    const { shell, parent, calls } = makeShell(false, {
+      daily: { today: () => store.today(dateKey), history: () => store.history() },
+      onPlayDaily,
+    });
+    const keydownListener = addListener.mock.calls.find(([type]) => type === 'keydown')?.[1];
+    addListener.mockRestore();
+    onTestFinished(() => {
+      if (keydownListener) window.removeEventListener('keydown', keydownListener);
+      document.body.classList.remove('playing');
+    });
+    shell.showStart();
+    parent.querySelector<HTMLButtonElement>('.shell-daily-open')!.click();
+    expect(shown(parent, '.shell-daily')).toBe(true);
+    return { panel: parent.querySelector<HTMLElement>('.shell-daily')!, onPlayDaily, calls };
+  }
+
+  it('NEONDRIFT-T64 the Daily screen says what to do and what ends the run', () => {
+    const { panel } = openDaily();
+    const parts = panel.querySelectorAll('.shell-daily-rule > span.nowrap');
+    expect(Array.from(parts, (span) => span.textContent)).toEqual([
+      'Steer through the gap in every gate',
+      `· ${SLALOM.lives} misses end the run`,
+    ]);
+  });
+
+  it('NEONDRIFT-T64 the Daily screen says the road is the same all day', () => {
+    const { panel } = openDaily();
+    expect(panel.querySelector('.shell-daily-sub')?.textContent).toBe('The same road all day · chase your own best');
+    expect(panel.textContent).not.toMatch(/\bseed\b/i);
+  });
+
+  it("NEONDRIFT-T64 the Daily screen still shows today's best and starts today's run", () => {
+    const store = new DailyStore(null);
+    store.submitDaily(dateKey, 1500, 600, 'pulse');
+    store.submitDaily(dateKey, 1000, 500, 'pulse');
+    const { panel, onPlayDaily, calls } = openDaily(store);
+    expect(panel.querySelector('.shell-daily-today')?.textContent).toBe('TODAY: 1,500 · 0.4 mi · 2 runs');
+    panel.querySelector<HTMLButtonElement>('.shell-play-daily')!.click();
+    expect(onPlayDaily).toHaveBeenCalledTimes(1);
+    expect(calls.play).toBe(0);
+    expect(panel.style.display).toBe('none');
+  });
+});
 
 describe('Shell — WIPEOUT retry', () => {
   const crashAt = 1500;

@@ -36,6 +36,7 @@ import { DebugOverlay } from './rendering/DebugOverlay';
 import { Shell } from './ui/Shell';
 import { openMode, ZEN_LOAD_FAILED_TEXT } from './ui/modeLoad';
 import { orStartupNotice } from './ui/startupNotice';
+import { registerOffline } from './offline/register';
 import { LeaderboardStore, type RunPlacement } from './state/Leaderboard';
 import { DailyStore, type DailyResult } from './state/DailyStore';
 import { ModeSharpness } from './utils/sharpness';
@@ -1154,3 +1155,5 @@ window.addEventListener('resize', () => {
   scene.resize(window.innerWidth, window.innerHeight);
   post.setSize(window.innerWidth, window.innerHeight);
 });
+
+if (import.meta.env.PROD) registerOffline();

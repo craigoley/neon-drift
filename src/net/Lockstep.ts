@@ -9,8 +9,8 @@
  * both sides (a brief rolling start) so there's no input to wait on yet.
  *
  * Packet-loss resilience: each outbound message carries the last K inputs (a window),
- * so a dropped packet self-heals from the next one. A longer resend window
- * lets peers recover missing inputs when neither can advance.
+ * so a dropped packet self-heals from the next one — no retransmit, no added latency.
+ * Intents are tiny.
  *
  * This module owns only the SCHEDULING; the caller owns the two GameStates and steps
  * them with the intents `drain()` hands back. The wire form (NetIntent) drops
@@ -75,34 +75,18 @@ export class Lockstep {
     return this.simFrame;
   }
 
-  /** Number of frames from the simulation head to the next local input slot. */
-  get lead(): number {
-    return this.nextLocalFrame - this.simFrame;
-  }
-
-  get canProduce(): boolean {
-    return this.lead < NET.maxInputLead;
-  }
-
-  /** Record one fixed step's local input and return the last-K send window. */
+  /**
+   * Record this tick's local input (executes `delay` frames in the future) and
+   * return the last-K window to SEND (redundancy). Call once per render tick.
+   */
   produceLocal(intent: NetIntent): FrameInput[] {
     const f = this.nextLocalFrame++;
     this.local.set(f, intent);
-    this.local.delete(f - NET.lockstepResend);
-    return this.localWindow(this.redundancy);
-  }
-
-  /** Recent local inputs, including frames already simulated here. */
-  resendWindow(): FrameInput[] {
-    return this.localWindow(NET.lockstepResend);
-  }
-
-  private localWindow(count: number): FrameInput[] {
     const window: FrameInput[] = [];
-    const start = Math.max(this.delay, this.nextLocalFrame - count);
-    for (let f = start; f < this.nextLocalFrame; f++) {
-      const i = this.local.get(f);
-      if (i) window.push({ f, i });
+    const start = Math.max(this.delay, f - this.redundancy + 1);
+    for (let j = start; j <= f; j++) {
+      const i = this.local.get(j);
+      if (i) window.push({ f: j, i });
     }
     return window;
   }
@@ -110,7 +94,7 @@ export class Lockstep {
   /** Ingest a remote input window (idempotent — duplicates from redundancy ignored). */
   receiveRemote(window: FrameInput[]): void {
     for (const { f, i } of window) {
-      if (f >= this.simFrame && f >= this.delay && !this.remote.has(f)) this.remote.set(f, i);
+      if (f >= this.delay && !this.remote.has(f)) this.remote.set(f, i);
     }
   }
 
@@ -123,7 +107,7 @@ export class Lockstep {
     const out: ReadyFrame[] = [];
     for (;;) {
       const f = this.simFrame;
-      // Wait at the end of the local input stream.
+      // Can't run past the local input horizon (we only produce one per tick).
       if (f >= this.nextLocalFrame) break;
       // First `delay` frames are a neutral rolling start (no input to wait on).
       const rolling = f < this.delay;
@@ -131,13 +115,14 @@ export class Lockstep {
       const rn = rolling ? NEUTRAL : this.remote.get(f);
       if (!ln || !rn) break; // stall — missing an input for this frame
       out.push({ f, local: toInputIntent(ln), remote: toInputIntent(rn) });
+      this.local.delete(f);
       this.remote.delete(f);
       this.simFrame++;
     }
     return out;
   }
 
-  /** True when the sim is blocked waiting on a remote input.
+  /** True when the sim is blocked waiting on a remote input (for the "waiting…" cue).
    *  i.e. local input exists for simFrame but the remote one is missing. */
   get stalled(): boolean {
     const f = this.simFrame;

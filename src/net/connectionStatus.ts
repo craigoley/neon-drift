@@ -14,6 +14,7 @@ export type ConnectReason =
   | 'no-join' // host: no answer arrived before the lobby wait elapsed
   | 'bad-sdp' // an offer/answer was found but malformed (setRemoteDescription/parse)
   | 'no-route' // SDP exchanged but ICE/DataChannel never opened (symmetric NAT → TURN)
+  | 'unsupported' // the browser could not create a peer connection
   | 'aborted'; // the user backed out / closed mid-connect
 
 /** Short, human, on-screen message per failure stage. */
@@ -22,7 +23,8 @@ const USER_MESSAGE: Record<ConnectReason, string> = {
   expired: 'Code expired or not found — ask the host for a fresh code.',
   'no-join': 'No one joined yet — share the code, or host again for a fresh one.',
   'bad-sdp': 'Connection data was invalid — host a fresh code and try again.',
-  'no-route': "Couldn't establish a direct connection — your networks may need a relay (TURN).",
+  'no-route': "Your two devices couldn't reach each other. Put both on the same Wi-Fi, then host again.",
+  unsupported: "This browser can't connect to a friend. Open the game in Chrome or Safari.",
   aborted: 'Connection cancelled.',
 };
 
@@ -33,6 +35,7 @@ const CONSOLE_HINT: Record<ConnectReason, string> = {
   'no-join': 'no answer arrived before the host wait elapsed — the peer never joined',
   'bad-sdp': 'setRemoteDescription / JSON.parse failed on the peer SDP',
   'no-route': 'ICE found no candidate pair (likely symmetric NAT) — set VITE_TURN_* to enable a relay',
+  unsupported: 'RTCPeerConnection could not be created',
   aborted: 'connect aborted (overlay closed / back)',
 };
 

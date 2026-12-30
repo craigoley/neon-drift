@@ -23,7 +23,7 @@ import { decideWinner, leadWithDeadband, resultFor, type RaceResult, type RaceWi
 import { addMoments, EMPTY_MOMENTS, type RaceMoments } from './raceMoments';
 import { createGameState, type GameState, GameMode, startRun, update } from '../game/GameState';
 import type { InputIntent } from '../game/Input';
-import { handlingFor, MAX_FRAME_DT, MP_RACE, NET, scoringFor, slowMoFor, TIMESTEP } from '../utils/constants';
+import { handlingFor, MP_RACE, NET, scoringFor, slowMoFor, TIMESTEP } from '../utils/constants';
 
 type MpMsg =
   | { t: 'mp-hello'; seed: number; carId: string }
@@ -82,11 +82,6 @@ export class MpRace {
   remoteCarId = '';
   private seed = 0;
   private racing = false;
-  private lastTickAt: number | null = null;
-  private accumulator = 0;
-  private pendingDeploy = false;
-  private lastProgressAt: number | null = null;
-  private waiting = false;
   private desynced = false;
   /** Short, persistent desync readout (frame + earliest field + magnitude) for the UI. */
   private desyncSummary = '';
@@ -111,9 +106,7 @@ export class MpRace {
     this.events = events;
     this.peer = new PeerConnection({
       onCode: (c) => this.events.onCode?.(c),
-      onRtt: (ms) => {
-        if (!this.waiting && !this.desynced) this.events.onRtt?.(ms);
-      },
+      onRtt: (ms) => this.events.onRtt?.(ms),
       onState: (s, info) => this.onConnState(s, info),
       onMessage: (m) => this.onMessage(m as MpMsg),
     });
@@ -211,40 +204,22 @@ export class MpRace {
   // --- per-frame step (called by the render loop) ------------------------------
 
   /**
-   * Schedule local input at the fixed timestep, then step both sims through all
-   * ready frames. Returns false when not racing (caller runs SP).
+   * Advance the race by one render tick: schedule + send the local input, then step
+   * BOTH sims for every frame whose inputs are now known. Stalls cleanly when the
+   * remote input hasn't arrived. Returns false when not racing (caller runs SP).
    */
-  tick(localIntent: InputIntent, now: number = performance.now()): boolean {
+  tick(localIntent: InputIntent, _now?: number): boolean {
     Object.assign(this.moments, EMPTY_MOMENTS);
     if (!this.racing || !this.localGame || !this.remoteGame) return false;
-    const elapsed = (now - (this.lastTickAt ?? now)) / 1000;
-    this.accumulator += Math.min(Math.max(0, elapsed), MAX_FRAME_DT);
-    this.lastTickAt = now;
-    this.lastProgressAt ??= now;
-
-    this.pendingDeploy ||= localIntent.deploySlowMo;
-    localIntent.deploySlowMo = false;
-
-    let resend = false;
-    while (this.accumulator >= TIMESTEP) {
-      this.accumulator -= TIMESTEP;
-      if (this.finished || !this.ls.canProduce) {
-        resend = true;
-        continue;
-      }
-      const intent = toNetIntent(localIntent);
-      intent.deploy = this.pendingDeploy;
-      this.pendingDeploy = false;
-      this.send({ t: 'mp-input', w: this.ls.produceLocal(intent) });
-    }
-    // Keep the missing inputs available while capped or while the peer catches up to the finish.
-    if (resend) this.send({ t: 'mp-input', w: this.ls.resendWindow() });
+    // ALWAYS schedule + broadcast local input (even after finishing) so the peer's
+    // lockstep never starves while it catches up to the finish frame.
+    const window = this.ls.produceLocal(toNetIntent(localIntent));
+    this.send({ t: 'mp-input', w: window });
 
     // Step both sims only while the race is live. Stop the instant the FIRST car
     // crosses the finish (in shared sim time) — both peers hit the identical frame.
     if (!this.finished) {
       for (const step of this.ls.drain()) {
-        this.lastProgressAt = now;
         update(this.localGame, step.local, TIMESTEP);
         addMoments(this.moments, this.localGame.lastEvents);
         update(this.remoteGame, step.remote, TIMESTEP);
@@ -257,15 +232,8 @@ export class MpRace {
     this.emitRaceState();
     // Once desynced, keep surfacing the (persistent) summary so it's readable
     // mid-race without catching the console live.
-    if (this.desynced) {
-      this.events.onPhase?.('desynced', this.desyncSummary);
-    } else if (!this.finished && now - this.lastProgressAt >= NET.waitingNoticeMs) {
-      this.waiting = true;
-      this.events.onPhase?.('stalled');
-    } else if (this.waiting) {
-      this.waiting = false;
-      this.events.onPhase?.('racing');
-    }
+    if (this.desynced) this.events.onPhase?.('desynced', this.desyncSummary);
+    else if (!this.finished) this.events.onPhase?.(this.ls.stalled ? 'stalled' : 'racing');
     return true;
   }
 

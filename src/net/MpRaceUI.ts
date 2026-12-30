@@ -10,7 +10,7 @@
  */
 
 import { MpRace, type MpPhase, type MpRaceView } from './MpRace';
-import { reportConnectError } from './connectionStatus';
+import { ConnectError, reportConnectError } from './connectionStatus';
 import { RaceHud, raceStrip } from './RaceHud';
 import type { GameState } from '../game/GameState';
 
@@ -63,6 +63,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   row.append(hostBtn, el('span', 'opacity:0.5;', 'or'), codeInput, joinBtn);
   const codeLine = el('p', 'font-size:clamp(28px,9vw,52px);font-weight:800;letter-spacing:0.3em;color:#00ffff;text-shadow:0 0 16px #00ffff;margin:6px 0;min-height:1em;');
   const status = el('p', 'margin:0;font-size:16px;min-height:1.2em;', '');
+  status.setAttribute('role', 'status');
   root.append(title, sub, row, codeLine, status, backBtn);
   parent.append(root);
 
@@ -72,16 +73,31 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   let racingHandedOff = false;
   let resultFired = false; // one-shot guard so the win credit awards exactly once
 
+  const closeAttempt = () => {
+    const previous = race;
+    // Closing the peer can emit another phase synchronously.
+    race = null;
+    previous?.close();
+  };
+
+  const fail = (message: string) => {
+    closeAttempt();
+    codeLine.textContent = '';
+    status.textContent = message;
+    hostBtn.disabled = joinBtn.disabled = false;
+  };
+
   const leaveRace = () => {
     raceHud.remove();
-    race?.close();
+    closeAttempt();
+    strip.remove();
     opts.onLeaveRace?.();
   };
 
   // The shared in-race HUD (hidden until the first race tick renders it).
   const raceHud = new RaceHud(parent, { onLeave: leaveRace, strip });
 
-  const phase = (p: MpPhase, info?: string) => {
+  const phase = (p: MpPhase, info?: string, code?: string) => {
     if (p === 'racing' && !racingHandedOff && race) {
       racingHandedOff = true;
       root.remove(); // hide the lobby; the race is on
@@ -101,52 +117,82 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
       strip.style.font = '700 15px ui-monospace,monospace';
       strip.style.padding = '8px 14px';
     } else if (p === 'failed') {
-      // Stage-aware connection failure (e.g. ICE/no-route). Show it + allow a retry.
-      status.textContent = info ?? 'connection failed';
-      hostBtn.disabled = joinBtn.disabled = false;
-    } else {
-      status.textContent = info ? `${p} · ${info}` : p;
+      fail(info ?? 'The connection closed. Host a new code to try again.');
+    } else if (p === 'connecting') {
+      status.textContent = code === undefined
+        ? 'Send this code to your friend. The race starts when they join.'
+        : `Looking for ${code}…`;
+    } else if (p === 'handshaking') {
+      status.textContent = 'Friend found. Starting the race…';
     }
   };
 
-  const events = {
-    onPhase: phase,
-    onCode: (c: string) => (codeLine.textContent = c),
-    onRtt: (ms: number) => {
-      if (racingHandedOff) strip.textContent = `2P · ${ms} ms`;
-    },
-    onLocalCrash: () => opts.onLocalCrash?.(),
-    onRaceState: (v: MpRaceView) => {
-      raceHud.render(v);
-      if (v.finished && !resultFired) {
-        resultFired = true;
-        opts.onResult?.(v);
-      }
-    },
-    onLeadChange: (localLeads: boolean) => raceHud.flashLead(localLeads),
-    onDisconnect: () => {
-      /* handled via onRaceState (finished + disconnected) on the next tick */
-    },
-  };
-
-  const begin = (isHost: boolean, code?: string) => {
+  const begin = (code?: string) => {
+    closeAttempt();
     hostBtn.disabled = joinBtn.disabled = true;
-    race = new MpRace(isHost, opts.localCarId, events);
-    race.bindLocalGame(opts.game);
-    const p = isHost ? race.host() : race.join(code ?? '');
+    let attempt: MpRace;
+    try {
+      attempt = new MpRace(code === undefined, opts.localCarId, {
+        onPhase: (p, info) => {
+          if (race === attempt) phase(p, info, code);
+        },
+        onCode: (c) => {
+          if (race === attempt) codeLine.textContent = c;
+        },
+        onRtt: (ms) => {
+          if (race === attempt && racingHandedOff) strip.textContent = `2P · ${ms} ms`;
+        },
+        onLocalCrash: () => {
+          if (race === attempt) opts.onLocalCrash?.();
+        },
+        onRaceState: (v) => {
+          if (race !== attempt) return;
+          raceHud.render(v);
+          if (v.finished && !resultFired) {
+            resultFired = true;
+            opts.onResult?.(v);
+          }
+        },
+        onLeadChange: (localLeads) => {
+          if (race === attempt) raceHud.flashLead(localLeads);
+        },
+      });
+    } catch (err) {
+      fail(reportConnectError(new ConnectError('unsupported', String(err))));
+      return;
+    }
+    race = attempt;
+    attempt.bindLocalGame(opts.game);
+    const p = code === undefined ? attempt.host() : attempt.join(code);
     p.catch((err) => {
-      status.textContent = reportConnectError(err); // logs the detail, returns the human message
-      hostBtn.disabled = joinBtn.disabled = false; // let them retry / host a fresh code
+      if (race === attempt) fail(reportConnectError(err));
     });
   };
 
-  hostBtn.addEventListener('click', () => begin(true));
-  joinBtn.addEventListener('click', () => {
+  const join = () => {
+    if (joinBtn.disabled) return;
     const code = codeInput.value.trim().toUpperCase();
-    if (code) begin(false, code);
+    if (code) {
+      begin(code);
+    } else {
+      status.textContent = "Type your friend's code first.";
+      codeInput.focus();
+    }
+  };
+
+  hostBtn.addEventListener('click', () => begin());
+  joinBtn.addEventListener('click', join);
+  codeInput.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    event.preventDefault();
+    join();
+  });
+  codeInput.addEventListener('input', () => {
+    if (!race) status.textContent = '';
   });
   backBtn.addEventListener('click', () => {
-    race?.close();
+    if (!root.parentNode) return;
+    closeAttempt();
     raceHud.remove();
     root.remove();
     opts.onExit();

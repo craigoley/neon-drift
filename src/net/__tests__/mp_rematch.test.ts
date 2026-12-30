@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createGameState } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
-import { CREDITS, MP_RACE, RACE_START, TIMESTEP } from '../../utils/constants';
+import { CREDITS, MAX_FRAME_DT, MP_RACE, RACE_START, TIMESTEP } from '../../utils/constants';
 import type { MpRace } from '../MpRace';
 import { mountMpRaceUI, type MpRaceUIOptions } from '../MpRaceUI';
 
@@ -108,12 +108,12 @@ function pair({ legacyRoundZero = false, hostSteer = 0 } = {}) {
   joinPeer.channel.onopen?.();
   hostPeer.channel.onopen?.();
 
-  function advance(ticks: number, until: () => boolean = () => false) {
+  function advance(ticks: number, until: () => boolean = () => false, stepMs = TIMESTEP * 1000) {
     for (let i = 0; i < ticks && !until(); i++) {
       const deliveries = queued;
       queued = [];
       for (const deliver of deliveries) deliver();
-      clock += 1000 / ticksPerSecond;
+      clock += stepMs;
       host.race?.tick(host.intent, clock);
       join.race?.tick(join.intent, clock);
     }
@@ -135,7 +135,13 @@ function pair({ legacyRoundZero = false, hostSteer = 0 } = {}) {
     expect(rival.result?.result).toBe('lose');
   }
 
-  advance(countTicks + 12);
+  advance(ticksPerSecond, () => host.rounds.length > 0 && join.rounds.length > 0);
+  // Both cars are parked through the early counts. Resume normal ticks before GO.
+  const parkedMs = (RACE_START.countFrom - 1) * RACE_START.stepMs;
+  const cappedStepMs = MAX_FRAME_DT * 1000;
+  advance(Math.floor(parkedMs / cappedStepMs), undefined, cappedStepMs);
+  waitForStart();
+  advance(12);
   return {
     host, join, hostPeer, joinPeer, traffic, advance, finish, waitForStart,
     set dropPackets(filter: (packet: Packet) => boolean) { drop = filter; },

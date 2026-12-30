@@ -411,6 +411,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
       game,
       localCarId: carId,
       onRacing: (race) => {
+        audio.setMuted(document.hidden);
         shell.hide(); // the lobby was an external menu — NOW enter real play mode (body.playing on)
         mpRace = race;
         rivalRenderer.applyCar(carById(race.remoteCarId)); // remote's solid car

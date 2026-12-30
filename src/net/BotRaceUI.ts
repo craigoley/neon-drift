@@ -78,6 +78,7 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
   let race: BotRace | null = null;
 
   const leaveRace = () => {
+    root.remove();
     raceHud.remove();
     race?.close();
     opts.onLeaveRace?.();

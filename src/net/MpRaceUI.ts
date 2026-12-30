@@ -95,6 +95,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   };
 
   const leaveRace = () => {
+    root.remove();
     raceHud.remove();
     closeAttempt();
     strip.remove();

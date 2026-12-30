@@ -34,6 +34,7 @@ import { ScreenFx } from './rendering/ScreenFx';
 import { HUD } from './rendering/HUD';
 import { DebugOverlay } from './rendering/DebugOverlay';
 import { Shell } from './ui/Shell';
+import { watchBack } from './ui/backStep';
 import { openMode, ZEN_LOAD_FAILED_TEXT } from './ui/modeLoad';
 import { watchPicture } from './ui/pictureNotice';
 import { orStartupNotice } from './ui/startupNotice';
@@ -232,6 +233,7 @@ const finishLine = new FinishLine(scene.scene);
 let mpRace: MpRace | null = null; // non-null + isRacing ⇒ a live 2P race is running
 let botRace: BotRace | null = null; // non-null + isRacing ⇒ a vs-Computer race is running
 let leaveRace: (() => void) | null = null;
+let raceResultOpen = false;
 // ZEN free-roam (a PARALLEL system, lazy-loaded). Non-null ⇒ Zen owns the frame: the
 // forward sim + its renderers are bypassed entirely (see the frame() branch below).
 let zen: import('./zen/ZenSession').ZenSession | null = null;
@@ -364,15 +366,37 @@ const playRaceEnd = (view: { result: RaceFanfare | null; disconnected: boolean }
 };
 
 const endRace = (view: RaceView, showCredits: RaceHud['showCredits']): void => {
+  raceResultOpen = true;
   const earned = view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation;
   showCredits(earned, progress.addCredits(earned));
   playRaceEnd(view);
 };
 
 const liveRaceOn = (): boolean => mpRace !== null && mpRace.isRacing;
+
+const exitZen = (): void => {
+  zen?.dispose();
+  zen = null;
+  scene.setSharpness(sharpness.leaveZen());
+  post.setSize(window.innerWidth, window.innerHeight);
+  shell.showStart();
+};
+
+const stepBack = (): void => {
+  if (zen) {
+    exitZen();
+  } else if (leaveRace && (raceResultOpen || (!mpRace && !botRace))) {
+    leaveRace();
+  } else {
+    shell.stepBack();
+  }
+};
+
+const onScreen = watchBack(window, stepBack);
 const shell = new Shell(app, settings, leaderboard, audio, {
   isTouch,
   shareUrl: canonicalUrl,
+  onScreen,
   raceGoesOn: liveRaceOn,
   // Resolve the selected car's handling fresh each run (the picker can change
   // it between runs) and pass it into the pure sim — the game layer never reads
@@ -425,6 +449,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
       localCarId: carId,
       onStartCount: (count) => audio.playRaceCount(count),
       onRacing: (race) => {
+        raceResultOpen = false;
         audio.setMuted(document.hidden);
         shell.hide(); // the lobby was an external menu — NOW enter real play mode (body.playing on)
         mpRace = race;
@@ -441,6 +466,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
       onLeaveRace: () => {
         mpRace = null; audio.setMuted(false);
         leaveRace = null;
+        raceResultOpen = false;
         rivalRenderer.setVisible(false);
         finishLine.setVisible(false);
         returnToMenu(game); // fully reset the sim — no stale race carries into the menu
@@ -466,6 +492,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
       makeSeed: playSeed,
       onStartCount: (left) => audio.playRaceCount(left),
       onRacing: (race) => {
+        raceResultOpen = false;
         shell.hide(); // the picker was an external menu — NOW enter real play mode (body.playing on)
         botRace = race;
         rivalRenderer.applyCar(carById(race.rivalCarId));
@@ -481,6 +508,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
       onLeaveRace: () => {
         botRace = null; audio.setMuted(false);
         leaveRace = null;
+        raceResultOpen = false;
         rivalRenderer.setVisible(false);
         finishLine.setVisible(false);
         returnToMenu(game); // fully reset the sim — no stale race carries into the menu
@@ -512,13 +540,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         lowFx: settings.get('lowFx'),
         onMoment: (moment) => audio.playZenMoment(moment),
         onNote: (note) => audio.playZenNote(note),
-        onExit: () => {
-          zen?.dispose();
-          zen = null;
-          scene.setSharpness(sharpness.leaveZen());
-          post.setSize(window.innerWidth, window.innerHeight);
-          shell.showStart();
-        },
+        onExit: exitZen,
       });
     },
     () => shell.showStart(ZEN_LOAD_FAILED_TEXT));

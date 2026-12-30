@@ -41,16 +41,34 @@ test('NEONDRIFT-T46 a run whose picture is lost pauses, says so and goes on when
 });
 
 test('NEONDRIFT-T46 opening CARS twenty times keeps the picture', async ({ page }) => {
+  test.slow(); // Twenty real WebGL contexts are expensive with software rendering.
   await boot(page);
-  const picker = page.locator('.shell-carpicker');
-  const preview = picker.locator('canvas');
-  for (let visit = 0; visit < 20; visit++) {
-    await page.locator('.shell-cars').click();
-    await expect(preview).toBeVisible();
-    const context = await preview.evaluateHandle((element: HTMLCanvasElement) => element.getContext('webgl2'));
-    await picker.locator('.shell-close').click();
-    await expect.poll(() => context.evaluate((gl) => gl?.isContextLost())).toBe(true);
-    await context.dispose();
+  const visits = 20;
+  // Exercise the button handlers in one browser task to avoid waiting for
+  // Playwright's click stability checks on every software-rendered visit.
+  const contexts = await page.locator('.shell-cars').evaluateHandle((open: HTMLButtonElement, visits) => {
+    const picker = document.querySelector('.shell-carpicker');
+    const close = picker?.querySelector<HTMLButtonElement>('.shell-close');
+    if (!picker || !close) throw new Error('CARS picker controls are missing');
+
+    return Array.from({ length: visits }, (_, visit) => {
+      open.click();
+      const preview = picker.querySelector('canvas');
+      const context = preview?.getContext('webgl2');
+      if (!preview?.checkVisibility() || !context || context.isContextLost()) {
+        throw new Error(`CARS visit ${visit + 1} did not show a live preview`);
+      }
+      close.click();
+      if (preview.isConnected) {
+        throw new Error(`CARS visit ${visit + 1} did not remove its preview canvas`);
+      }
+      return context;
+    });
+  }, visits);
+  try {
+    await expect.poll(() => contexts.evaluate((all) => all.filter((gl) => gl.isContextLost()).length)).toBe(visits);
+  } finally {
+    await contexts.dispose();
   }
 
   const canvas = page.locator('#app > canvas');

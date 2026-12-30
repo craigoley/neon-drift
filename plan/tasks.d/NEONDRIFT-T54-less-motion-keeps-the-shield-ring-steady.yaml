@@ -1,0 +1,74 @@
+- id: NEONDRIFT-T54
+  title: "after a hit: players who ask for less motion get a steady ring around the car, not one that blinks seven times a second"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/rendering/PowerupRenderer.ts
+    - src/rendering/__tests__/fx_opacity.test.ts
+  design: |
+    A ring around the car shows that nothing can hurt it for a moment. It shows after a shield breaks (1.2 s), after a
+    missed gate in the daily (1.2 s) and after every crash in a race (0.9 s). While it shows, syncShieldRing in
+    src/rendering/PowerupRenderer.ts swings its opacity between 0.475 and 0.95 about seven times a second
+    (POWERUP_VIS.shieldRingFlashRate, 22 radians a second). It never reads the player's less-motion setting.
+    1. PowerupRenderer keeps one MediaQueryList, `window.matchMedia('(prefers-reduced-motion: reduce)')`, made in the
+       constructor as ScreenFx does. syncShieldRing reads its `matches` on every call, so a change of the setting applies
+       at once.
+    2. syncShieldRing then sets the ring's opacity:
+       a. invulnTimer above 0 with less motion: POWERUP_VIS.shieldRingInvulnOpacity, the same at every time.
+       b. invulnTimer above 0 without the setting: today's formula, unchanged.
+       c. otherwise POWERUP_VIS.shieldRingOpacity while a shield is held, and 0 with none, as today.
+    It is one more case in one expression with one caller, so it stays in that method: no new module and no new export.
+    The signature of sync() does not change, so src/main.ts does not change.
+    When the ring leaves: as today, in the frame in which the safe time is over and no shield is held. With less motion it
+    stays bright until then, so the player still sees that the car is safe and when that ends.
+    NOT IN SCOPE: the color, size and time of the ring, the spin and bob of pickups, the picture's color split after a very
+    close pass, src/utils/constants.ts, and anything in src/game/.
+    Add the tests to src/rendering/__tests__/fx_opacity.test.ts, which already holds the less-motion tests of the screen
+    effects; its T18 tests stay as they are (no canvas is needed; stub `window` with a matchMedia whose `matches` the test
+    can change, before the renderer is made, and take the stub away after each test. Make a PowerupRenderer in a THREE.Scene; the ring is the one mesh in that scene
+    that is not an InstancedMesh, so read its `visible` and its material's opacity there), exact titles:
+    "NEONDRIFT-T54 with less motion the ring after a hit has one steady brightness" (synced every 1/60 s for 1.2 s with the
+    safe time running, the ring keeps one opacity, and it is above that of a held shield. Switch the setting off half way:
+    the ring blinks again),
+    "NEONDRIFT-T54 the ring still leaves when the safe time is over" (with and without the setting: opacity 0 and the mesh
+    not visible with no shield, and the held-shield value with one),
+    "NEONDRIFT-T54 without the setting the ring blinks as before" (compare with the numbers of today's formula).
+    INVARIANT default-ring-unchanged: without the setting the ring blinks exactly as before.
+    INVARIANT ring-still-leaves: the ring goes when the safe time is over and no shield is held.
+  acceptance:
+    - claim: "With less motion, the ring after a hit is bright and does not blink."
+      proof: "unit test: NEONDRIFT-T54 with less motion the ring after a hit has one steady brightness"
+    - claim: "The renderer reads the player's less-motion setting."
+      proof: "grep: prefers-reduced-motion in src/rendering/PowerupRenderer.ts"
+    - claim: "invariant:default-ring-unchanged without the setting the ring blinks exactly as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T54 without the setting the ring blinks as before"
+    - claim: "invariant:ring-still-leaves the ring still goes when the safe time is over and no shield is held."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T54 the ring still leaves when the safe time is over"
+  rationale: |
+    Roadmap goal 5 (decided): "Players who ask their device for less motion get less camera shake and flashing." It is the
+    earliest goal in which this pass found work left. The roadmap calls it built, but this one blink was missed.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with Reduce Motion on, the ring that says "you are safe for a moment" glows steadily and then
+    goes. Today it blinks seven times a second after each saved crash, each missed gate and each crash in a race.
+    Settled by lookup: is this already filed or built? -> no; T4 covers the camera, T18 the three full-screen layers, T19
+    the hint line, and T28 the words and sound of a shield save. None names the ring.
+    Settled by lookup: how fast does it blink? -> 22 / pi, about 7.0 times a second, because the formula takes the absolute
+    value of a sine at 22 radians a second (src/rendering/PowerupRenderer.ts, src/utils/constants.ts).
+    Settled by lookup: when does it show? -> whenever invulnTimer is above 0: after a shield save and a daily miss
+    (POWERUPS.shieldInvuln) and after a race crash (MP_CRASH.invuln), all set in src/game/GameState.ts.
+    Settled by lookup: steady or none? -> steady; goal 8 says that players who asked for less motion still see everything
+    that happened.
+    Settled by lookup: does the rule need its own file? -> no; only syncShieldRing uses it, and a test can read the ring from
+    the scene that the renderer is given (src/rendering/PowerupRenderer.ts). So the task is one concern in one source file.
+    Settled by lookup: does an existing test change? -> no; no test makes a PowerupRenderer or reads the ring. The new tests
+    join fx_opacity.test.ts, because T18 put the less-motion tests of the screen effects there.
+    Settled by lookup: does it collide with open work? -> no; #390 and #395 do not edit PowerupRenderer.ts, and NEONDRIFT-T55
+    shares no file with this task.
+    Settled by lookup: does it touch scoring, credits, saved progress or recorded runs? -> no; the renderer only reads state.

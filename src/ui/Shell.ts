@@ -16,7 +16,7 @@ import type { SettingsStore } from '../state/Settings';
 import type { BestRun, LeaderboardStore, RunPlacement } from '../state/Leaderboard';
 import type { DailyEntry, DailyResult } from '../state/DailyStore';
 import type { AudioEngine } from '../audio/AudioEngine';
-import { carById, CARS, carStats, cssHex, handlingFor, SCORING, UI } from '../utils/constants';
+import { carById, CARS, carStats, cssHex, handlingFor, SCORING, SLALOM, UI } from '../utils/constants';
 import { usDistance } from '../utils/units';
 import { crashLineClass } from './crashLines';
 import { share } from './share';
@@ -1260,7 +1260,9 @@ export class Shell {
     const s = screen('shell-daily');
     s.innerHTML =
       `<h2 class="shell-subtitle">DAILY CHALLENGE</h2>` +
-      `<p class="shell-daily-sub">One fixed seed all day · chase your own best</p>` +
+      `<p class="shell-daily-rule"><span class="nowrap">Steer through the gap in every gate</span> ` +
+      `<span class="nowrap">· ${SLALOM.lives} misses end the run</span></p>` +
+      `<p class="shell-daily-sub">The same road all day · chase your own best</p>` +
       `<button class="shell-btn shell-play-daily" type="button">PLAY TODAY'S CHALLENGE</button>` +
       `<p class="shell-daily-today"></p>` +
       `<h3 class="shell-lb-heading">LAST 7 DAYS</h3>` +

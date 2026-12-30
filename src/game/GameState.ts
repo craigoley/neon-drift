@@ -343,6 +343,7 @@ export function update(state: GameState, intent: InputIntent, dt: number): GameS
     effects,
     state.score,
     state.lastEvents,
+    !slalom,
   );
 
   // SCORING. CLASSIC: the continuous distance×combo integral (SCORE-BOOST stacks

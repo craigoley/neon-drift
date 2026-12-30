@@ -1,0 +1,106 @@
+- id: NEONDRIFT-T43
+  title: "2P race: a close pass, a pickup, a ramp and a shield that saves the car glow and sound as they do against the computer, not silence"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one set of moments that the 2P race in src/net reports and the loop in src/main.ts plays (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/raceMoments.ts
+    - src/net/MpRace.ts
+    - src/net/BotRace.ts
+    - src/net/__tests__/mp_race_clock.test.ts
+    - src/net/__tests__/race_moments.test.ts
+    - src/main.ts
+  design: |
+    NEONDRIFT-T39 gave the race against the computer its glows and sounds and left the 2P race out, because NEONDRIFT-T38
+    was changing that loop. T38 is merged. In frame() of src/main.ts the mpActive branch only calls
+    mpRace.tick(controls.intent), so nearMisses, collectedKind, shieldBlocked and rampBoosts stay empty in a 2P race.
+    1. New src/net/raceMoments.ts, moved out of BotRace.ts: the interface RaceMoments, its empty value, and
+       `addMoments(moments: RaceMoments, events: GameState['lastEvents']): void` with today's rules (sum nearMisses and
+       rampBoosts, keep the smallest nearMissClosest, the last collected kind, any shieldBlocked). BotRace.ts uses it and
+       behaves as before. race_moments.test.ts changes only where it imports the type from.
+    2. src/net/MpRace.ts: `readonly moments: RaceMoments`, one object that the race owns. tick() empties it at the very
+       top, before the early return, and calls addMoments directly after the local car's update() in the drain loop. One tick
+       can step no frame or several, so they are added up. The friend's events are not read. tick() still returns a boolean,
+       and nothing is sent to the other phone that was not sent before.
+    3. src/main.ts, frame():
+       a. `let moments: RaceMoments | null = null;`. The mpActive branch sets `moments = mpRace!.moments;` after its tick,
+          and the botActive branch sets it from what botRace.tick returns. One block after the branches copies the five
+          values, so both races share those lines.
+       b. `const raceActive = mpActive || botActive;`. The three solo-only rules of T39 use it in place of botActive: the
+          short slow-down after a close pass, the close-pass words, and the SHIELD SAVED! words. The 2P clock ignores the
+          slow-down, so without this it would carry over into the next solo run.
+       The code below then plays the edge glow, speed lines, shake, pickup glow, chip pulse and sounds. None of them is new.
+    When each effect leaves: the glows, the shake and the speed lines fade by themselves as in a solo run
+    (JUICE.nearMissPulse and the ScreenFx pulses). No element, text or timer is added. Players who asked for less motion
+    get the softer glow and no shake, because the same functions already follow that setting.
+    NOT IN SCOPE: words in a race, a sound for what the friend's car does, a rematch in 2P, MpRaceUI.ts, RaceHud.ts and
+    anything in src/game/ or src/state/. No score, credit, seed or recorded run is touched.
+    src/net/__tests__/mp_race_clock.test.ts gets two tests with these exact titles, on its own pair() of phones:
+    "NEONDRIFT-T43 a 2P tick reports the close passes, pickups, ramps and shield saves of this phone's car" (a 30 Hz host,
+    so a tick steps several frames, and two players who steer differently. Keep the inputs that the host sends, step a
+    second GameState with the same startRun arguments and those inputs, neutral for the first NET.lockstepDelay frames,
+    and collect its lastEvents by frame. After every host tick, moments equals the events of the frames that this tick
+    stepped. Choose the seed, through the Math.random stub, and the steering so that each of the four happens at least
+    once; a test may give the car a shield in every copy of it),
+    "NEONDRIFT-T43 a waiting or finished 2P race reports no moments" (after a tick that reported something, stop the other
+    phone until the race waits: all five are empty; the same after the finish).
+    INVARIANT same-race-on-both: both phones still finish the same race with no desync.
+    INVARIANT bot-moments-kept: a race against the computer still reports the same moments.
+    INVARIANT solo-moments-kept: a solo run still collects its close passes from every sub-step.
+    INVARIANT drop-still-wins: when the friend's connection drops, the race still ends for the one who is left.
+  acceptance:
+    - claim: "A 2P race reports this player's close passes, pickups, ramps and shield saves for each drawn picture, and not the friend's."
+      proof: "unit test: NEONDRIFT-T43 a 2P tick reports the close passes, pickups, ramps and shield saves of this phone's car"
+    - claim: "A moment is reported once: a 2P race that waits or is over reports nothing, so no sound or glow repeats."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T43 a waiting or finished 2P race reports no moments"
+    - claim: "The game loop takes the moments of the 2P race, so the sound and glow reach the player and not only the test."
+      proof: "grep: moments = mpRace!.moments; in src/main.ts"
+    - claim: "A close pass in a 2P race does not slow the start of the next solo run."
+      kind: guard
+      proof: "grep: if (!raceActive) slowmo = JUICE.nearMissSlowmo; in src/main.ts"
+    - claim: "The close-pass words are not drawn over the place and gap of a 2P race."
+      kind: guard
+      proof: "grep: if (!raceActive && nmTier >= JUICE.nearMissCalloutTier) in src/main.ts"
+    - claim: "SHIELD SAVED! is not drawn over the place and gap of a 2P race."
+      kind: guard
+      proof: "grep: else if (shieldBlocked && !raceActive) in src/main.ts"
+    - claim: "invariant:same-race-on-both two phones still finish the same race with no desync."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T38 two phones with different screens finish the same race"
+    - claim: "invariant:bot-moments-kept a race against the computer still reports the same moments."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T39 a race tick reports the close passes, pickups, ramps and shield saves of the player"
+    - claim: "invariant:solo-moments-kept a solo run still collects its close passes from every sub-step."
+      kind: guard
+      proof: "grep: nearMisses += game.lastEvents.nearMisses; in src/main.ts"
+    - claim: "invariant:drop-still-wins a dropped connection still ends the race for the player who is left."
+      kind: guard
+      proof: "unit test: a mid-race connection drop finishes the race for the survivor"
+  rationale: |
+    Roadmap goal 8 (decided): every moment feels like something. "A close pass, a pickup, a milestone, a new best and a
+    wipeout each have their own look and sound." The 2P race is the one racing mode where they still have none. Goal 1 has
+    one gap that this pass found, and NEONDRIFT-T42 fills it. Goal 2 is being finished by #383.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in a race against a friend, taking a shield chimes and glows, a ramp flashes green, a close
+    pass whooshes and lights the edge of the screen, and a shield that breaks plays its own sound. Today only a crash and
+    the finish can be heard over the engine and the music.
+    Settled by lookup: is this already filed or built? -> no; T39 lists "the same moments in a 2P race" as not in scope,
+    and no later shard, T40 or T41, adds them.
+    Settled by lookup: is a 2P race really silent there? -> yes; the mpActive branch of frame() sets none of the five
+    values (src/main.ts), and MpRace reads only mpCrashed from lastEvents (src/net/MpRace.ts).
+    Settled by lookup: do powerups and ramps exist in a 2P race? -> yes; begin() starts both cars with mpRace true, as
+    BotRace does, and updatePickups places them on the shared course (src/game/Powerups.ts).
+    Settled by lookup: can reading events make the phones disagree? -> no; lastEvents is read after update() and nothing
+    is written back or sent.
+    Settled by lookup: why does tick() keep its boolean? -> mp_disconnect.test.ts expects it to be true.
+    Settled by lookup: does an existing test change its values? -> no; race_moments.test.ts changes one import.
+    Settled by lookup: does it collide with open work? -> no; #383 (T40) edits MpRaceUI.ts and connectionStatus.ts, and
+    #386 (T41) edits RaceHud.ts, BotRaceUI.ts, MpRaceUI.ts, HUD.ts and style.css. This task edits none of these and depends
+    on neither.

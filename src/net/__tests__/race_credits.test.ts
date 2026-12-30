@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createGameState } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
-import { MP_RACE, TIMESTEP } from '../../utils/constants';
+import { MP_RACE, RACE_START, TIMESTEP } from '../../utils/constants';
 import type { BotRace } from '../BotRace';
 import { mountBotRaceUI, type BotRaceUIOptions } from '../BotRaceUI';
 
@@ -30,6 +30,7 @@ function mount(onResult: BotRaceUIOptions['onResult']) {
   const credits = card.querySelector<HTMLElement>('.race-credits')!;
   const finish = (winner: 'player' | 'bot' = 'player') => {
     const race = races.at(-1)!;
+    race.tick(createIntent(), RACE_START.countFrom * RACE_START.stepMs / 1000);
     const winnerGame = winner === 'player' ? game : race.rivalGame!;
     winnerGame.distance = MP_RACE.finishDistance;
     race.tick(createIntent(), TIMESTEP);

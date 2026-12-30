@@ -73,6 +73,8 @@ export interface RaceHudOptions {
 
 export class RaceHud {
   private readonly hud: HTMLElement;
+  private readonly count: HTMLElement;
+  private readonly place: HTMLElement;
   private readonly posEl: HTMLElement;
   private readonly gapEl: HTMLElement;
   private readonly finishEl: HTMLElement;
@@ -100,12 +102,14 @@ export class RaceHud {
       'position:fixed;left:0;right:0;z-index:9998;display:none;flex-direction:column;align-items:center;gap:2px;font-family:system-ui,sans-serif;text-shadow:0 0 8px currentColor;pointer-events:none;',
     );
     this.hud.className = 'race-hud';
+    this.count = el('div', `font-size:clamp(48px,14vh,96px);font-weight:900;line-height:1;color:${YOU};`);
+    this.count.className = 'race-count';
     this.posEl = el('div', 'font:800 22px system-ui,sans-serif;letter-spacing:0.05em;');
     this.gapEl = el('div', 'font:700 16px ui-monospace,monospace;');
     this.finishEl = el('div', 'font:600 11px system-ui,sans-serif;opacity:0.6;color:#e9d5ff;');
-    const place = el('div', 'display:flex;align-items:baseline;gap:8px;');
-    place.append(this.posEl, this.gapEl);
-    this.hud.append(place, this.finishEl);
+    this.place = el('div', 'display:flex;align-items:baseline;gap:8px;');
+    this.place.append(this.posEl, this.gapEl);
+    this.hud.append(this.place, this.finishEl);
     if (opts.strip) this.hud.append(opts.strip);
 
     // The alert sits below the rows without moving them.
@@ -266,10 +270,27 @@ export class RaceHud {
     }
   }
 
+  showStartCount(left: number): void {
+    if (left > 0) {
+      this.count.textContent = String(left);
+      if (!this.count.parentElement) this.hud.prepend(this.count);
+      this.place.style.display = 'none';
+      this.finishEl.hidden = true;
+      this.toast.style.opacity = '0';
+    } else {
+      this.count.remove();
+      this.place.style.display = 'flex';
+      this.finishEl.hidden = false;
+      this.flashToast('GO!', AHEAD);
+    }
+  }
+
   /** Flash the overtake (lead gained) / passed (lead lost) alert. */
   flashLead(localLeads: boolean): void {
-    const text = localLeads ? 'OVERTAKE!' : 'PASSED';
-    const color = localLeads ? AHEAD : BEHIND;
+    this.flashToast(localLeads ? 'OVERTAKE!' : 'PASSED', localLeads ? AHEAD : BEHIND);
+  }
+
+  private flashToast(text: string, color: string): void {
     this.toast.textContent = text;
     this.toast.style.color = color;
     this.toast.style.opacity = '1';

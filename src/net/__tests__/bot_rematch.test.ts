@@ -6,7 +6,7 @@ import { mountBotRaceUI } from '../BotRaceUI';
 import { RaceHud, type RaceView } from '../RaceHud';
 import { createGameState } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
-import { MP_RACE, TIMESTEP } from '../../utils/constants';
+import { MP_RACE, RACE_START, TIMESTEP } from '../../utils/constants';
 
 const buttons = (root: Element) => Array.from(root.querySelectorAll('button'));
 const press = (label: string) => buttons(document.body).find((b) => b.textContent === label)!.click();
@@ -28,8 +28,10 @@ function mount(onLeaveRace?: () => void) {
     onLeaveRace,
   });
   const finish = () => {
+    const race = races.at(-1)!;
+    race.tick(createIntent(), RACE_START.countFrom * RACE_START.stepMs / 1000);
     game.distance = MP_RACE.finishDistance;
-    races.at(-1)!.tick(createIntent(), TIMESTEP);
+    race.tick(createIntent(), TIMESTEP);
   };
   return { game, races, results, finish };
 }

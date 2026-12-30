@@ -127,6 +127,7 @@ for (const { width, height, touch } of MESSAGE_VIEWPORTS) {
       await expect(page.locator('.shell-pause-btn')).toBeVisible();
       if (touch) await expect(page.locator('.touch-slowmo')).toBeVisible();
 
+      await expect(page.locator('.race-count')).toHaveCount(0);
       // The game updates the gap and chips every frame, so set the readings and measure in one call.
       const { overlaps, readouts, toastBottom, goalsHidden, chipsVisible } = await page.evaluate(() => {
         const chips = document.querySelectorAll<HTMLElement>('.hud-pup');
@@ -173,6 +174,37 @@ for (const { width, height, touch } of MESSAGE_VIEWPORTS) {
       }
       expect(toastBottom).toBeLessThan(height * 0.6);
       expect(goalsHidden).toBe(true);
+    });
+
+    test('NEONDRIFT-T59 the start count is clear of the car and of every button', async ({ page }) => {
+      await page.addInitScript((key) => localStorage.setItem(key, JSON.stringify({ lowFx: true })), SETTINGS_STORAGE_KEY);
+      await boot(page);
+      await page.locator('.shell-vscpu-open').click();
+      const medium = page.locator('.bot-race-ui').getByRole('button', { name: 'MEDIUM', exact: true });
+      if (touch) await medium.tap();
+      else await medium.click();
+
+      const count = page.locator('.race-count');
+      await expect(page.locator('.hud-stats')).toBeVisible();
+      await expect(page.locator('.shell-pause-btn')).toBeVisible();
+      if (touch) await expect(page.locator('.touch-slowmo')).toBeVisible();
+      const { box, overlaps } = await count.evaluate((number) => {
+        const box = number.getBoundingClientRect();
+        const overlaps = [...document.querySelectorAll('.hud-stats > *, button')]
+          .filter((el) => {
+            const other = el.getBoundingClientRect();
+            return other.width > 0 && other.height > 0 && getComputedStyle(el).visibility === 'visible' &&
+              box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
+          })
+          .map((el) => el.textContent || el.className);
+        return { box: box.toJSON(), overlaps };
+      });
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.height).toBeGreaterThan(0);
+      expect(box.top).toBeGreaterThanOrEqual(0);
+      expect(box.bottom).toBeLessThan(height * 0.4);
+      expect(overlaps).toEqual([]);
+      await expect(count).toHaveCount(0);
     });
   });
 }

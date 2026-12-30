@@ -19,10 +19,12 @@ import { botIntent, catchUpSkill, createBotState, type BotState } from '../game/
 import { decideWinner, leadWithDeadband, resultFor, type RaceWinner } from './raceLogic';
 import { addMoments, EMPTY_MOMENTS, type RaceMoments } from './raceMoments';
 import type { RaceView } from './RaceHud';
-import { handlingFor, MP_RACE, scoringFor, slowMoFor, TIMESTEP, type BotSkill } from '../utils/constants';
+import { handlingFor, MP_RACE, RACE_START, scoringFor, slowMoFor, TIMESTEP, VEHICLE, type BotSkill } from '../utils/constants';
 import type { InputIntent } from '../game/Input';
 
 export interface BotRaceEvents {
+  /** A new starting number, or zero when the cars are released. */
+  onStartCount?: (left: number) => void;
   /** Per-tick race state for the shared HUD (position / gap / finish / result). */
   onRaceState?: (view: RaceView) => void;
   /** The lead changed — `localLeads` is the NEW state (overtake / passed alert). */
@@ -42,6 +44,7 @@ export class BotRace {
   private botCar = '';
 
   private racing = false;
+  private startMsLeft = 0;
   /** Own fixed-timestep accumulator (the race steps independently of the SP loop). */
   private accumulator = 0;
   private frame = 0;
@@ -78,13 +81,19 @@ export class BotRace {
    * mpRace=true (shared course + crash-slowdown). The bot gets its own seeded
    * mistake-rng. Renderers read `playerGame` + `rivalGame` after this.
    */
-  begin(playerGame: GameState, seed: number, playerCarId: string, botCarId: string): void {
+  begin(playerGame: GameState, seed: number, playerCarId: string, botCarId: string, countFrom = 0): void {
     this.playerGame = playerGame;
     this.botCar = botCarId;
     startRun(playerGame, handlingFor(playerCarId), 0, seed, scoringFor(playerCarId), GameMode.Classic, slowMoFor(playerCarId), true);
     this.bot = startRun(createGameState(seed), handlingFor(botCarId), 0, seed, scoringFor(botCarId), GameMode.Classic, slowMoFor(botCarId), true);
     this.botState = createBotState(seed);
     this.racing = true;
+    this.startMsLeft = countFrom * RACE_START.stepMs;
+    if (this.startMsLeft > 0) {
+      playerGame.vehicle.speed = 0;
+      this.bot.vehicle.speed = 0;
+      this.events.onStartCount?.(countFrom);
+    }
     this.emitRaceState();
   }
 
@@ -94,6 +103,20 @@ export class BotRace {
     const moments = Object.assign(this.moments, EMPTY_MOMENTS);
     if (!this.racing || !this.playerGame || !this.bot || !this.botState) return moments;
     if (this.playerGame.phase === Phase.Paused) return moments;
+    if (this.startMsLeft > 0) {
+      playerIntent.deploySlowMo = false;
+      const previous = Math.ceil(this.startMsLeft / RACE_START.stepMs);
+      this.startMsLeft = Math.max(0, this.startMsLeft - realDt * 1000);
+      const left = Math.ceil(this.startMsLeft / RACE_START.stepMs);
+      if (left === 0) {
+        this.playerGame.vehicle.speed = VEHICLE.startSpeed;
+        this.bot.vehicle.speed = VEHICLE.startSpeed;
+      }
+      if (left !== previous) this.events.onStartCount?.(left);
+      this.emitRaceState();
+      // Start the fixed-timestep clock on the next tick, even if this one ran long.
+      return moments;
+    }
     if (!this.finished) {
       this.accumulator += realDt;
       while (this.accumulator >= TIMESTEP) {

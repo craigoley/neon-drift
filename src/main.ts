@@ -74,6 +74,7 @@ import { bestToBeat, crossedBest } from './utils/newBest';
 import { objectiveDoneText } from './utils/objectiveDone';
 import { pickupMoment, SHIELD_SAVED_TEXT } from './utils/pickupMoment';
 import { raceFanfare, type RaceFanfare } from './utils/raceFanfare';
+import { startGridShift } from './utils/startGrid';
 import { wipeoutFanfare } from './utils/wipeoutFanfare';
 import {
   BIOMES,
@@ -461,6 +462,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
       localCarId: carId,
       botCarId,
       makeSeed: playSeed,
+      onStartCount: (left) => audio.playRaceCount(left),
       onRacing: (race) => {
         shell.hide(); // the picker was an external menu — NOW enter real play mode (body.playing on)
         botRace = race;
@@ -1098,6 +1100,7 @@ function frame(now: number): void {
   if (rivalGame) {
     rivalRenderer.setVisible(true);
     rivalRenderer.sync(rivalGame.vehicle, -(rivalGame.distance - game.distance));
+    rivalRenderer.group.position.x += startGridShift(game.distance);
     // Finish line at the shared finish distance (render-only; the win is decided in sim).
     finishLine.setVisible(true);
     finishLine.sync(MP_RACE.finishDistance, game.distance);

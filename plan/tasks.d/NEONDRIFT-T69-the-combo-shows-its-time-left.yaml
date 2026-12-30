@@ -1,0 +1,83 @@
+- id: NEONDRIFT-T69
+  title: "A bar under the combo shows how long it still lasts"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one readout whose value and style must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/HUD.ts
+    - src/style.css
+    - src/game/__tests__/hud_combo_funnel.test.ts
+  design: |
+    Close passes raise the combo, up to ten times the points. It lasts a few seconds after the last close pass, and then it
+    falls from, for example, x6.5 to x1.0. Nothing shows that this is about to happen, so the player can't race against it.
+    1. src/rendering/HUD.ts, sync(): in a run that is not a Daily, set the custom property `--combo-left` on comboEl to the
+       share of the time that is left, from 0 to 1:
+       `game.score.comboTimer / (SCORING.comboTimeout * game.scoring.windowMul)`, clamped with clamp() from src/utils/math.ts.
+       In a Daily run set it to 0, because CLEAN xN has no time limit. Set it on every call, as the text is.
+    2. src/style.css: `.hud-combo` gets `position: relative`. `.hud-combo::after` is a bar at the lower edge inside the box of
+       the number: `content: ''`, absolute, left 0, bottom 0, full width, 3px high, `background: currentColor`,
+       `transform: scaleX(var(--combo-left, 0))` and `transform-origin: left`. No transition: the value is new in each frame.
+    The bar is a pseudo-element for two reasons: the HUD writes the text of comboEl in each frame, which would remove a child,
+    and it takes no room, so no reading moves and the browser checks of the HUD measure the same boxes.
+    When it leaves: it shrinks to nothing in the moment in which the combo falls to x1.0, and a crash or a new run empties it at
+    once. It goes with the stats bar on a pause, WIPEOUT and the menu.
+    It only gets shorter. It never blinks and has no sound, so players who ask for less motion or play without sound get the same.
+    NOT IN SCOPE: how long a combo lasts, how it grows, the points, a warning sound or color near the end, words about close
+    passes, the clean streak of the Daily, src/main.ts, src/utils/constants.ts and anything in src/game/ but the test file below.
+    Add the tests to the existing src/game/__tests__/hud_combo_funnel.test.ts (jsdom; it already builds a HUD in a div and a
+    started run). Its other tests stay as they are. Read the property from .hud-combo. Use registerNearMiss and integrateScore of src/game/Scoring.ts to raise the combo and to
+    let its time run. Exact titles:
+    "NEONDRIFT-T69 a close pass fills the combo bar and it drains until the combo falls" (1 after the pass, near 0.5 half way,
+    full again after a second pass, and 0 in the same sync in which the text is x1.0),
+    "NEONDRIFT-T69 the bar follows the combo time of the car" (Nova and Onyx, by scoringFor: both start at 1, and after the same
+    two seconds the bar of Nova is shorter),
+    "NEONDRIFT-T69 a crash and a new run empty the combo bar" (resetCombo, then startRun after another close pass),
+    "NEONDRIFT-T69 a Daily run shows no combo bar",
+    "NEONDRIFT-T69 the combo number reads as before" (x1.0, x5.0 and, in a Daily run, CLEAN x3, with no other text).
+    INVARIANT combo-text-kept: the combo and the clean streak still read exactly as before.
+  acceptance:
+    - claim: "A close pass fills the bar, and it drains until the combo falls back to x1.0."
+      proof: "unit test: NEONDRIFT-T69 a close pass fills the combo bar and it drains until the combo falls"
+    - claim: "The bar runs as long as the combo of the chosen car lasts."
+      proof: "unit test: NEONDRIFT-T69 the bar follows the combo time of the car"
+    - claim: "A crash and a new run empty the bar at once."
+      proof: "unit test: NEONDRIFT-T69 a crash and a new run empty the combo bar"
+    - claim: "The style sheet draws the bar from the value that the HUD sets."
+      proof: "grep: scaleX(var(--combo-left in src/style.css"
+    - claim: "A Daily run shows no bar, because its clean streak has no time limit."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T69 a Daily run shows no combo bar"
+    - claim: "invariant:combo-text-kept the combo and the clean streak still read exactly as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T69 the combo number reads as before"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something. A close pass, a pickup, a milestone, a new best and a wipeout
+    each have their own look and sound." The roadmap also asks whoever plans to judge a round by "is it clear what to do" and
+    "is it fun". A combo that is about to end asks the player to dare one more close pass, but today nobody can see it.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: a close pass fills a bar under x3.5. It gets shorter, and another close pass before it is gone
+    fills it again and keeps the combo.
+    Settled by lookup: is this already filed or built? -> no; no shard names the time of the combo. HUD.ts shows the number and
+    pulses it when it grows. Only the ?debug=1 panel (src/rendering/DebugOverlay.ts) shows the time.
+    Settled by lookup: is goal 8 the earliest goal with work left? -> after goal 5, which NEONDRIFT-T68 covers. Goal 1 has #414
+    (T63) and goal 3 has NEONDRIFT-T64. Goals 2, 4, 6 and 7 showed no gap in this pass.
+    Settled by lookup: how long does a combo last? -> SCORING.comboTimeout is 5 s, times windowMul of the car: 3.5 s for Nova and
+    6.75 s for Onyx (src/utils/constants.ts). The car picker says "Combo builds fast, fades fast", and the bar makes that true to
+    the eye.
+    Settled by lookup: is the bar right in slow-mo? -> yes; integrateScore() in src/game/Scoring.ts lets the time of the combo run
+    with the slowed game, and the bar reads the same value.
+    Settled by lookup: does it end with the combo? -> yes; registerNearMiss() sets both, and integrateScore() and resetCombo() set
+    the time to 0 and the combo to its base in the same step.
+    Settled by lookup: why the color of the number? -> it belongs to the number, and it adds no new color to the top of the screen.
+    Settled by lookup: does it touch scoring, the seed, recorded runs or saved progress? -> no; the HUD only reads the state.
+    Settled by lookup: which existing tests change? -> none; hud_combo_funnel.test.ts only gains tests. It and e2e/flows.spec.ts
+    read the text, which stays, and e2e/hud_phone.spec.ts measures boxes, which stay. No saved picture shows a run in progress.
+    Settled by lookup: does it collide with open work? -> #414 (T63) shares no file. NEONDRIFT-T64 edits another rule of
+    src/style.css. This task needs neither, and shares no file with NEONDRIFT-T68.
+    Not settled by lookup: whether 3 pixels are enough on a small phone in sunlight. Nothing was tried on a phone.

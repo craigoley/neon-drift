@@ -1,0 +1,71 @@
+- id: NEONDRIFT-T68
+  title: "A Zen warp fades through the dark for players who ask for less motion"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule that the Zen session and the tuning table must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/zen/ZenSession.ts
+    - src/zen/ZenSecret.ts
+    - src/zen/__tests__/zen_secret.test.ts
+    - src/utils/constants.ts
+  design: |
+    A ring, a gateway and the deep point of a tunnel each warp the car in Zen. The whole screen goes from the night world to
+    a solid near-white (#f3ecff) in 0.35 s and back in 0.55 s. The layer never reads the player's less-motion setting.
+    The layer has to be solid for a moment, because it hides the jump. So its color changes, and not its opacity.
+    1. src/utils/constants.ts, ZEN_SECRET, after fadeColor: `lessMotionFadeColor: '#08001a'` with a doc comment. It is a deep
+       night purple, about as dark as the Zen sky.
+    2. src/zen/ZenSecret.ts, pure: `warpFadeColor(lessMotion: boolean): string` returns that color with less motion, and
+       ZEN_SECRET.fadeColor without it.
+    3. src/zen/ZenSession.ts keeps one MediaQueryList, `window.matchMedia('(prefers-reduced-motion: reduce)')`, as ZenSky
+       does. startWarp() sets the background of the fader with warpFadeColor( ... ). So a change of the setting applies from
+       the next warp, and one warp never changes its color half way.
+    When it leaves: as today. The layer fades out over ZEN_SECRET.fadeInSeconds after the jump and is at opacity 0 after that.
+    NOT IN SCOPE: the times of the fade, where a warp leads, the sound, the glow of the landmarks, the sky slide, the camera,
+    the color split after a very close pass in a race, and anything in src/rendering/ or src/game/.
+    Add the tests to the existing src/zen/__tests__/zen_secret.test.ts. Its other tests stay as they are. Exact titles:
+    "NEONDRIFT-T68 with less motion a warp fades to near black" (the color is the new constant, and none of its red, green and
+    blue is above 0x33),
+    "NEONDRIFT-T68 without the setting a warp fades to white as before" (#f3ecff).
+    INVARIANT default-warp-unchanged: without the setting a warp still fades to the same near-white.
+    INVARIANT jump-still-hidden: the layer still reaches full opacity before the car jumps.
+  acceptance:
+    - claim: "With less motion, a warp in Zen fades to near black and not to white."
+      proof: "unit test: NEONDRIFT-T68 with less motion a warp fades to near black"
+    - claim: "The Zen session reads the player's less-motion setting."
+      proof: "grep: prefers-reduced-motion in src/zen/ZenSession.ts"
+    - claim: "The Zen session takes the color of the fade from the new rule, so it holds in the game and not only in the test."
+      proof: "grep: warpFadeColor( in src/zen/ZenSession.ts"
+    - claim: "invariant:default-warp-unchanged without the setting a warp still fades to the same near-white."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T68 without the setting a warp fades to white as before"
+    - claim: "invariant:jump-still-hidden the layer still reaches full opacity before the car jumps."
+      kind: guard
+      proof: "grep: Math.min(1, this.warpT / ZEN_SECRET.fadeOutSeconds) in src/zen/ZenSession.ts"
+  rationale: |
+    Roadmap goal 5 (decided): "Players who ask their device for less motion get less camera shake and flashing." It is the
+    earliest goal in which this pass found work left. The roadmap calls it built, but this flash was missed, and it is the
+    largest one in the game: the whole screen, at full strength.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with Reduce Motion on, driving through a ring or a gateway in Zen dims the screen for a moment and
+    the car is somewhere else. Today the night turns white and back in under a second.
+    Settled by lookup: is this already filed or built? -> no; T4 covers the camera, T18 the three layers of ScreenFx, T19 the
+    hint line and T54 the ring around the car. All of them are outside Zen. No shard names the warp.
+    Settled by lookup: does Zen follow the setting at all? -> in part; ZenSky.ts, ZenNeon.ts and ZenLightsView.ts stop their
+    drift. ZenSession.ts, which owns the fade, never reads it.
+    Settled by lookup: why not cap the opacity at 0.3 as T18 does? -> doTeleport() in src/zen/ZenSession.ts moves the car and
+    rebuilds the ground behind the solid layer. A thin layer would show that jump, which is worse for these players.
+    Settled by lookup: how often does it happen? -> rings are 3 of 12 and gateways 2 of 12 in ZEN_LANDMARK.typeWeights, and the
+    trail of lights leads from landmark to landmark. So a warp is a normal part of a Zen drive.
+    Settled by lookup: where can it be tested? -> CLAUDE.md says that ZenSession cannot run in jsdom and asks for tests of the
+    pure parts. ZenSecret.ts holds the pure parts of the warp and has a test file.
+    Settled by lookup: which existing tests change? -> none; e2e/validation.spec.ts waits for the end of a warp and does not look
+    at its color, and no browser test asks for less motion. zen_secret.test.ts only gains tests.
+    Settled by lookup: does it collide with open work? -> no; #414 (T63) edits src/net/ and src/main.ts, and NEONDRIFT-T64 edits
+    Shell.ts and style.css. This task needs neither, and shares no file with NEONDRIFT-T69.
+    Settled by lookup: does it touch scores, seeds, recorded runs or saved progress? -> no; only the color of one layer.

@@ -1,0 +1,126 @@
+- id: NEONDRIFT-T63
+  title: "A 2P race counts 3, 2, 1, GO! and starts when both phones are ready"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one start that the 2P race, its screen and one line of src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/MpRace.ts
+    - src/net/MpRaceUI.ts
+    - src/main.ts
+    - src/net/__tests__/mp_start.test.ts
+    - src/net/__tests__/mp_rematch.test.ts
+  design: |
+    A 2P race starts at 45 MPH in the moment the friend joins. The host has often just sent the code in another app. No
+    frame runs while the page is hidden, so the race waits, and it goes on at speed the moment the host comes back.
+    A race against the computer already counts down (NEONDRIFT-T59). Use the same count, readout and sounds here.
+    1. src/net/MpRace.ts:
+       a. The constructor gets a last argument `countFrom = 0`. At 0 a race starts as it does today, so the tests that make
+          an MpRace directly stay valid. A new event `onStartCount?: (left: number) => void` tells each number once, and 0
+          at the start.
+       b. With countFrom above 0, startSims() sets the speed of both cars to 0 and the race is "starting". That covers the
+          first race and every rematch. Report the first number after onPhase('racing') or onRematch('started').
+       c. While it is starting, tick() still sends the rematch offer first, as today. Then it takes the elapsed time off the
+          count (RACE_START.stepMs a number), capped by MAX_FRAME_DT as the race clock is. So time in another app does not
+          use the count up. It banks no race time, steps neither car, drops a SLOW-MO press, sets lastProgressAt to now and
+          still calls emitRaceState().
+       d. When this phone's own count is over, it begins to send its inputs but does not drain the lockstep yet. The race is
+          released when an 'mp-input' of this round has arrived too. That needs no new message: the friend's phone sends its
+          first input when its own count is over. An input that arrives during the count is kept and counts as well. An input
+          of an earlier round does not. The last number stays until the release.
+       e. The release sets both speeds to VEHICLE.startSpeed, reports 0 and lets the lockstep run from frame 0. Both phones
+          do this before frame 0, so the simulated race is the same as one without a count.
+       f. If the friend's phone is away, the strip says "waiting for opponent…" after NET.waitingNoticeMs, as today, and both
+          cars stand still. A dropped connection ends the race as today, also during the count.
+    2. src/net/MpRaceUI.ts: pass RACE_START.countFrom to MpRace. Send onStartCount, for the current attempt only, to
+       raceHud.showStartCount and to a new option `onStartCount?: (left: number) => void`.
+    3. src/main.ts: pass `onStartCount: (count) => audio.playRaceCount(count)` in onMultiplayer. Leave the line in onVsComputer
+       as it is. The name `count` lets the check tell this line from that one.
+    When it leaves: each number goes when the next one comes, and the last one when both cars are released. GO! fades after
+    MP_RACE.toastDurationMs, or when OVERTAKE! or PASSED takes its place. Leaving the race removes all of it, and a dropped
+    connection hides it behind the result card. Nothing in it moves or blinks, so less motion gets the same. Without sound the
+    numbers say the same.
+    A friend whose page is from before this change still races: that phone starts at once and waits for the first input.
+    NOT IN SCOPE: the time of a number, the look of the count, RaceHud.ts, BotRace.ts, Lockstep.ts, the messages between the
+    phones, the pause screen of a 2P race, the text of the red DESYNC strip, and anything in src/game/.
+    src/net/__tests__/mp_start.test.ts (jsdom; link two mounted phones as pair() in mp_rematch.test.ts does), exact titles:
+    "NEONDRIFT-T63 a 2P race counts 3, 2, 1 on both phones while the cars stand still" (the numbers in order on both, all four
+    distances and speeds 0 until the release, then GO! and all four cars move),
+    "NEONDRIFT-T63 the cars wait until the friend's phone has counted too" (stop ticking one phone for ten seconds: the other
+    keeps the last number, its cars stay at 0 and its strip says "waiting for opponent…". Tick again: that phone still counts
+    down, and then both start),
+    "NEONDRIFT-T63 GO! leaves after its time" (fake timers and MP_RACE.toastDurationMs),
+    "NEONDRIFT-T63 a rematch counts down again, and a late input of the last race does not start it",
+    "NEONDRIFT-T63 a 2P race starts although the first messages are lost" (drop each side's first inputs),
+    "NEONDRIFT-T63 the race after the count is the same as one without it" (two MpRace pairs, one seed and one steering script
+    counted from the release: both cars at the same distance and place after 600 steps, and no desync),
+    "NEONDRIFT-T63 a friend who drops out during the count ends the race as before".
+    src/net/__tests__/mp_rematch.test.ts: its helpers go past the count before they steer or finish a race. "a late message of
+    the last race does not reach the new one" now expects the cars at 0 while the host's inputs are lost. Titles stay.
+    INVARIANT same-race-on-both: two phones still finish the same race with the same result and no desync.
+    INVARIANT rematch-kept: both players still tap REMATCH and get the same new course.
+    INVARIANT drop-still-wins: a dropped connection still ends the race for the player who is left.
+    INVARIANT bot-count-kept: a race against the computer still counts down as it does today.
+  acceptance:
+    - claim: "Both phones show 3, 2, 1 with the cars standing still, then GO! as they move."
+      proof: "unit test: NEONDRIFT-T63 a 2P race counts 3, 2, 1 on both phones while the cars stand still"
+    - claim: "A player whose friend is still in another app waits at the start, and the friend gets the whole count on return."
+      proof: "unit test: NEONDRIFT-T63 the cars wait until the friend's phone has counted too"
+    - claim: "GO! leaves the screen by itself."
+      proof: "unit test: NEONDRIFT-T63 GO! leaves after its time"
+    - claim: "REMATCH starts with the count too, and a late message of the last race does not start it."
+      proof: "unit test: NEONDRIFT-T63 a rematch counts down again, and a late input of the last race does not start it"
+    - claim: "The race also starts when the first messages between the phones are lost."
+      proof: "unit test: NEONDRIFT-T63 a 2P race starts although the first messages are lost"
+    - claim: "The count changes nothing about the race that follows it."
+      proof: "unit test: NEONDRIFT-T63 the race after the count is the same as one without it"
+    - claim: "The 2P screen itself hands each number to the race readout, so the player gets it and not only the test."
+      proof: "grep: raceHud.showStartCount( in src/net/MpRaceUI.ts"
+    - claim: "Each number and GO! make a sound in a 2P race."
+      proof: "grep: audio.playRaceCount(count) in src/main.ts"
+    - claim: "A friend who drops out during the count still ends the race for the player who is left."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T63 a friend who drops out during the count ends the race as before"
+    - claim: "invariant:same-race-on-both two phones still finish the same race with the same result and no desync."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T38 two phones with different screens finish the same race"
+    - claim: "invariant:rematch-kept when both players tap REMATCH, the same new course still starts on both phones."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T48 both players tap REMATCH and the same new race starts on both phones"
+    - claim: "invariant:drop-still-wins a dropped connection still ends the race for the player who is left."
+      kind: guard
+      proof: "unit test: a mid-race connection drop finishes the race for the survivor"
+    - claim: "invariant:bot-count-kept a race against the computer still counts 3, 2, 1 while both cars stand still."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T59 a race against the computer counts 3, 2, 1 while both cars stand still"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard." The player who hosts comes back from the app that
+    sent the code, and the finger is not on the road yet. It also serves goal 3, that 2P Race starts, and goal 8, "Every moment
+    feels like something".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: both players see 3, 2, 1 with a beep each, and GO! sends both cars off. A host who comes back from
+    another app gets the whole count. Today the car is already at speed.
+    Settled by lookup: is this already filed or built? -> no; T59 built the count for the computer race only and lists "a count
+    in a 2P race (both phones must agree on it)" as not in scope. No later shard adds it.
+    Settled by lookup: how does a 2P race start today? -> begin() in src/net/MpRace.ts calls startSims() on the friend's first
+    message, and the next tick() steps both cars from VEHICLE.startSpeed.
+    Settled by lookup: does the race wait for a phone that is away? -> yes; Lockstep.drain() needs both inputs, and frame() in
+    src/main.ts does not run while the page is hidden. So the race stops after four frames and goes on when the host is back.
+    Settled by lookup: must the phones agree on a start time? -> no; the lockstep already waits for both, so each phone can
+    count for itself and the first input of the friend says that the friend is ready.
+    Settled by lookup: does the readout exist? -> yes; showStartCount() in src/net/RaceHud.ts and playRaceCount() in
+    src/audio/AudioEngine.ts, both from T59. raceAgain() already clears GO! for a rematch.
+    Settled by lookup: does the friend's car start beside the player's? -> yes; startGridShift() in src/main.ts moves the drawn
+    rival in both race modes.
+    Settled by lookup: does it touch recorded runs, the daily or scores? -> no; a race is not recorded and pays only credits.
+    Settled by lookup: which existing tests change? -> mp_rematch.test.ts, which starts races through the 2P screen.
+    mp_race_clock.test.ts and mp_disconnect.test.ts make an MpRace without a count. The tests of the lobby, the layout and
+    quitting never reach a race.
+    Settled by lookup: does it collide with open work? -> #411 (T61) edits frame() in src/main.ts and this task edits
+    onMultiplayer there. #412 (T62) shares no file. This task needs neither, and shares no file with NEONDRIFT-T64.
+    Not settled by lookup: how the wait feels on two real phones. The tests link two races in one process.

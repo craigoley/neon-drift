@@ -1,0 +1,73 @@
+- id: NEONDRIFT-T64
+  title: "The Daily screen says to steer through the gaps and that three misses end the run"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the words, their style and the saved picture of one screen must agree (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/ui/Shell.ts
+    - src/style.css
+    - src/ui/__tests__/shell.test.ts
+    - e2e/visual.spec.ts-snapshots/daily-chromium-linux.png
+  design: |
+    The Daily is another game than PLAY: only gates, one each second, and three lives. The screen that starts it says "One
+    fixed seed all day · chase your own best". "Seed" is a word of the code, and nothing says what to do or how a run ends.
+    1. src/ui/Shell.ts, buildDaily():
+       a. A new line `<p class="shell-daily-rule">` between the title and .shell-daily-sub, with two parts:
+          "Steer through the gap in every gate" and "· 3 misses end the run". The number comes from SLALOM.lives. Each part
+          is a `<span class="nowrap">`, so a narrow phone breaks the line only before the dot.
+       b. .shell-daily-sub reads "The same road all day · chase your own best".
+    2. src/style.css, beside .shell-daily-sub: `.shell-daily-rule` is white, weight 700, upright, font size
+       clamp(13px, 3.4vw, 17px), margin 0, with text-wrap: balance. Do not use orange or red, which mean danger.
+    3. The picture e2e/visual.spec.ts-snapshots/daily-chromium-linux.png changes. Follow CLAUDE.md: look at `daily-actual.png`
+       from the failed browser run and commit it under that name in the same pull request.
+    When it leaves: the text belongs to the Daily screen and goes with it. Nothing is added to the run, and nothing moves.
+    The T44 browser test in e2e/responsive.spec.ts must still pass as it is: DONE is sticky there, so one more line is fine.
+    NOT IN SCOPE: words during a Daily run, the scoring of gates, the ×2 pickup in a Daily run, the start screen, WIPEOUT,
+    src/main.ts, src/rendering/ and anything in src/game/.
+    Add these tests to the existing src/ui/__tests__/shell.test.ts (jsdom). Build a Shell as its makeShell does, and give it
+    `daily` and `onPlayDaily` for these tests only. The tests already there stay as they are. Exact titles:
+    "NEONDRIFT-T64 the Daily screen says what to do and what ends the run" (both parts, with the number of SLALOM.lives),
+    "NEONDRIFT-T64 the Daily screen says the road is the same all day" (and the word "seed" is nowhere on the screen),
+    "NEONDRIFT-T64 the Daily screen still shows today's best and starts today's run" (a result of today in the store gives the
+    TODAY line, and a click on the button calls onPlayDaily once).
+    INVARIANT daily-screen-kept: the screen still shows today's best and still starts today's run.
+  acceptance:
+    - claim: "The Daily screen says to steer through the gap in every gate and how many misses end the run."
+      proof: "unit test: NEONDRIFT-T64 the Daily screen says what to do and what ends the run"
+    - claim: "The line below it says that the road is the same all day, without the word seed."
+      proof: "unit test: NEONDRIFT-T64 the Daily screen says the road is the same all day"
+    - claim: "The new line has its own style."
+      proof: "grep: .shell-daily-rule in src/style.css"
+    - claim: "invariant:daily-screen-kept the screen still shows today's best and still starts today's run."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T64 the Daily screen still shows today's best and starts today's run"
+  rationale: |
+    Roadmap goal 3 (decided): "Every mode on the start screen works." The roadmap also asks whoever plans to judge a round by "is
+    it clear what to do". For the Daily it is not: no words name the gates before the first one comes, and the lives are only
+    three small marks in the run until "MISS · 2 LEFT" explains them.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after a tap on DAILY the screen says "Steer through the gap in every gate · 3 misses end the run",
+    above the button that starts it.
+    Settled by lookup: is this already filed or built? -> no; T7, T9, T32 and T60 fix the goals, the score, the new best and the
+    milestones of a Daily run. T24 announces the first gate in Classic only. T62 explains pickups. No shard explains the Daily.
+    Settled by lookup: what does the screen say today? -> buildDaily() in src/ui/Shell.ts has the title, the line about the
+    fixed seed, the button, today's best and the last seven days. The saved picture of it shows the same.
+    Settled by lookup: is the rule true? -> yes; updateTraffic() in src/game/Traffic.ts places only gates in a Daily run, and
+    update() in src/game/GameState.ts takes a life for each wall hit and ends the run at 0. A held shield saves a hit, and
+    then the game shows no MISS either. SLALOM.lives is 3.
+    Settled by lookup: does every player pass this screen? -> yes; playDaily() is reached only from here and from PLAY AGAIN.
+    Settled by lookup: is "no tutorial" a decision? -> docs/game-audit-appropriateness-and-arc.md calls it acceptable and asks
+    for one-line hints instead. This is one line on a menu.
+    Settled by lookup: why not a line during the run? -> #412 (T62) uses the cue line of a Daily run for the pickups, and the
+    screen before the run is read while nothing moves.
+    Settled by lookup: does it touch the seed, scores, recorded runs or saved progress? -> no; only text and style change.
+    Settled by lookup: which existing tests change? -> only the saved picture; e2e/visual.spec.ts allows 0.1% of the pixels.
+    No test in src/ or e2e/ reads the old line. src/ui/__tests__/shell.test.ts only gains tests.
+    Settled by lookup: does it collide with open work? -> #411 (T61) edits .touch-slowmo in src/style.css, another rule. #412
+    shares no file. This task needs neither, and shares no file with NEONDRIFT-T63.

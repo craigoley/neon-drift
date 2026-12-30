@@ -63,6 +63,7 @@ import { biomesSeenForDistance } from './game/Biome';
 import { roadCenterAt } from './game/Road';
 import { MpRace } from './net/MpRace';
 import { mountMpRaceUI } from './net/MpRaceUI';
+import { inviteCode } from './net/invite';
 import { BotRace } from './net/BotRace';
 import type { RaceMoments } from './net/raceMoments';
 import type { RaceHud, RaceView } from './net/RaceHud';
@@ -374,6 +375,46 @@ const endRace = (view: RaceView, showCredits: RaceHud['showCredits']): void => {
 
 const liveRaceOn = (): boolean => mpRace !== null && mpRace.isRacing;
 
+const openMpLobby = (invitedCode?: string): void => {
+  audio.setMuted(false);
+  const carId = resolvePlayCarId();
+  leaveRace = mountMpRaceUI(app, {
+    game,
+    localCarId: carId,
+    gameUrl: canonicalUrl,
+    invitedCode,
+    onStartCount: (count) => audio.playRaceCount(count),
+    onRacing: (race) => {
+      raceResultOpen = false;
+      audio.setMuted(document.hidden);
+      shell.hide(); // the lobby was an external menu — NOW enter real play mode (body.playing on)
+      mpRace = race;
+      rivalRenderer.applyCar(carById(race.remoteCarId)); // remote's solid car
+      rivalRenderer.setVisible(true);
+    },
+    // Crash-slowdown cue: the local car hit something and slowed (the run continues).
+    onLocalCrash: () => {
+      screenFx.flashCrash();
+      scene.addShake(JUICE.nearMissShake[JUICE.nearMissShake.length - 1]);
+      if (audio.started) audio.playCrash();
+    },
+    onResult: endRace,
+    onLeaveRace: () => {
+      mpRace = null; audio.setMuted(false);
+      leaveRace = null;
+        raceResultOpen = false;
+      rivalRenderer.setVisible(false);
+      finishLine.setVisible(false);
+      returnToMenu(game); // fully reset the sim — no stale race carries into the menu
+      shell.showStart();
+    },
+    onExit: () => {
+      leaveRace = null;
+      shell.showStart();
+    },
+  });
+};
+
 const exitZen = (): void => {
   zen?.dispose();
   zen = null;
@@ -439,45 +480,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
     ghostGame = null; // drop any rival ghost; the next run sets up its own
     ghostRenderer.setVisible(false);
   },
-  // 2-PLAYER live race (MP-1 PR2): open the minimal Host/Join overlay; on connect +
-  // handshake it starts the lockstep race and hands the running MpRace back here.
-  onMultiplayer: () => {
-    audio.setMuted(false);
-    const carId = resolvePlayCarId();
-    leaveRace = mountMpRaceUI(app, {
-      game,
-      localCarId: carId,
-      onStartCount: (count) => audio.playRaceCount(count),
-      onRacing: (race) => {
-        raceResultOpen = false;
-        audio.setMuted(document.hidden);
-        shell.hide(); // the lobby was an external menu — NOW enter real play mode (body.playing on)
-        mpRace = race;
-        rivalRenderer.applyCar(carById(race.remoteCarId)); // remote's solid car
-        rivalRenderer.setVisible(true);
-      },
-      // Crash-slowdown cue: the local car hit something and slowed (the run continues).
-      onLocalCrash: () => {
-        screenFx.flashCrash();
-        scene.addShake(JUICE.nearMissShake[JUICE.nearMissShake.length - 1]);
-        if (audio.started) audio.playCrash();
-      },
-      onResult: endRace,
-      onLeaveRace: () => {
-        mpRace = null; audio.setMuted(false);
-        leaveRace = null;
-        raceResultOpen = false;
-        rivalRenderer.setVisible(false);
-        finishLine.setVisible(false);
-        returnToMenu(game); // fully reset the sim — no stale race carries into the menu
-        shell.showStart();
-      },
-      onExit: () => {
-        leaveRace = null;
-        shell.showStart();
-      },
-    });
-  },
+  onMultiplayer: () => openMpLobby(),
   // vs-COMPUTER race: open the difficulty picker; on pick it starts a LOCAL BotRace
   // (a 2nd GameState driven by bot intents on the same shared course) and hands the
   // running race back here to step + render the rival.
@@ -670,6 +673,15 @@ const shell = new Shell(app, settings, leaderboard, audio, {
 });
 applyCosmetics(); // apply any persisted equipped cosmetics from the first frame
 shell.showStart();
+
+const invitedCode = inviteCode(window.location.search);
+if (invitedCode) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete('race');
+  history.replaceState(history.state, '', url);
+  shell.hideForExternal();
+  openMpLobby(invitedCode);
+}
 
 // MULTIPLAYER CONNECTION TEST (MP-1 PR1): a standalone overlay reached via ?mp=1.
 // Connection foundation only — connect two peers, measure RTT, run the cross-engine

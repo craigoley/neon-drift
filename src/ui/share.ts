@@ -62,8 +62,8 @@ function showToast(parent: HTMLElement, message: string): void {
   if (!toastEl) {
     toastEl = document.createElement('div');
     toastEl.className = 'ui-toast';
-    parent.appendChild(toastEl);
   }
+  if (toastEl.parentElement !== parent) parent.appendChild(toastEl);
   toastEl.textContent = message;
   toastEl.classList.add('ui-toast--visible');
   if (toastTimer) clearTimeout(toastTimer);

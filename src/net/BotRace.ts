@@ -18,8 +18,24 @@ import { createGameState, type GameState, GameMode, Phase, startRun, update } fr
 import { botIntent, catchUpSkill, createBotState, type BotState } from '../game/Bot';
 import { decideWinner, leadWithDeadband, resultFor, type RaceWinner } from './raceLogic';
 import type { RaceView } from './RaceHud';
-import { handlingFor, MP_RACE, scoringFor, slowMoFor, TIMESTEP, type BotSkill } from '../utils/constants';
+import { handlingFor, MP_RACE, scoringFor, slowMoFor, TIMESTEP, type BotSkill, type PowerupKind } from '../utils/constants';
 import type { InputIntent } from '../game/Input';
+
+export interface RaceMoments {
+  nearMisses: number;
+  nearMissClosest: number;
+  collected: PowerupKind | null;
+  shieldBlocked: boolean;
+  rampBoosts: number;
+}
+
+const EMPTY_MOMENTS: RaceMoments = {
+  nearMisses: 0,
+  nearMissClosest: Infinity,
+  collected: null,
+  shieldBlocked: false,
+  rampBoosts: 0,
+};
 
 export interface BotRaceEvents {
   /** Per-tick race state for the shared HUD (position / gap / finish / result). */
@@ -44,6 +60,7 @@ export class BotRace {
   /** Own fixed-timestep accumulator (the race steps independently of the SP loop). */
   private accumulator = 0;
   private frame = 0;
+  private readonly moments = { ...EMPTY_MOMENTS };
 
   // Race completion (deterministic; player = 'host' role, bot = 'join').
   private playerFinishFrame = -1;
@@ -86,11 +103,12 @@ export class BotRace {
     this.emitRaceState();
   }
 
-  /** Advance the race by one render tick: step both sims at the fixed timestep for
-   *  the elapsed time, generating the bot's intent each sub-step. */
-  tick(playerIntent: InputIntent, realDt: number): void {
-    if (!this.racing || !this.playerGame || !this.bot || !this.botState) return;
-    if (this.playerGame.phase === Phase.Paused) return;
+  /** Advance both sims at the fixed timestep and return the player's moments.
+   *  The result is reused on the next tick. */
+  tick(playerIntent: InputIntent, realDt: number): RaceMoments {
+    const moments = Object.assign(this.moments, EMPTY_MOMENTS);
+    if (!this.racing || !this.playerGame || !this.bot || !this.botState) return moments;
+    if (this.playerGame.phase === Phase.Paused) return moments;
     if (!this.finished) {
       this.accumulator += realDt;
       while (this.accumulator >= TIMESTEP) {
@@ -101,13 +119,20 @@ export class BotRace {
         const lead = this.bot.distance - this.playerGame.distance;
         const intent = botIntent(this.botState, this.bot, catchUpSkill(this.skill, lead), TIMESTEP);
         update(this.playerGame, playerIntent, TIMESTEP); // consumes the deploy latch (one/press)
+        const playerEvents = this.playerGame.lastEvents;
+        moments.nearMisses += playerEvents.nearMisses;
+        moments.nearMissClosest = Math.min(moments.nearMissClosest, playerEvents.nearMissClosest ?? Infinity);
+        if (playerEvents.collected) moments.collected = playerEvents.collected;
+        if (playerEvents.shieldBlocked) moments.shieldBlocked = true;
+        moments.rampBoosts += playerEvents.rampBoosts ?? 0;
         update(this.bot, intent, TIMESTEP);
-        if (this.playerGame.lastEvents.mpCrashed) this.events.onLocalCrash?.();
+        if (playerEvents.mpCrashed) this.events.onLocalCrash?.();
         this.frame++;
         if (this.detectFinish()) break;
       }
     }
     this.emitRaceState();
+    return moments;
   }
 
   /** Record finish frames + finalize the winner the first frame any car crosses. */

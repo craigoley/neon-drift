@@ -1,0 +1,90 @@
+- id: NEONDRIFT-T57
+  title: "race: the result card shows the credits the race paid, such as +50 credits · 340 total, as WIPEOUT does"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one line that the shared result card, both race screens in src/net and the credit award in src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/RaceHud.ts
+    - src/net/BotRaceUI.ts
+    - src/net/MpRaceUI.ts
+    - src/main.ts
+    - src/net/__tests__/race_credits.test.ts
+    - src/net/__tests__/mp_rematch.test.ts
+  design: |
+    A finished race pays 50 credits for a win and 10 otherwise. Nothing on the screen says so. The card reads YOU WIN with
+    REMATCH and MENU, and the only sign is a higher number on the start screen later. WIPEOUT says it after every solo run.
+    1. src/net/RaceHud.ts: one more line on the card, class `race-credits`, directly under the subtitle, hidden until it has
+       text. `showCredits(earned: number, total: number): void` sets it to `+${earned} credits · ${total} total` and shows it.
+       Color #66ffff, bold, about 17px, like the credits on WIPEOUT. showCredits runs after showResult in the same tick, so the
+       card is never seen without its line. The words follow renderCredits in src/ui/Shell.ts. Both awards are above one, so
+       "credits" is always right.
+    2. src/net/BotRaceUI.ts and src/net/MpRaceUI.ts: onResult gets a second argument,
+       `showCredits: (earned: number, total: number) => void`, which calls raceHud.showCredits. A caller that ignores it shows
+       no line, so the existing callers in the tests stay valid. onResult still runs once per race.
+    3. src/main.ts: the two onResult callbacks have the same body, so put it in one helper `endRace` next to playRaceEnd and
+       pass that to both. It works out `earned` with today's rule, then calls
+       `showCredits(earned, progress.addCredits(earned));` and `playRaceEnd(view);`. addCredits returns the new balance.
+    When it leaves: with the card, on REMATCH, when a 2P rematch starts, or on MENU. The next card gets its own numbers. There
+    is no timer and no movement.
+    NOT IN SCOPE: how much a race pays, what credits buy, a way to the store from the card, WIPEOUT, Shell.ts, a new sound, and
+    anything in src/game/ or src/state/.
+    src/net/__tests__/race_credits.test.ts (jsdom, mounted and finished as in bot_rematch.test.ts), exact titles:
+    "NEONDRIFT-T57 the card of a race against the computer shows what it paid and the new balance" (onResult answers with
+    50 and 340: the line reads "+50 credits · 340 total" and is shown on the open card),
+    "NEONDRIFT-T57 the next race shows its own credits" (after REMATCH the card with its line is hidden; the second finish
+    answers with other numbers and only those show),
+    "NEONDRIFT-T57 a card with no credits to show has no empty line" (an onResult that ignores the second argument: the line
+    stays hidden).
+    src/net/__tests__/mp_rematch.test.ts, on its own pair(): "NEONDRIFT-T57 the card of a 2P race shows the credits too"
+    (both phones show their own line after the first race, and new numbers after a rematch). Its onResult mock takes the second
+    argument. The T48 tests keep their titles and expected values.
+    INVARIANT same-pay: a win still pays CREDITS.raceWin and any other finish CREDITS.raceConsolation.
+    INVARIANT paid-once: a finished race still reports its result once.
+    INVARIANT plain-card-kept: a card without a rematch still has only MENU.
+  acceptance:
+    - claim: "After a race against the computer the card says how many credits it paid and how many the player has now."
+      proof: "unit test: NEONDRIFT-T57 the card of a race against the computer shows what it paid and the new balance"
+    - claim: "After a race against a friend each player's card says the same about their own credits."
+      proof: "unit test: NEONDRIFT-T57 the card of a 2P race shows the credits too"
+    - claim: "The line leaves with the card, and the next race shows its own numbers."
+      proof: "unit test: NEONDRIFT-T57 the next race shows its own credits"
+    - claim: "The game hands the paid credits and the new balance to the card."
+      proof: "grep: showCredits(earned, progress.addCredits(earned)) in src/main.ts"
+    - claim: "A card that was given no credits still shows no such line."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T57 a card with no credits to show has no empty line"
+    - claim: "invariant:same-pay a win still pays the win credits and any other finish the smaller amount."
+      kind: guard
+      proof: "grep: view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation in src/main.ts"
+    - claim: "invariant:paid-once each finished race still reports its result once, also after a rematch."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T8 the second race shows and reports its own result"
+    - claim: "invariant:plain-card-kept a result card without a rematch still has only the MENU button."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T8 a result card without a rematch shows only MENU"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something." It also says that players with less motion or no sound
+    "still see everything that happened". A race that pays credits without a word misses that. NEONDRIFT-T56 fills the gap found
+    in goal 1, and no other gap worth a task was found in goals 2 to 7.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: under YOU WIN stands "+50 credits · 340 total", and after a loss "+10 credits · 300 total". So a
+    race visibly brings the next car or color closer, and REMATCH is one tap away.
+    Settled by lookup: is this already filed or built? -> no; T8, T33 and T48 work on the card and the end of a race, T48 lists
+    the credits for a race as not in scope, and no shard shows them.
+    Settled by lookup: does the card say it anywhere today? -> no; showResult in src/net/RaceHud.ts sets a title and a
+    subtitle, and onResult in src/main.ts only calls addCredits and plays the sound.
+    Settled by lookup: does a win by a dropped connection pay and show too? -> yes; it finishes the race with the result 'win'
+    and reaches onResult the same way (src/net/MpRace.ts, src/net/MpRaceUI.ts).
+    Settled by lookup: does it change what a race pays? -> no. The roadmap leaves that to the owner. This only shows it.
+    Settled by lookup: does the card still fit a phone held sideways? -> yes, worked out and not tried: with one more line and
+    the 2P status line it needs about 350 of 390 px.
+    Settled by lookup: does an existing test change its values? -> no; bot_rematch.test.ts and race_quit.test.ts pass an onResult
+    that ignores the second argument, and mp_rematch.test.ts reads only the first.
+    Settled by lookup: does it collide with open work? -> #403 (T55) edits the two wipeout sound lines in frame() of
+    src/main.ts. This task edits the race callbacks and depends on none of it. It shares no file with NEONDRIFT-T56.

@@ -1,0 +1,112 @@
+- id: NEONDRIFT-T56
+  title: "pause: RESUME counts 3, 2, 1 over the standing road, so a finger is back on the screen before the car moves"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one short count that the pause screen in src/ui, its stylesheet, the tuning table and a browser check must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/Shell.ts
+    - src/style.css
+    - src/utils/constants.ts
+    - src/ui/__tests__/resume_count.test.ts
+    - src/ui/__tests__/shell.test.ts
+    - e2e/flows.spec.ts
+  design: |
+    A call, a locked screen or another app pauses a run by itself. RESUME then starts the car at full speed in the same
+    instant. The dark pause screen hid the road, and on a phone the finger that tapped RESUME is not steering yet. Late in a
+    run an obstacle can be less than two seconds away.
+    1. src/utils/constants.ts, UI: `resumeCountFrom: 3` and `resumeCountStepMs: 600`, each with a doc comment. The whole count
+       takes 1.8 s.
+    2. src/ui/Shell.ts:
+       a. One element `.shell-resume-count` with role="status", appended to the root, display none until it is used.
+       b. resumeRun(): if `this.opts.raceGoesOn?.()` is true, do what it does today, at once. Otherwise go(null), take
+          `playing` off the body, show the element with "3" and start a timer. Each step shows the next lower number. After
+          "1" the element goes, then call onResume() and go(null).
+       c. A private stopResumeCount() clears the timer and hides the element. go() calls it first, so every other screen ends
+          the count.
+       The game stays paused until onResume(), so no step of the run is simulated and no time is banked. src/main.ts needs no
+       change: it draws a paused game, keeps the sound muted and drops a SLOW-MO press.
+       requestPause() works during the count, because no screen is open then. So Esc, P, a page that goes into the background
+       and a lost picture bring PAUSED back.
+       Touches reach the canvas during the count, so a finger or key that already steers is used from the first step.
+    3. src/style.css: `.shell-resume-count` is centred across the screen and not animated. Top
+       `calc(clamp(44px, 9vw, 64px) + env(safe-area-inset-top))`, font-size `clamp(48px, 14vh, 96px)`, line-height 1, in the
+       cyan and shadow of the other HUD text. The HUD, the race readout and the buttons are hidden without `body.playing` or
+       while the game is paused, so the number stands alone in the top third, clear of the car and the road ahead.
+    When it leaves: the number goes in the instant the car moves, or when PAUSED opens again. The HUD, the pause button and
+    SLOW-MO come back when it goes. There is no blinking, so players who ask for less motion get the same count.
+    NOT IN SCOPE: a count at the start of a run or a race, a sound for the count, the pause in a 2P race (it can't stop), Zen,
+    any wording on the pause screen, src/main.ts, and anything in src/game/ or src/net/.
+    src/ui/__tests__/resume_count.test.ts (jsdom, fake timers; build the Shell as makeShell in pause_scope.test.ts does and
+    remove its key listener), exact titles:
+    "NEONDRIFT-T56 RESUME counts down and only then goes on" (3, 2, 1 at UI.resumeCountStepMs; onResume is not called and the
+    body is not playing before the end; then onResume once, the body is playing and the number is hidden),
+    "NEONDRIFT-T56 a pause during the count opens PAUSED again and the run stays still" (requestPause(), and Esc: the number is
+    hidden and onResume is never called however long it waits; a second RESUME counts from 3),
+    "NEONDRIFT-T56 a 2P race goes on at once" (raceGoesOn true: onResume in the same call and no number).
+    src/ui/__tests__/shell.test.ts: "pause -> resume routes through the pause overlay and back into play" uses fake timers and
+    lets the count run before it reads calls.resume and `playing`. Its title and meaning stay.
+    e2e/flows.spec.ts, "NEONDRIFT-T56 RESUME counts down before the run goes on", at 390 by 844 and at 844 by 390 with touch:
+    start a run and pause it. Before RESUME, add a MutationObserver that notes each number with its box and
+    __neonDebug.distance. After the count the notes hold 3, 2 and 1, each with the distance of the pause and a box that is
+    not empty and ends in the top third of the screen. Then the number is hidden and the distance climbs.
+    INVARIANT pause-routes: pause opens the pause screen and RESUME leads back into play.
+    INVARIANT same-spot: a paused run goes on from the same spot.
+    INVARIANT quit-kept: QUIT TO MENU from the pause screen still opens the start screen.
+    INVARIANT live-race-at-once: RESUME in a 2P race still goes on without a wait.
+  acceptance:
+    - claim: "RESUME shows 3, 2, 1 while the run stands still, and the run goes on only when the number is gone."
+      proof: "unit test: NEONDRIFT-T56 RESUME counts down and only then goes on"
+    - claim: "A pause during the count, by key or because the page is left, opens PAUSED again and starts nothing."
+      proof: "unit test: NEONDRIFT-T56 a pause during the count opens PAUSED again and the run stays still"
+    - claim: "Opening any screen ends the count, because the screen change in the shell calls for it."
+      proof: "grep: this.stopResumeCount( in src/ui/Shell.ts"
+    - claim: "A browser test sees the count in the top third of a phone held upright and sideways, with the car standing still until it ends."
+      proof: "grep: NEONDRIFT-T56 RESUME counts down before the run goes on in e2e/flows.spec.ts"
+    - claim: "The number has its own place on the screen."
+      proof: "grep: .shell-resume-count in src/style.css"
+    - claim: "The length of the count is a tuning value."
+      proof: "grep: resumeCountStepMs: 600 in src/utils/constants.ts"
+    - claim: "invariant:pause-routes pause still opens the pause screen and RESUME still leads back into play."
+      kind: guard
+      proof: "unit test: pause -> resume routes through the pause overlay and back into play"
+    - claim: "invariant:same-spot a paused run still goes on from the same spot."
+      kind: guard
+      proof: "unit test: pause halts the sim; resume continues from the same spot"
+    - claim: "invariant:quit-kept QUIT TO MENU from the pause screen still opens the start screen."
+      kind: guard
+      proof: "unit test: QUIT TO MENU from pause returns to the start screen"
+    - claim: "invariant:live-race-at-once RESUME in a 2P race still goes on without a wait."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T56 a 2P race goes on at once"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard." It is the earliest goal in which this pass found
+    work left. With a keyboard, Esc goes on and the other hand is already on the arrows. On a phone the finger that taps RESUME
+    is the one that steers, and a phone pauses the run by itself whenever the player looks away.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after a call the road is back, standing still, with 3, 2, 1 above it. There is time to see what
+    is ahead and to put a finger down. Today the car is at full speed the moment RESUME is tapped, and a good run can end there.
+    Settled by lookup: is this already filed or built? -> no; no shard names a count. T35, T36, T37 and T46 decide when a pause
+    opens and what it stops, not how a run goes on.
+    Settled by lookup: how much time does the player have? -> at most about 1.8 s in a late run. Obstacles appear 420 units
+    ahead and the car reaches 235 units a second (TRAFFIC.spawnAhead and VEHICLE.maxSpeedCap, src/utils/constants.ts). One
+    that is already on the road is nearer.
+    Settled by lookup: does the picture show behind the count? -> yes; frame() in src/main.ts draws in every phase.
+    Settled by lookup: do the daily and a VS Computer race stand still too? -> yes; both hang on Phase.Paused, and BotRace.tick
+    returns at once for a paused game (src/net/BotRace.ts).
+    Settled by lookup: can a page in the background run the count to its end? -> no; the visibilitychange listener in
+    src/main.ts calls shell.requestPause(), which ends it.
+    Settled by lookup: does it change how the car handles, scoring or recorded runs? -> no; a paused game is not stepped and
+    its input is not recorded.
+    Settled by lookup: which existing tests change? -> only the pause test in shell.test.ts, which expects the run in the
+    same call. pause_scope.test.ts pauses again after RESUME, which still works. pause_live_race.test.ts resumes a live race.
+    The browser tests in flows, menu and picture_lost wait for a state and allow more than 1.8 s.
+    Settled by lookup: does it collide with open work? -> #403 (T55) edits the crash screen in Shell.ts, its rule in style.css
+    and the crash values in UI. This task edits other functions, rules and values there and depends on none of it. It shares no
+    file with NEONDRIFT-T57.
+    Not settled by lookup: whether 1.8 s feels right on a phone. Nothing was tried there. It is two numbers to change.

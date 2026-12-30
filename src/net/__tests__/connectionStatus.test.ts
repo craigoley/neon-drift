@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectError, consoleDetail, reportConnectError, userMessage, type ConnectReason } from '../connectionStatus';
 
-const ALL: ConnectReason[] = ['server', 'expired', 'no-join', 'bad-sdp', 'no-route', 'aborted'];
+const ALL: ConnectReason[] = ['server', 'expired', 'no-join', 'bad-sdp', 'no-route', 'unsupported', 'aborted'];
 
 describe('connectionStatus — the stage→message mapping', () => {
   it('every reason has a distinct, non-empty on-screen + console message', () => {
@@ -23,11 +23,14 @@ describe('connectionStatus — the stage→message mapping', () => {
     expect(cons.size, 'console messages are distinct').toBe(ALL.length);
   });
 
-  it('the expiry message names the fix (fresh code), and no-route names TURN', () => {
+  it('the expiry message names the fix (fresh code)', () => {
     expect(userMessage('expired').toLowerCase()).toContain('expired');
     expect(userMessage('expired').toLowerCase()).toContain('fresh code');
-    expect(userMessage('no-route').toLowerCase()).toContain('turn');
-    expect(consoleDetail('no-route')).toContain('VITE_TURN_'); // the dev hint to fix symmetric NAT
+  });
+
+  it('NEONDRIFT-T40 no-route names the Wi-Fi to the player and TURN only in the console', () => {
+    expect(userMessage('no-route')).toBe("Your two devices couldn't reach each other. Put both on the same Wi-Fi, then host again.");
+    expect(consoleDetail('no-route')).toContain('VITE_TURN_');
   });
 
   it('ConnectError carries its stage and uses the human message as .message', () => {

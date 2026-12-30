@@ -64,6 +64,7 @@ import { MpRace } from './net/MpRace';
 import { mountMpRaceUI } from './net/MpRaceUI';
 import { BotRace } from './net/BotRace';
 import type { RaceMoments } from './net/raceMoments';
+import type { RaceHud, RaceView } from './net/RaceHud';
 import { mountBotRaceUI } from './net/BotRaceUI';
 import { Telemetry } from './utils/Telemetry';
 import { biomeToastLabel } from './utils/biomeName';
@@ -360,6 +361,12 @@ const playRaceEnd = (view: { result: RaceFanfare | null; disconnected: boolean }
   else if (end === 'draw') audio.playMilestone();
 };
 
+const endRace = (view: RaceView, showCredits: RaceHud['showCredits']): void => {
+  const earned = view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation;
+  showCredits(earned, progress.addCredits(earned));
+  playRaceEnd(view);
+};
+
 const liveRaceOn = (): boolean => mpRace !== null && mpRace.isRacing;
 const shell = new Shell(app, settings, leaderboard, audio, {
   isTouch,
@@ -427,11 +434,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         scene.addShake(JUICE.nearMissShake[JUICE.nearMissShake.length - 1]);
         if (audio.started) audio.playCrash();
       },
-      // PROG-1: award credits once on the race result (win bonus, else consolation).
-      onResult: (view) => {
-        progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation);
-        playRaceEnd(view);
-      },
+      onResult: endRace,
       onLeaveRace: () => {
         mpRace = null; audio.setMuted(false);
         leaveRace = null;
@@ -470,11 +473,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         scene.addShake(JUICE.nearMissShake[JUICE.nearMissShake.length - 1]);
         if (audio.started) audio.playCrash();
       },
-      // PROG-1: award credits once on the race result (win bonus, else consolation).
-      onResult: (view) => {
-        progress.addCredits(view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation);
-        playRaceEnd(view);
-      },
+      onResult: endRace,
       onLeaveRace: () => {
         botRace = null; audio.setMuted(false);
         leaveRace = null;

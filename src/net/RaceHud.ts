@@ -83,6 +83,7 @@ export class RaceHud {
   private readonly card: HTMLElement;
   private readonly cardTitle: HTMLElement;
   private readonly cardSub: HTMLElement;
+  private readonly cardCredits: HTMLElement;
   private readonly rematchButton?: HTMLButtonElement;
   private readonly rematchStatus?: HTMLElement;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -141,8 +142,11 @@ export class RaceHud {
     this.card.className = 'race-result';
     this.cardTitle = el('h1', 'margin:0;font:900 clamp(34px,11vw,76px) system-ui,sans-serif;letter-spacing:0.06em;text-shadow:0 0 24px currentColor;', '');
     this.cardSub = el('p', 'margin:0;opacity:0.85;font-size:17px;', '');
+    this.cardCredits = el('p', 'margin:0;');
+    this.cardCredits.className = 'race-credits shell-crash-credits';
+    this.cardCredits.hidden = true;
     const menuBtn = el('button', BTN, 'MENU');
-    this.card.append(this.cardTitle, this.cardSub);
+    this.card.append(this.cardTitle, this.cardSub, this.cardCredits);
     const { onRematch, onAskRematch } = opts;
     if (onRematch) {
       const rematchBtn = el('button', BTN, 'REMATCH');
@@ -184,6 +188,11 @@ export class RaceHud {
   render(v: RaceView): void {
     if (v.finished) this.showResult(v);
     else this.renderLive(v);
+  }
+
+  showCredits(earned: number, total: number): void {
+    this.cardCredits.textContent = `+${earned} credits · ${total} total`;
+    this.cardCredits.hidden = false;
   }
 
   friendWants(): void {
@@ -231,6 +240,8 @@ export class RaceHud {
   private showResult(v: RaceView): void {
     if (this.raceOver) return;
     this.raceOver = true;
+    this.cardCredits.hidden = true;
+    this.cardCredits.textContent = '';
     this.hud.style.display = 'none';
     this.bar.style.display = 'none';
     this.card.style.display = 'flex';

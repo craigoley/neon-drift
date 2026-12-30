@@ -13,6 +13,7 @@ import { MpRace, type MpPhase, type MpRaceView } from './MpRace';
 import { ConnectError, reportConnectError } from './connectionStatus';
 import { RaceHud, raceStrip } from './RaceHud';
 import type { GameState } from '../game/GameState';
+import { RACE_START } from '../utils/constants';
 
 export interface MpRaceUIOptions {
   /** The app's local GameState — bound + raced by MpRace (renderers read it). */
@@ -21,6 +22,7 @@ export interface MpRaceUIOptions {
   localCarId: string;
   /** Called at the start of each round, so the composition root enters play. */
   onRacing: (race: MpRace) => void;
+  onStartCount?: (left: number) => void;
   /** The local car took an MP crash-slowdown — for a crash cue (flash/thump). */
   onLocalCrash?: () => void;
   /** Fired once per finish. The caller can display the credits it awarded. */
@@ -146,6 +148,11 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
         onRtt: (ms) => {
           if (race === attempt && racingHandedOff) strip.textContent = `2P · ${ms} ms`;
         },
+        onStartCount: (left) => {
+          if (race !== attempt) return;
+          raceHud.showStartCount(left);
+          opts.onStartCount?.(left);
+        },
         onLocalCrash: () => {
           if (race === attempt) opts.onLocalCrash?.();
         },
@@ -173,7 +180,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
             opts.onRacing(attempt);
           }
         },
-      });
+      }, RACE_START.countFrom);
     } catch (err) {
       fail(reportConnectError(new ConnectError('unsupported', String(err))));
       return;

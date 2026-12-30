@@ -41,3 +41,23 @@ test('the join-code field accepts "P" (global pause-on-P must not swallow it)', 
   await input.pressSequentially('PQRSP'); // two Ps + the other control-bound R
   await expect(input).toHaveValue('PQRSP');
 });
+
+test('NEONDRIFT-T71 a link with a code opens the lobby with that code', async ({ page }) => {
+  await page.goto('/?race=PQRSZ&seed=123');
+
+  const lobby = page.locator('.mp-race-ui');
+  const start = page.locator('.shell-start');
+  await expect(lobby).toBeVisible();
+  await expect(start).toBeHidden();
+  await expect(lobby.getByPlaceholder('CODE')).toHaveValue('PQRSZ');
+  await expect(lobby.getByRole('status')).toHaveText('Your friend is waiting. Press JOIN to race.');
+  await expect(page).toHaveURL('/?seed=123');
+
+  await lobby.getByRole('button', { name: 'BACK' }).click();
+  await expect(lobby).toHaveCount(0);
+  await expect(start).toBeVisible();
+
+  await page.reload();
+  await expect(start).toBeVisible();
+  await expect(lobby).toHaveCount(0);
+});

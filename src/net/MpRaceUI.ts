@@ -11,8 +11,10 @@
 
 import { MpRace, type MpPhase, type MpRaceView } from './MpRace';
 import { ConnectError, reportConnectError } from './connectionStatus';
+import { inviteUrl } from './invite';
 import { RaceHud, raceStrip } from './RaceHud';
 import type { GameState } from '../game/GameState';
+import { share } from '../ui/share';
 import { RACE_START } from '../utils/constants';
 
 export interface MpRaceUIOptions {
@@ -20,6 +22,8 @@ export interface MpRaceUIOptions {
   game: GameState;
   /** The local player's selected car id. */
   localCarId: string;
+  gameUrl?: string;
+  invitedCode?: string;
   /** Called at the start of each round, so the composition root enters play. */
   onRacing: (race: MpRace) => void;
   onStartCount?: (left: number) => void;
@@ -51,21 +55,35 @@ const INPUT = 'font:inherit;text-transform:uppercase;letter-spacing:0.2em;paddin
 export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () => void {
   const root = el('div', PANEL);
   root.className = 'mp-race-ui';
+  const { gameUrl, invitedCode } = opts;
   const title = el('h1', 'color:#ff00ff;text-shadow:0 0 12px #ff00ff;margin:0;font-size:clamp(20px,5vw,30px);', '2-PLAYER RACE');
   const sub = el('p', 'opacity:0.7;margin:0;max-width:30em;', 'Race a friend live on the same course. Host and share the code, or join with theirs.');
   const hostBtn = el('button', BTN, 'HOST');
   const codeInput = el('input', INPUT) as HTMLInputElement;
   codeInput.placeholder = 'CODE';
   codeInput.maxLength = 8;
+  codeInput.value = invitedCode ?? '';
   const joinBtn = el('button', BTN, 'JOIN');
   // BACK now uses the same cyan ghost token as the rest (was grey #888 — a different system, F13).
   const backBtn = el('button', BTN, 'BACK');
   const row = el('div', 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;');
   row.append(hostBtn, el('span', 'opacity:0.5;', 'or'), codeInput, joinBtn);
   const codeLine = el('p', 'font-size:clamp(28px,9vw,52px);font-weight:800;letter-spacing:0.3em;color:#00ffff;text-shadow:0 0 16px #00ffff;margin:6px 0;min-height:1em;');
-  const status = el('p', 'margin:0;font-size:16px;min-height:1.2em;', '');
+  const status = el('p', 'margin:0;font-size:16px;min-height:1.2em;',
+    invitedCode ? 'Your friend is waiting. Press JOIN to race.' : '');
   status.setAttribute('role', 'status');
-  root.append(title, sub, row, codeLine, status, backBtn);
+  root.append(title, sub, row, codeLine, status);
+
+  const sendLinkBtn = gameUrl ? el('button', BTN, 'SEND LINK') : null;
+  if (sendLinkBtn && gameUrl) {
+    sendLinkBtn.hidden = true;
+    sendLinkBtn.addEventListener('click', () => {
+      const code = codeLine.textContent;
+      if (code) share({ title: 'Race me in Neon Drift', url: inviteUrl(gameUrl, code) }, root);
+    });
+    root.append(sendLinkBtn);
+  }
+  root.append(backBtn);
   parent.append(root);
 
   const strip = raceStrip('mp-race-strip');
@@ -87,9 +105,14 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
     previous?.close();
   };
 
+  const showCode = (code: string) => {
+    codeLine.textContent = code;
+    if (sendLinkBtn) sendLinkBtn.hidden = !code;
+  };
+
   const fail = (message: string) => {
     closeAttempt();
-    codeLine.textContent = '';
+    showCode('');
     status.textContent = message;
     hostBtn.disabled = joinBtn.disabled = false;
   };
@@ -135,6 +158,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
 
   const begin = (code?: string) => {
     closeAttempt();
+    showCode('');
     hostBtn.disabled = joinBtn.disabled = true;
     let attempt: MpRace;
     try {
@@ -143,7 +167,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
           if (race === attempt) phase(p, info, code);
         },
         onCode: (c) => {
-          if (race === attempt) codeLine.textContent = c;
+          if (race === attempt) showCode(c);
         },
         onRtt: (ms) => {
           if (race === attempt && racingHandedOff) strip.textContent = `2P · ${ms} ms`;

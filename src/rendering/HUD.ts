@@ -9,6 +9,7 @@
 import type { GameState } from '../game/GameState';
 import { isSlalom, Phase } from '../game/GameState';
 import type { PowerupEffects } from '../game/Powerups';
+import { clamp } from '../utils/math';
 import { mph, usDistance } from '../utils/units';
 import { pickupHint } from './pickupHint';
 import {
@@ -21,6 +22,7 @@ import {
   POWERUP_ORDER,
   PowerupKind,
   ROAD_CUE,
+  SCORING,
   SLALOM,
 } from '../utils/constants';
 
@@ -251,6 +253,8 @@ export class HUD {
     }
 
     this.speedEl.textContent = `${mph(game.vehicle.speed)} MPH`;
+    const comboLeft = slalom ? 0 : clamp(game.score.comboTimer / (SCORING.comboTimeout * game.scoring.windowMul), 0, 1);
+    this.comboEl.style.setProperty('--combo-left', String(comboLeft));
     if (slalom) {
       // DAILY SLALOM readouts: the event-driven score, the clean-streak multiplier
       // (the dominant term — pulses as it climbs), and gates threaded. The classic

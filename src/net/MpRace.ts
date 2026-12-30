@@ -361,7 +361,9 @@ export class MpRace {
     // Step both sims only while the race is live. Stop the instant the FIRST car
     // crosses the finish (in shared sim time) — both peers hit the identical frame.
     const wasFinished = this.finished;
-    if (!wasFinished && this.startMsLeft === 0 && this.remoteReady) {
+    // The neutral lockstep frames can drain before any local input is queued.
+    // Wait until this phone has sent its first input too, even on a short render tick.
+    if (!wasFinished && this.startMsLeft === 0 && this.remoteReady && this.ls.lead > this.ls.delay) {
       this.startMsLeft = null;
       this.localGame.vehicle.speed = this.remoteGame.vehicle.speed = VEHICLE.startSpeed;
       this.lastProgressAt = now;

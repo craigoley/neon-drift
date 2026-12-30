@@ -158,7 +158,7 @@ it('NEONDRIFT-T63 a 2P race counts 3, 2, 1 on both phones while the cars stand s
 });
 
 it("NEONDRIFT-T63 the cars wait until the friend's phone has counted too", () => {
-  const { host, join, advance } = mountedPair();
+  const { host, join, wire, advance } = mountedPair();
   advance(10 * ticksPerSecond, false);
   expect(host.count).toBe('1');
   expect(host.strip.textContent).toBe('waiting for opponent…');
@@ -168,8 +168,13 @@ it("NEONDRIFT-T63 the cars wait until the friend's phone has counted too", () =>
   advance(1);
   expect(join.count).toBe('3');
   expectStopped(host, join);
-  advance(countTicks + 12);
+  for (let tick = 0; tick < countTicks + 12 && join.counts.at(-1) !== 0; tick++) {
+    advance(1);
+  }
   expect(join.displayed).toEqual(['3', '2', '1', 'GO!']);
+  // The returning phone already has its peer's input, but must send its own before GO!.
+  expect(wire.traffic.some(({ from, message }) => from === 'join' && message.t === 'mp-input')).toBe(true);
+  advance(12);
   expect(host.displayed).toEqual(['3', '2', '1', 'GO!']);
   expect(host.strip.textContent).toBe('RACING · 2P');
   for (const car of [host, join].flatMap(cars)) expect(car.distance).toBeGreaterThan(0);

@@ -902,6 +902,21 @@ body,
   box-shadow: 0 0 10px #00ffff;
 }
 
+.shell-crash {
+  animation: wipeout-in var(--crash-reveal, 0ms) linear;
+}
+
+@keyframes wipeout-in {
+  0%, 80% {
+    visibility: hidden;
+    opacity: 0;
+  }
+  100% {
+    visibility: visible;
+    opacity: 1;
+  }
+}
+
 /* Peak combo for the run — the headline reward on the WIPEOUT screen. */
 .shell-crash-combo {
   font-size: clamp(20px, 6vw, 40px);

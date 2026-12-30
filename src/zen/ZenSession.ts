@@ -25,6 +25,7 @@ import {
   arrivalPose,
   findReturnPortal,
   crossedAnyGateway,
+  warpFadeColor,
   type VehicleSnapshot,
 } from './ZenSecret';
 import { crossedAnyOfType, LANDMARK_ARCH, LANDMARK_RING, type Landmark } from './ZenLandmarkModel';
@@ -127,8 +128,9 @@ export class ZenSession {
 
   // --- SECRET-AREA warp (PR1 slice): cross a gateway → fade → teleport to a far secret region →
   //     fade back; cross a gateway in the secret region → fade → restore your exact prior spot. ---
-  /** Full-screen fade overlay (the whiteout that hides the teleport + one-frame chunk reload). */
+  /** Full-screen fade overlay that hides the teleport and one-frame chunk reload. */
   private readonly fader: HTMLElement;
+  private readonly lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   /** The fixed secret region's arrival + RETURN portal (the gateway nearest the far coord). */
   private readonly returnPortal: Landmark;
   /** Previous car position, for the gateway plane-crossing trigger. */
@@ -309,7 +311,7 @@ export class ZenSession {
     this.fader = document.createElement('div');
     this.fader.className = 'zen-fader';
     this.fader.style.cssText =
-      `position:absolute;inset:0;background:${ZEN_SECRET.fadeColor};opacity:0;pointer-events:none;`;
+      'position:absolute;inset:0;opacity:0;pointer-events:none;';
     this.overlay.appendChild(this.fader);
     this.returnPortal = findReturnPortal(this.seed);
     // The tunnel cavern is a POCKET in the SESSION's world (#191 fix) — its return portal + the cave
@@ -638,6 +640,7 @@ export class ZenSession {
 
   /** Start the fade; the teleport happens at its opaque midpoint. */
   private startWarp(kind: 'secret' | 'random' | 'tunnel'): void {
+    this.fader.style.background = warpFadeColor(this.lessMotion.matches);
     this.opts.onMoment('warp');
     this.warpKind = kind;
     this.warpPhase = 'out';

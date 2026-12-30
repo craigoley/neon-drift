@@ -1611,6 +1611,8 @@ export const ZEN_SECRET = {
   fadeInSeconds: 0.55,
   /** Fade overlay colour (a soft luminous white — a gentle whiteout, not a harsh cut). */
   fadeColor: '#f3ecff',
+  /** Deep night purple for the warp overlay when the player asks for less motion. */
+  lessMotionFadeColor: '#08001a',
 } as const;
 
 /**

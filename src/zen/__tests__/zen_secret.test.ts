@@ -13,6 +13,7 @@ import {
   arrivalPose,
   findReturnPortal,
   crossedAnyGateway,
+  warpFadeColor,
 } from '../ZenSecret';
 import { createZenVehicle, updateZen, updateVertical } from '../ZenVehicle';
 import { heightAt } from '../ZenHeight';
@@ -35,6 +36,18 @@ function driveForward(v: ReturnType<typeof createZenVehicle>, frames: number, on
 }
 
 const SEED = ZEN.worldSeed;
+
+it('NEONDRIFT-T68 with less motion a warp fades to near black', () => {
+  const color = warpFadeColor(true);
+  expect(color).toBe(ZEN_SECRET.lessMotionFadeColor);
+  expect(color).toMatch(/^#[0-9a-f]{6}$/i);
+  const channels = [1, 3, 5].map((start) => Number.parseInt(color.slice(start, start + 2), 16));
+  expect(Math.max(...channels)).toBeLessThanOrEqual(0x33);
+});
+
+it('NEONDRIFT-T68 without the setting a warp fades to white as before', () => {
+  expect(warpFadeColor(false)).toBe('#f3ecff');
+});
 
 describe('Zen secret — snapshot/restore is an EXACT round-trip (you return where you were)', () => {
   it('restore brings back x, z, y, vy, airborne, heading, speed exactly', () => {

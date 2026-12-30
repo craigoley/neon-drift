@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createGameState } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
-import { MP_RACE, NET, RACE_START } from '../../utils/constants';
+import { MP_RACE, NET, RACE_START, VEHICLE } from '../../utils/constants';
 import { MpRace, type MpPhase } from '../MpRace';
 import { mountMpRaceUI } from '../MpRaceUI';
 import type { PeerEvents } from '../PeerConnection';
@@ -240,11 +240,19 @@ it('NEONDRIFT-T63 the race after the count is the same as one without it', () =>
       const game = createGameState();
       const intent = createIntent();
       const phases: MpPhase[] = [];
+      const counts: number[] = [];
       const race = new MpRace(isHost, isHost ? 'pulse' : 'nova', {
         onPhase: (phase) => phases.push(phase),
+        onStartCount: (left) => {
+          counts.push(left);
+          for (const car of [game, race.remoteGame!]) {
+            expect(car.distance).toBe(0);
+            expect(car.vehicle.speed).toBe(left > 0 ? 0 : VEHICLE.startSpeed);
+          }
+        },
       }, countFrom);
       race.bindLocalGame(game);
-      return { race, game, intent, phases };
+      return { race, game, intent, phases, counts, countFrom };
     };
     const host = phone(true, hostCount);
     const join = phone(false, joinCount);
@@ -265,7 +273,8 @@ it('NEONDRIFT-T63 the race after the count is the same as one without it', () =>
       }
       seen = wire.traffic.length;
     }
-    return [host, join].map(({ race, phases, game }) => {
+    return [host, join].map(({ race, phases, game, counts, countFrom }) => {
+      expect(counts).toEqual(countFrom > 0 ? [3, 2, 1, 0] : []);
       expect(race['ls'].frame).toBe(target);
       expect(phases).not.toContain('desynced');
       return [game, race.remoteGame!].map(({ seed, distance, vehicle }) => [seed, distance, vehicle.lateral, vehicle.speed]);

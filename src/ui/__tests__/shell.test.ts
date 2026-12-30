@@ -127,6 +127,23 @@ describe('Shell — WIPEOUT retry', () => {
   });
 });
 
+it('NEONDRIFT-T44 a screen that opens again starts at its top', () => {
+  const { shell, parent } = makeShell(true);
+  const start = parent.querySelector<HTMLElement>('.shell-start')!;
+  const crash = parent.querySelector<HTMLElement>('.shell-crash')!;
+  const showCrash = () => shell.showCrash(700, 700, { distance: 700, score: 700 }, 1);
+
+  shell.showStart();
+  start.scrollTop = 80;
+  showCrash();
+  crash.scrollTop = 80;
+
+  shell.showStart();
+  expect(start.scrollTop).toBe(0);
+  showCrash();
+  expect(crash.scrollTop).toBe(0);
+});
+
 describe('Shell — WIPEOUT peak combo', () => {
   it('headlines the run peak combo (the live combo reset on crash never hides it)', () => {
     const { shell, parent } = makeShell();

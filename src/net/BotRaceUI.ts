@@ -39,7 +39,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style: string, text?:
   return e;
 }
 
-const PANEL = 'position:fixed;inset:0;z-index:9998;background:rgba(26,0,51,0.96);color:#e9d5ff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;';
+const PANEL = 'position:fixed;inset:0;z-index:9998;background:rgba(26,0,51,0.96);color:#e9d5ff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow-y:auto;gap:14px;padding:24px;text-align:center;';
 // Mirrors the shell's `.shell-btn--ghost` design tokens (audit #191, F13) — cyan outline,
 // 10px radius, uppercase, cyan glow, 46px tap target — so the picker matches the rest of the
 // shell. Kept inline (not the CSS class) to preserve this panel's deliberate self-contained

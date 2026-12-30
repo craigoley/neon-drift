@@ -536,6 +536,18 @@ export class Shell {
     this.crashScreen.style.display = screen === 'crash' ? 'flex' : 'none';
     if (screen === 'pause') this.renderPause();
     this.pauseScreen.style.display = screen === 'pause' ? 'flex' : 'none';
+    if (screen !== null && screen !== prev) {
+      const scrollableScreens: Partial<Record<Exclude<Screen, null>, HTMLElement>> = {
+        start: this.startScreen,
+        settings: this.settingsScreen,
+        carpicker: this.carScreen,
+        missions: this.missionsScreen,
+        daily: this.dailyScreen,
+        crash: this.crashScreen,
+      };
+      const opened = scrollableScreens[screen];
+      if (opened) opened.scrollTop = 0;
+    }
     // `body.playing` gates the in-run controls (DRIFT + PAUSE) — only while playing.
     // `body.playing` gates the racing touch controls — set only for an actual in-play
     // run, NOT for a parallel external system (Zen owns its own controls).

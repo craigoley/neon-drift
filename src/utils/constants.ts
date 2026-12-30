@@ -3187,6 +3187,12 @@ export const NET = {
   lockstepDelay: 4,
   lockstepRedundancy: 8,
   desyncCheckFrames: 30,
+  /** Maximum local input lead in simulation frames (200 ms at 60 Hz). */
+  maxInputLead: 12,
+  /** Recent inputs to resend when blocked or finished. Covers both peers' maximum lead. */
+  lockstepResend: 24,
+  /** Time without simulation progress before showing the waiting notice. */
+  waitingNoticeMs: 500,
 } as const;
 
 /**

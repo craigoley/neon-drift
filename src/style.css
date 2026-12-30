@@ -507,7 +507,7 @@ body,
   gap: clamp(8px, 1.8vh, 16px);
 }
 
-@media (min-width: 701px) and (max-height: 700px) {
+@media (min-width: 701px) and (max-height: 700px), (orientation: landscape) and (max-height: 430px) {
   .shell-start {
     justify-content: safe center;
     overflow-y: auto;
@@ -696,6 +696,27 @@ body,
   .shell-settings {
     gap: 8px;
     padding-block: 12px;
+  }
+
+  .shell-crash,
+  .shell-missions,
+  .shell-screen.shell-daily,
+  .shell-carpicker {
+    gap: 8px;
+    padding-block: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
+  }
+
+  .shell-screen:not(.shell-pause) .shell-subtitle {
+    font-size: 24px;
+  }
+
+  .shell-wipeout {
+    font-size: 32px;
+  }
+
+  .shell-crash .shell-crash-placement,
+  .shell-crash .shell-crash-combo {
+    font-size: 20px;
   }
 }
 
@@ -1317,4 +1338,29 @@ body:not(.playing) .race-progress {
 
 .shell-pause-btn:active {
   background: rgba(0, 255, 255, 0.2);
+}
+
+/* Tall menus start at the top and scroll within the available viewport. */
+@media (max-height: 700px) {
+  .shell-screen {
+    justify-content: safe center;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .shell-close,
+  .shell-close-missions,
+  .shell-close-daily,
+  .shell-play-again {
+    position: sticky;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    z-index: 1;
+  }
+
+  .shell-carpicker .shell-close,
+  .shell-close-missions,
+  .shell-close-daily {
+    background: #1a0033;
+  }
 }

@@ -17,25 +17,10 @@
 import { createGameState, type GameState, GameMode, Phase, startRun, update } from '../game/GameState';
 import { botIntent, catchUpSkill, createBotState, type BotState } from '../game/Bot';
 import { decideWinner, leadWithDeadband, resultFor, type RaceWinner } from './raceLogic';
+import { addMoments, EMPTY_MOMENTS, type RaceMoments } from './raceMoments';
 import type { RaceView } from './RaceHud';
-import { handlingFor, MP_RACE, scoringFor, slowMoFor, TIMESTEP, type BotSkill, type PowerupKind } from '../utils/constants';
+import { handlingFor, MP_RACE, scoringFor, slowMoFor, TIMESTEP, type BotSkill } from '../utils/constants';
 import type { InputIntent } from '../game/Input';
-
-export interface RaceMoments {
-  nearMisses: number;
-  nearMissClosest: number;
-  collected: PowerupKind | null;
-  shieldBlocked: boolean;
-  rampBoosts: number;
-}
-
-const EMPTY_MOMENTS: RaceMoments = {
-  nearMisses: 0,
-  nearMissClosest: Infinity,
-  collected: null,
-  shieldBlocked: false,
-  rampBoosts: 0,
-};
 
 export interface BotRaceEvents {
   /** Per-tick race state for the shared HUD (position / gap / finish / result). */
@@ -120,11 +105,7 @@ export class BotRace {
         const intent = botIntent(this.botState, this.bot, catchUpSkill(this.skill, lead), TIMESTEP);
         update(this.playerGame, playerIntent, TIMESTEP); // consumes the deploy latch (one/press)
         const playerEvents = this.playerGame.lastEvents;
-        moments.nearMisses += playerEvents.nearMisses;
-        moments.nearMissClosest = Math.min(moments.nearMissClosest, playerEvents.nearMissClosest ?? Infinity);
-        if (playerEvents.collected) moments.collected = playerEvents.collected;
-        if (playerEvents.shieldBlocked) moments.shieldBlocked = true;
-        moments.rampBoosts += playerEvents.rampBoosts ?? 0;
+        addMoments(moments, playerEvents);
         update(this.bot, intent, TIMESTEP);
         if (playerEvents.mpCrashed) this.events.onLocalCrash?.();
         this.frame++;

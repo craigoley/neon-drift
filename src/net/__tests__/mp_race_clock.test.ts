@@ -1,12 +1,24 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createGameState } from '../../game/GameState';
+import { createGameState, GameMode, startRun, update } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
 import { roadCenterAt } from '../../game/Road';
-import { NET, POWERUP_DEFS, TIMESTEP } from '../../utils/constants';
+import { handlingFor, NET, POWERUP_DEFS, scoringFor, slowMoFor, TIMESTEP } from '../../utils/constants';
+import { toInputIntent, type NetIntent } from '../Lockstep';
 import { MpRace, type MpPhase, type MpRaceView } from '../MpRace';
+import type { RaceMoments } from '../raceMoments';
 
 const CLOCK_HZ = 120;
 const DELIVERY_TICKS = 3 * TIMESTEP * CLOCK_HZ;
+const MOMENTS_SEED = 18;
+const MOMENTS_HOST_HZ = 30;
+const MOMENTS_TICK = CLOCK_HZ / MOMENTS_HOST_HZ;
+const EMPTY_MOMENTS: RaceMoments = {
+  nearMisses: 0,
+  nearMissClosest: Infinity,
+  collected: null,
+  shieldBlocked: false,
+  rampBoosts: 0,
+};
 
 beforeEach(() => {
   vi.stubGlobal('RTCPeerConnection', class {});
@@ -199,4 +211,94 @@ it('NEONDRIFT-T38 two phones with different screens finish the same race', { tim
   expect(join.view?.localDistance).toBe(host.view?.rivalDistance);
   expect(host.phases).not.toContain('desynced');
   expect(join.phases).not.toContain('desynced');
+});
+
+it("NEONDRIFT-T43 a 2P tick reports the close passes, pickups, ramps and shield saves of this phone's car", () => {
+  vi.mocked(Math.random).mockReturnValue(MOMENTS_SEED / 0x1_0000_0000);
+  const { host, join, advance } = pair(MOMENTS_HOST_HZ, 60);
+  const reference = startRun(
+    createGameState(MOMENTS_SEED), handlingFor('pulse'), 0, MOMENTS_SEED, scoringFor('pulse'),
+    GameMode.Classic, slowMoFor('pulse'), true,
+  );
+  const sent = new Map<number, NetIntent>();
+  const send = host.race.peer.send;
+  vi.spyOn(host.race.peer, 'send').mockImplementation((raw) => {
+    const message = raw as Parameters<MpRace['onMessage']>[0];
+    if (message.t === 'mp-input') {
+      for (const { f, i } of message.w) sent.set(f, i);
+    }
+    send(raw);
+  });
+
+  const reused = host.race.moments;
+  const seen = { closePass: false, pickup: false, ramp: false, shieldSave: false, earlierStep: false, rivalOnly: false };
+  for (let tick = 0; tick < 600; tick++) {
+    const firstFrame = host.frame;
+    const rivalPasses = host.race.remoteGame?.score.nearMisses ?? 0;
+    host.intent.steer = Math.sin(tick * 0.08);
+    join.intent.steer = -host.intent.steer;
+    advance(MOMENTS_TICK);
+
+    const expected = { ...EMPTY_MOMENTS };
+    for (let frame = firstFrame; frame < host.frame; frame++) {
+      const intent = frame < NET.lockstepDelay ? createIntent() : toInputIntent(sent.get(frame)!);
+      update(reference, intent, TIMESTEP);
+      const events = reference.lastEvents;
+      expected.nearMisses += events.nearMisses;
+      expected.nearMissClosest = Math.min(expected.nearMissClosest, events.nearMissClosest ?? Infinity);
+      expected.collected = events.collected ?? expected.collected;
+      expected.shieldBlocked ||= events.shieldBlocked === true;
+      expected.rampBoosts += events.rampBoosts ?? 0;
+      if (frame < host.frame - 1) {
+        seen.earlierStep ||= events.nearMisses > 0 || !!events.collected ||
+          events.shieldBlocked === true || (events.rampBoosts ?? 0) > 0;
+      }
+    }
+
+    const moments = host.race.moments;
+    expect(moments, `host tick ${tick}`).toEqual(expected);
+    expect(moments).toBe(reused);
+    seen.closePass ||= moments.nearMisses > 0;
+    seen.pickup ||= moments.collected !== null;
+    seen.ramp ||= moments.rampBoosts > 0;
+    seen.shieldSave ||= moments.shieldBlocked;
+    seen.rivalOnly ||= moments.nearMisses === 0 && (host.race.remoteGame?.score.nearMisses ?? 0) > rivalPasses;
+  }
+  expect(seen).toEqual({ closePass: true, pickup: true, ramp: true, shieldSave: true, earlierStep: true, rivalOnly: true });
+});
+
+it('NEONDRIFT-T43 a waiting or finished 2P race reports no moments', () => {
+  vi.mocked(Math.random).mockReturnValue(MOMENTS_SEED / 0x1_0000_0000);
+  const { host, advance } = pair(MOMENTS_HOST_HZ, 60);
+  let tick = 0;
+  function driveToClosePass() {
+    for (let i = 0; i < 600; i++) {
+      host.intent.steer = Math.sin(tick * 0.08);
+      advance(MOMENTS_TICK);
+      tick++;
+      if (host.race.moments.nearMisses > 0) break;
+    }
+    expect(host.race.moments.nearMisses).toBeGreaterThan(0);
+  }
+
+  driveToClosePass();
+  // Wait for the next packet without advancing the clock or either simulation.
+  const beforeWait = host.frame;
+  host.race.tick(host.intent, tick * 1000 / MOMENTS_HOST_HZ);
+  expect(host.frame).toBe(beforeWait);
+  expect(host.race.moments).toEqual(EMPTY_MOMENTS);
+
+  advance(CLOCK_HZ, false);
+  tick += MOMENTS_HOST_HZ;
+  expect(host.phases.at(-1)).toBe('stalled');
+  expect(host.race.moments).toEqual(EMPTY_MOMENTS);
+
+  driveToClosePass();
+  expect(host.view?.finished).toBe(false);
+  host.race['onConnState']('closed');
+  expect(host.view?.finished).toBe(true);
+  const finishFrame = host.frame;
+  advance(MOMENTS_TICK);
+  expect(host.frame).toBe(finishFrame);
+  expect(host.race.moments).toEqual(EMPTY_MOMENTS);
 });

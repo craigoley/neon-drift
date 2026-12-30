@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { createGameState, GameMode, pause, resume, startRun, update } from '../../game/GameState';
 import { createIntent } from '../../game/Input';
 import { BOT_DIFFICULTY, handlingFor, MP_RACE, scoringFor, slowMoFor, TIMESTEP } from '../../utils/constants';
-import { BotRace, type RaceMoments } from '../BotRace';
+import { BotRace } from '../BotRace';
+import type { RaceMoments } from '../raceMoments';
 
 const SEED = 18;
 const PLAYER_CAR = 'pulse';

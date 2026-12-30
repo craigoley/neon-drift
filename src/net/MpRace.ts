@@ -20,6 +20,7 @@ import { PeerConnection, type ConnState } from './PeerConnection';
 import { Lockstep, toNetIntent, type FrameInput } from './Lockstep';
 import { compareWorld, worldSum, type WorldSum } from './Desync';
 import { decideWinner, leadWithDeadband, resultFor, type RaceResult, type RaceWinner } from './raceLogic';
+import { addMoments, EMPTY_MOMENTS, type RaceMoments } from './raceMoments';
 import { createGameState, type GameState, GameMode, startRun, update } from '../game/GameState';
 import type { InputIntent } from '../game/Input';
 import { handlingFor, MAX_FRAME_DT, MP_RACE, NET, scoringFor, slowMoFor, TIMESTEP } from '../utils/constants';
@@ -68,6 +69,8 @@ export interface MpRaceEvents {
 
 export class MpRace {
   readonly peer: PeerConnection;
+  /** Local car feedback, reset on every tick. */
+  readonly moments: RaceMoments = { ...EMPTY_MOMENTS };
   private readonly isHost: boolean;
   private readonly localCarId: string;
   private readonly events: MpRaceEvents;
@@ -212,6 +215,7 @@ export class MpRace {
    * ready frames. Returns false when not racing (caller runs SP).
    */
   tick(localIntent: InputIntent, now: number = performance.now()): boolean {
+    Object.assign(this.moments, EMPTY_MOMENTS);
     if (!this.racing || !this.localGame || !this.remoteGame) return false;
     const elapsed = (now - (this.lastTickAt ?? now)) / 1000;
     this.accumulator += Math.min(Math.max(0, elapsed), MAX_FRAME_DT);
@@ -242,6 +246,7 @@ export class MpRace {
       for (const step of this.ls.drain()) {
         this.lastProgressAt = now;
         update(this.localGame, step.local, TIMESTEP);
+        addMoments(this.moments, this.localGame.lastEvents);
         update(this.remoteGame, step.remote, TIMESTEP);
         if (this.localGame.lastEvents.mpCrashed) this.events.onLocalCrash?.(); // crash-slowdown cue
         if (step.f % NET.desyncCheckFrames === 0) this.emitChecksum(step.f);

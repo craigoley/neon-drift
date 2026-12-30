@@ -77,7 +77,7 @@ describe('Shell — Daily Challenge', () => {
     shell.showStart();
     parent.querySelector<HTMLButtonElement>('.shell-daily-open')!.click();
     expect(shown(parent, '.shell-daily')).toBe(true);
-    return { panel: parent.querySelector('.shell-daily')!, onPlayDaily, calls };
+    return { panel: parent.querySelector<HTMLElement>('.shell-daily')!, onPlayDaily, calls };
   }
 
   it('NEONDRIFT-T64 the Daily screen says what to do and what ends the run', () => {
@@ -104,6 +104,7 @@ describe('Shell — Daily Challenge', () => {
     panel.querySelector<HTMLButtonElement>('.shell-play-daily')!.click();
     expect(onPlayDaily).toHaveBeenCalledTimes(1);
     expect(calls.play).toBe(0);
+    expect(panel.style.display).toBe('none');
   });
 });
 

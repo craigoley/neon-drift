@@ -1,0 +1,127 @@
+- id: NEONDRIFT-T41
+  title: "race: the held powerups, the speed and the SLOW-MO button stay in clear view, with no race readout drawn over them"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one race layout across the race HUD in src/net, the goals panel in src/rendering, the stylesheet and a browser check (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/RaceHud.ts
+    - src/net/BotRaceUI.ts
+    - src/net/MpRaceUI.ts
+    - src/net/__tests__/race_layout.test.ts
+    - src/rendering/HUD.ts
+    - src/rendering/__tests__/hud_objectives.test.ts
+    - src/style.css
+    - e2e/hud_phone.spec.ts
+  design: |
+    Each race readout has its own fixed place and z-index 9998, so it covers what the game's HUD draws there:
+    - VS Computer: the line "RACING · vs COMPUTER · HARD" starts 50 px down, over the held powerups (.hud-messages, 52 px
+      down on a phone, 64 px on a computer). The player can't see a shield or how many SLOW-MO charges are left.
+    - 2P: the line "2P · 40 ms" sits 8 px down, over the speed, distance and score.
+    - On a phone the progress bar at the bottom is 88% wide. Its right end crosses the SLOW-MO button and its left end
+      crosses the run goals.
+    - OVERTAKE! and PASSED are up to 52 px high at 38% of the screen height, over the road ahead.
+    1. src/net/RaceHud.ts:
+       a. .race-hud becomes a full-width column: `left:0;right:0;`, centred children, no transform and no inline `top`.
+          Its rows are: place and gap side by side on one line, "finish in …", and the mode line.
+       b. RaceHudOptions gets an optional `strip?: HTMLElement`, the mode line, which the constructor appends as the last
+          row. RaceHud.ts exports `raceStrip(className: string): HTMLElement`, which makes that line, hidden at first, in
+          one style: 600 12px, color #e9d5ff, the dark background, padding 2px 10px, radius 8px, max-width 92vw. Both race
+          UIs call it in place of their own STRIP.
+       c. .race-toast moves into .race-hud, placed absolutely under the last row (`top:100%;left:0;right:0;`, centred,
+          nowrap, 6px margin), at clamp(20px, 6vw, 40px) as .hud-toast has. Its words, colors and timing stay.
+       d. .race-progress loses its inline left, transform and width, which go to the stylesheet.
+    2. src/net/BotRaceUI.ts and src/net/MpRaceUI.ts: make the strip with raceStrip('bot-race-strip') and
+       raceStrip('mp-race-strip'), keep its class and its texts, and pass it to RaceHud and not to parent. The red DESYNC look stays.
+    3. src/rendering/HUD.ts: .hud-objectives shows only when `playing && !game.mpRace`. A race has one goal, the finish.
+    4. src/style.css:
+       a. `.race-hud { top: calc(clamp(44px, 9vw, 64px) + 40px); }`, and in the existing
+          `@media (max-width: 700px), (max-height: 400px)` block `top: calc(90px + env(safe-area-inset-top))`. That is
+          below one row of chips, also while the SLOW-MO chip pulses.
+       b. `.race-progress { left: 50%; transform: translateX(-50%); width: min(640px, 88vw); }`, as today.
+       c. `#app:has(.touch-slowmo) .race-progress`: `left: calc(16px + env(safe-area-inset-left))`,
+          `right: calc(40px + clamp(72px, 22vw, 110px))`, `width: auto`, `max-width: 640px`, `transform: none`. The bar
+          then ends 16 px before the SLOW-MO button, which exists only on touch devices.
+       Correct the comments that say where the strip sits.
+    When each thing leaves: OVERTAKE! and PASSED fade after MP_RACE.toastDurationMs as today. The column and the bar go when
+    the result card comes, when the pause screen opens and when the player leaves. The mode line now goes with the
+    column, and no longer lies over the result card. No motion is added.
+    NOT IN SCOPE: the words and colors of any readout, the lobby texts (NEONDRIFT-T40), close-pass words in a race, and
+    when the strip says "waiting for opponent…" (NEONDRIFT-T38).
+    Tests, with these exact titles:
+    src/net/__tests__/race_layout.test.ts (jsdom):
+    "NEONDRIFT-T41 the mode line is a row of the race readout in both race modes" (mount each UI: .bot-race-strip and
+    .mp-race-strip are inside .race-hud, there is one of each, and neither has a `top` of its own),
+    "NEONDRIFT-T41 OVERTAKE! sits under the race readout and leaves again" (fake timers: after flashLead(true) the toast
+    is in .race-hud at opacity 1, and after MP_RACE.toastDurationMs at opacity 0).
+    src/rendering/__tests__/hud_objectives.test.ts:
+    "NEONDRIFT-T41 a race lists no run goals, and the solo run after it does" (startRun with mpRace true, then a Classic
+    run on the same HUD: .hud-objectives is hidden, then shown).
+    e2e/hud_phone.spec.ts:
+    "NEONDRIFT-T41 no race readout lies over another or over a button", at the three sizes in MESSAGE_VIEWPORTS. Start a
+    VS Computer race on MEDIUM. In ONE page.evaluate show every .hud-pup with the timer text 2/4, set .race-toast to
+    OVERTAKE! at opacity 1 and the gap to '+0.25 mi ahead', and read the boxes. No row of .race-hud, .race-toast or
+    .race-progress overlaps another of these, a .hud-stats child, a .hud-pup, .shell-pause-btn or .touch-slowmo. Each
+    one is inside the screen width, .race-toast ends above 60% of the height, and .hud-objectives is hidden.
+    INVARIANT race-quit-clean: quitting a VS Computer race still removes every race readout.
+    INVARIANT rematch-names-tier: a rematch still names the tier in the mode line.
+    INVARIANT solo-messages-kept: the message column of a solo run keeps its order.
+    INVARIANT daily-goals-kept: a Daily run still lists only the powerup goal.
+  acceptance:
+    - claim: "In both race modes the mode line is a row of the race readout, not a box over the speed or the held powerups."
+      proof: "unit test: NEONDRIFT-T41 the mode line is a row of the race readout in both race modes"
+    - claim: "A race against the computer makes its mode line with the shared raceStrip, so the player gets it and not only the test."
+      proof: "grep: raceStrip( in src/net/BotRaceUI.ts"
+    - claim: "A race against a friend makes its mode line with the same raceStrip."
+      proof: "grep: raceStrip( in src/net/MpRaceUI.ts"
+    - claim: "OVERTAKE! and PASSED show under the race readout, off the road ahead, and leave again."
+      proof: "unit test: NEONDRIFT-T41 OVERTAKE! sits under the race readout and leaves again"
+    - claim: "A race doesn't list the goals of a solo run, and the next solo run lists them again."
+      proof: "unit test: NEONDRIFT-T41 a race lists no run goals, and the solo run after it does"
+    - claim: "On a touch device the progress bar ends before the SLOW-MO button."
+      proof: "grep: #app:has(.touch-slowmo) .race-progress in src/style.css"
+    - claim: "A browser test checks on a phone, a phone on its side and a computer that no race readout lies over another, over a held powerup or over a button."
+      proof: "grep: NEONDRIFT-T41 no race readout lies over another or over a button in e2e/hud_phone.spec.ts"
+    - claim: "invariant:race-quit-clean quitting a VS Computer race still removes every race readout."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T35 quitting a VS Computer race stops it, clears its HUD and reports no result"
+    - claim: "invariant:rematch-names-tier a rematch still names the tier in the mode line."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T8 rematch starts a new race with the same tier and a new seed"
+    - claim: "invariant:solo-messages-kept the message column of a solo run keeps its order."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T26 the close-pass line sits under the powerup chips in one column"
+    - claim: "invariant:daily-goals-kept a Daily run still lists only the powerup goal."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T7 a Daily run shows only the powerup goal"
+  rationale: |
+    Roadmap goal 8 (decided): "No message covers the car or the traffic ahead", with goal 1 (decided), that it plays on a
+    phone, and goal 12 (proposed), "No message lies over another". T26 did this for solo runs. Races were left out.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in a race against the computer the shield and the SLOW-MO count can be read, so the player
+    knows when a press will do something. In a race against a friend the speed and score can be read. On a phone the
+    progress bar stops before the SLOW-MO button, and OVERTAKE! no longer hides the road.
+    Settled by lookup: is this already filed or built? -> no; T26 stacked only the messages in HUD.ts. T39 lists "the place
+    of the powerup chips under the race strip" as not in scope, and T38 lists where the strip sits as not in scope.
+    Settled by lookup: do they really overlap? -> yes; the bot strip is at 50 px and .hud-messages at 52 or 64 px, both
+    centred. The 2P strip is at 8 px and .hud-stats at 0. At 390 px wide the bar spans 23 to 367 px and 22 px up, and
+    the button spans 280 to 366 px and 28 px up (src/net/*.ts, src/style.css).
+    Settled by lookup: do powerups exist in a race? -> yes; updatePickups places them on the shared course when mpRace is
+    true (src/game/Powerups.ts).
+    Settled by lookup: do the run goals pay anything in a race? -> no; src/main.ts reads objectiveDone only in the solo
+    loop, and missions.commitRun runs only after a solo crash.
+    Settled by lookup: does the HUD know that a race is on? -> yes; GameState.mpRace, which startRun sets to false for a
+    solo run.
+    Settled by lookup: does an existing test break? -> no; race_quit.test.ts counts five race elements by class and
+    bot_rematch.test.ts reads the strip's text, and both hold when the strip is inside .race-hud. e2e/flows.spec.ts
+    compares the text of .race-hud with itself during a pause. The visual baselines shoot no race.
+    Settled by lookup: can a browser test start a 2P race? -> no; e2e/mp_race.spec.ts says it needs two browsers and the
+    deployed signaling function. Both modes share the column, so the VS Computer check covers its layout.
+    Settled by lookup: does it collide with open work? -> no; PR #381 (T39) edits BotRace.ts and main.ts, and T38 edits
+    Lockstep.ts, MpRace.ts and constants.ts. NEONDRIFT-T40 also edits MpRaceUI.ts, in the lobby lines, so the two are built
+    one after the other. Neither depends on the other.

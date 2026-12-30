@@ -1,0 +1,106 @@
+- id: NEONDRIFT-T62
+  title: "The first pickup of each kind says in a few words what it does"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one line of text that the HUD and a browser check of the message stack must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/pickupHint.ts
+    - src/rendering/HUD.ts
+    - src/rendering/__tests__/pickup_hint.test.ts
+    - e2e/hud_phone.spec.ts
+  design: |
+    Four kinds of pickup lie on the road: a ring, a diamond, a chevron and a horseshoe. Collecting one glows and plays the
+    same chime for all four, and a small sign such as ∪ 6s appears at the top. No screen says what any of them does.
+    1. src/rendering/pickupHint.ts, pure (no three, no DOM):
+       `pickupHint(kind: PowerupKind, slalom: boolean, touch: boolean): string | null`
+       - shield: "SHIELD · SURVIVES ONE HIT"
+       - slow-mo: "SLOW-MO · TAP THE BUTTON" with touch, "SLOW-MO · PRESS SPACE" without
+       - score ×2: "SCORE ×2 · DOUBLE POINTS", and null in a Daily run, because the Daily score never doubles
+       - magnet: "MAGNET · PULLS POWERUPS"
+    2. src/rendering/HUD.ts shows it on the existing `.hud-roadcue` line, so the stack of messages gets no new row:
+       a. In sync(), while playing and not in a race (`!game.mpRace`), when no line is running there: take the first kind in
+          POWERUP_ORDER whose effect is active (a held shield, a banked charge, a running ×2 or magnet), that was not told yet
+          and for which pickupHint(kind, slalom, touch) gives a text. Show that text in the color of the pickup, with data-cue "pickup" and the fade and time of the road
+          cues (ROAD_CUE.showMs). One private method makes the animation for this line and for showRoadCue.
+       b. Each kind is told once for each visit to the page. The HUD object remembers it, and nothing is saved.
+       c. A road cue always takes the line at once. A hint that a road cue, a pause or the end of the run cuts short counts as
+          not told, so it comes back while its effect is still active, or with the next pickup of that kind.
+       d. `touch` is true when the parent that the HUD was given holds a `.touch-slowmo` button at that moment. So the hint
+          names the control that is really there, and src/main.ts does not change.
+       A running line is one whose animation has playState 'running'. Without the Web Animations API (jsdom) no line runs.
+    When it leaves: the line fades out by itself after ROAD_CUE.showMs, and goes at once on a pause, a crash or QUIT. It only
+    changes opacity, so players who ask for less motion get the same line. With the sound off it says the same.
+    NOT IN SCOPE: the shapes, colors, sounds and effects of pickups, a tutorial, a help page, words for ramps, races, Zen,
+    src/main.ts, src/style.css, src/utils/constants.ts and anything in src/game/.
+    src/rendering/__tests__/pickup_hint.test.ts (jsdom; stub `animate` on the line with an object that has a playState the test
+    can change and a cancel that is recorded, as hud_road_cue.test.ts does), exact titles:
+    "NEONDRIFT-T62 the first pickup of each kind says what it does" (each kind, by its active effect: the text, the color, one
+    animation of ROAD_CUE.showMs that ends at opacity 0, and none for the second pickup of that kind),
+    "NEONDRIFT-T62 the slow-mo hint names the control the player has" (with and without a .touch-slowmo button in the parent),
+    "NEONDRIFT-T62 two pickups at once are told one after the other",
+    "NEONDRIFT-T62 a hint cut short by a road warning comes back" (the warning takes the line at once, and the hint returns
+    when the warning is over and the effect still runs),
+    "NEONDRIFT-T62 the x2 pickup says nothing in a Daily run" (and is told in the Classic run after it),
+    "NEONDRIFT-T62 no pickup is explained during a race".
+    e2e/hud_phone.spec.ts: in "NEONDRIFT-T26 no HUD message lies over another", the text put on .hud-roadcue becomes
+    "SHIELD · SURVIVES ONE HIT", the longest text that line can now hold. Its checks stay.
+    INVARIANT road-cues-kept: HEAVY TRAFFIC AHEAD and CLEAR ROAD still show in their own colors and leave with the run.
+    INVARIANT gate-cue-kept: the first gate is still announced with THREAD THE GAP.
+    INVARIANT stack-kept: the messages still share one column in the same order.
+  acceptance:
+    - claim: "The first pickup of each kind shows one line that says what it does, and the line fades out by itself."
+      proof: "unit test: NEONDRIFT-T62 the first pickup of each kind says what it does"
+    - claim: "The HUD takes the words of the line from the new module."
+      proof: "grep: pickupHint( in src/rendering/HUD.ts"
+    - claim: "The slow-mo line names the button on a phone and SPACE on a computer."
+      proof: "unit test: NEONDRIFT-T62 the slow-mo hint names the control the player has"
+    - claim: "Two pickups at once are explained one after the other."
+      proof: "unit test: NEONDRIFT-T62 two pickups at once are told one after the other"
+    - claim: "A line that a road warning cuts short is shown again after the warning."
+      proof: "unit test: NEONDRIFT-T62 a hint cut short by a road warning comes back"
+    - claim: "The browser check of the message stack uses the longest of the new lines."
+      proof: "grep: SHIELD · SURVIVES ONE HIT in e2e/hud_phone.spec.ts"
+    - claim: "In a Daily run the x2 pickup promises no double points."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T62 the x2 pickup says nothing in a Daily run"
+    - claim: "A race shows none of these lines."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T62 no pickup is explained during a race"
+    - claim: "invariant:road-cues-kept the heavy and clear road cues still show in their own colors and leave with the run."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T23 the HUD road cue reads HEAVY TRAFFIC AHEAD and CLEAR ROAD"
+    - claim: "invariant:gate-cue-kept the first gate is still announced with THREAD THE GAP."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T24 the HUD road cue reads THREAD THE GAP in the danger orange"
+    - claim: "invariant:stack-kept the messages still share one column in the same order."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T26 the close-pass line sits under the powerup chips in one column"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something. A close pass, a pickup, a milestone, a new best and a wipeout
+    each have their own look and sound." The roadmap also asks whoever plans to judge a round by "is it clear what to do".
+    Four different pickups feel the same today, and the player has to guess what each one did.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the first ring says SHIELD · SURVIVES ONE HIT, and the first diamond says which button starts
+    slow-mo. After that the player steers for the pickup that helps.
+    Settled by lookup: is this already filed or built? -> no; T25 words a finished goal, T28 a shield that saves the car, and
+    T23 and T24 the road ahead. No shard says what a pickup does.
+    Settled by lookup: does any screen explain them? -> no; the names in POWERUP_DEFS (src/utils/constants.ts) are never drawn,
+    and HUD.ts shows only the sign and a number. The start screen's hint names slow-mo and no other pickup.
+    Settled by lookup: is "no tutorial" a decision? -> docs/game-audit-appropriateness-and-arc.md calls it acceptable and asks
+    for one-line hints instead. This is one line, and the game never stops for it.
+    Settled by lookup: would ×2 be true in the Daily? -> no; threadGate in src/game/SlalomScore.ts never reads it, and T60 leaves
+    that to the owner. So the hint stays silent there.
+    Settled by lookup: why the line of the road cues? -> it is in the stack that T26 keeps clear of the car, the chips and the
+    buttons, and in a Daily run nothing uses it today.
+    Settled by lookup: does it touch recorded runs, scores, the seed or saved progress? -> no; the HUD only reads the effects.
+    Settled by lookup: which existing tests change? -> the T26 browser test gets the longer text. The unit tests of the HUD
+    collect nothing or have no animate, so they pass unchanged.
+    Settled by lookup: does it collide with open work? -> #409 (T59) edits another test in e2e/hud_phone.spec.ts, and #408 (T60)
+    shares no file. This task needs neither, and shares no file with NEONDRIFT-T61.
+    Not settled by lookup: whether 1.8 s is long enough to read at speed. Nothing was tried on a phone.

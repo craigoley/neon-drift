@@ -10,6 +10,7 @@ import type { GameState } from '../game/GameState';
 import { isSlalom, Phase } from '../game/GameState';
 import type { PowerupEffects } from '../game/Powerups';
 import { mph, usDistance } from '../utils/units';
+import { pickupHint } from './pickupHint';
 import {
   cssHex,
   CSS_PALETTE,
@@ -30,6 +31,7 @@ export interface BestDisplay {
 }
 
 export class HUD {
+  private readonly parent: HTMLElement;
   private readonly stats: HTMLElement;
   private readonly speedEl: HTMLElement;
   private readonly distEl: HTMLElement;
@@ -46,6 +48,8 @@ export class HUD {
   private readonly toast: HTMLElement;
   private readonly roadCue: HTMLElement;
   private roadCueAnimation?: Animation;
+  private readonly toldPickups = new Set<PowerupKind>();
+  private activePickupHint?: PowerupKind;
   /** Transient near-miss and Daily Slalom callout. */
   private readonly nearMiss: HTMLElement;
   private nearMissAnimation?: Animation;
@@ -56,6 +60,7 @@ export class HUD {
   private lastCombo = 1;
 
   constructor(parent: HTMLElement) {
+    this.parent = parent;
     const root = document.createElement('div');
     root.className = 'hud';
 
@@ -159,12 +164,19 @@ export class HUD {
   }
 
   showRoadCue(cue: 'heavy' | 'clear' | 'gate'): void {
-    this.roadCue.textContent = {
+    this.rememberFinishedPickupHint();
+    this.activePickupHint = undefined;
+    const text = {
       heavy: 'HEAVY TRAFFIC AHEAD',
       clear: 'CLEAR ROAD',
       gate: 'THREAD THE GAP',
     }[cue];
-    this.roadCue.style.color = cue === 'clear' ? '' : CSS_PALETTE.accent;
+    this.showCue(text, cue === 'clear' ? '' : CSS_PALETTE.accent, cue);
+  }
+
+  private showCue(text: string, color: string, cue: 'heavy' | 'clear' | 'gate' | 'pickup'): void {
+    this.roadCue.textContent = text;
+    this.roadCue.style.color = color;
     this.roadCue.dataset.cue = cue;
     if (typeof this.roadCue.animate !== 'function') return;
     this.roadCueAnimation?.cancel();
@@ -179,6 +191,34 @@ export class HUD {
     );
   }
 
+  private rememberFinishedPickupHint(): void {
+    if (this.activePickupHint !== undefined && this.roadCueAnimation?.playState === 'finished') {
+      this.toldPickups.add(this.activePickupHint);
+      this.activePickupHint = undefined;
+    }
+  }
+
+  private showPickupHint(effects: PowerupEffects, slalom: boolean): void {
+    if (this.roadCueAnimation?.playState === 'running' || typeof this.roadCue.animate !== 'function') return;
+
+    const active = {
+      [PowerupKind.Shield]: effects.shield,
+      [PowerupKind.SlowMo]: effects.slowMoCharges > 0,
+      [PowerupKind.ScoreBoost]: effects.scoreBoostTimer > 0,
+      [PowerupKind.Magnet]: effects.magnetTimer > 0,
+    };
+    for (const kind of POWERUP_ORDER) {
+      if (!active[kind] || this.toldPickups.has(kind)) continue;
+
+      const text = pickupHint(kind, slalom, this.parent.querySelector('button.touch-slowmo') !== null);
+      if (text === null) continue;
+
+      this.showCue(text, cssHex(POWERUP_DEFS[kind].color), 'pickup');
+      this.activePickupHint = kind;
+      break;
+    }
+  }
+
   sync(game: GameState, best: BestDisplay): void {
     // Show the stats bar only while playing (the shell overlays cover the menu /
     // crash states). The text is updated EVERY frame regardless of visibility so
@@ -190,11 +230,17 @@ export class HUD {
     this.powerups.style.display = playing ? 'flex' : 'none';
     this.objectives.style.display = playing && !game.mpRace ? 'flex' : 'none';
     this.roadCue.style.display = playing ? '' : 'none';
+    this.rememberFinishedPickupHint();
     if (!playing) {
       this.nearMissAnimation?.cancel();
       this.nearMissAnimation = undefined;
+    }
+    if (!playing || (game.mpRace && this.activePickupHint !== undefined)) {
       this.roadCueAnimation?.cancel();
       this.roadCueAnimation = undefined;
+      this.activePickupHint = undefined;
+    } else if (!game.mpRace) {
+      this.showPickupHint(game.powerups.effects, slalom);
     }
     // Lives row: slalom-only, shown while playing. Pips dim (`.lost`) as lives go.
     this.lives.style.display = playing && slalom ? 'flex' : 'none';

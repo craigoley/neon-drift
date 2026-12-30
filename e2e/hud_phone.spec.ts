@@ -80,7 +80,7 @@ for (const { width, height, touch } of MESSAGE_VIEWPORTS) {
         const copy = {
           '.hud-nearmiss': 'MISS · 2 LEFT',
           '.hud-toast': 'POWERUPS COLLECTED!',
-          '.hud-roadcue': 'HEAVY TRAFFIC AHEAD',
+          '.hud-roadcue': 'SHIELD · SURVIVES ONE HIT',
         };
         const lines = Object.entries(copy).map(([selector, text]) => {
           const line = document.querySelector<HTMLElement>(selector)!;

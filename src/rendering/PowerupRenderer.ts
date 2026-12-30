@@ -6,7 +6,7 @@
  * sized to the pool. Active pickups of a kind fill that mesh's instances; unused
  * slots collapse to zero scale. Pickups gently spin + bob for "collect me" juice.
  * The shield ring is a single torus that follows the car while a charge is held,
- * flashing brighter during the post-absorb invulnerability window.
+ * glowing brighter during the invulnerability window.
  *
  * Pickup colours are deliberately NOT the orange obstacle hue — they read as
  * GOOD, not threat (see POWERUP_COLORS).
@@ -50,11 +50,13 @@ export class PowerupRenderer {
 
   private readonly shieldRing: THREE.Mesh;
   private readonly shieldMat: THREE.MeshBasicMaterial;
+  private readonly lessMotion: MediaQueryList;
 
   /** Accumulated render time for spin/bob (visual only — not the sim clock). */
   private t = 0;
 
   constructor(scene: THREE.Scene) {
+    this.lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.meshes = {} as Record<PowerupKind, THREE.InstancedMesh>;
     for (const kind of POWERUP_ORDER) {
       const def = POWERUP_DEFS[kind];
@@ -119,6 +121,7 @@ export class PowerupRenderer {
   /** Show / pulse the protection ring around the car. */
   private syncShieldRing(powerups: PowerupState, vehicleLateral: number): void {
     const { shield, invulnTimer } = powerups.effects;
+    const lessMotion = this.lessMotion.matches;
     const show = shield || invulnTimer > 0;
     this.shieldRing.visible = show;
     if (!show) {
@@ -126,10 +129,10 @@ export class PowerupRenderer {
       return;
     }
     this.shieldRing.position.set(vehicleLateral, POWERUP_VIS.shieldRingY, 0);
-    // Steady glow while held; a fast bright flash during the i-frame window.
     this.shieldMat.opacity =
       invulnTimer > 0
-        ? POWERUP_VIS.shieldRingInvulnOpacity * (0.5 + 0.5 * Math.abs(Math.sin(this.t * POWERUP_VIS.shieldRingFlashRate)))
+        ? POWERUP_VIS.shieldRingInvulnOpacity *
+          (lessMotion ? 1 : 0.5 + 0.5 * Math.abs(Math.sin(this.t * POWERUP_VIS.shieldRingFlashRate)))
         : POWERUP_VIS.shieldRingOpacity;
   }
 }

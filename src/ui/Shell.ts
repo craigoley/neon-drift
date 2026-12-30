@@ -157,6 +157,8 @@ export interface ShellOptions {
   isTouch: boolean;
   /** Canonical game URL to share (no query/hash). */
   shareUrl: string;
+  /** Report whether the start screen is showing after a screen transition. */
+  onScreen?: (atStart: boolean) => void;
   /** A race against another person is on and the pause screen cannot stop it. */
   raceGoesOn?: () => boolean;
   /** Start a fresh run. */
@@ -527,6 +529,17 @@ export class Shell {
     this.go('pause');
   }
 
+  stepBack(): void {
+    if (this.externalMode || this.current === 'start') return;
+    if (this.current === null) {
+      this.requestPause();
+    } else if (this.current === 'pause' || this.current === 'crash') {
+      this.menu();
+    } else {
+      this.showStart();
+    }
+  }
+
   // --- routing ------------------------------------------------------------
 
   private go(screen: Screen): void {
@@ -583,6 +596,7 @@ export class Shell {
     } else if (prev === 'carpicker' && screen !== 'carpicker') {
       this.opts.onCarPickerExit();
     }
+    this.opts.onScreen?.(screen === 'start');
   }
 
   /** Wire the "more below" scroll cue on a screen that has an inner `.shell-scroll` container: update

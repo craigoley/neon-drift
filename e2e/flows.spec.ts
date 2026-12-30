@@ -148,6 +148,48 @@ test('menu round-trips through every panel without sticking; PLAY still works af
   expect(errors).toEqual([]);
 });
 
+test.describe('phone Back navigation', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('NEONDRIFT-T70 Back steps back through a run, Zen and the race screens', async ({ page }) => {
+    const errors = trackErrors(page);
+    await page.goto('/robots.txt');
+    await boot(page);
+    const gameUrl = page.url();
+    const start = page.locator('.shell-start');
+
+    await page.locator('.shell-missions-open').tap();
+    await expect(page.locator('.shell-missions')).toBeVisible();
+    await page.goBack();
+    await expect(start).toBeVisible();
+
+    await page.locator('.shell-play').tap();
+    await expect(page.getByRole('button', { name: 'deploy slow-mo' })).toBeVisible();
+    await page.goBack();
+    await expect(page.locator('.shell-pause')).toBeVisible();
+    await page.waitForFunction(() => history.state?.neonBack === true);
+    await page.goBack();
+    await expect(start).toBeVisible();
+
+    for (const [open, panel] of [
+      ['.shell-zen-open', '.zen-overlay'],
+      ['.shell-vscpu-open', '.bot-race-ui'],
+      ['.shell-mp-open', '.mp-race-ui'],
+    ]) {
+      await page.locator(open).tap();
+      await expect(page.locator(panel)).toBeVisible();
+      await page.goBack();
+      await expect(start).toBeVisible();
+      await expect(page.locator(panel)).toHaveCount(0);
+      await expect(page).toHaveURL(gameUrl);
+    }
+
+    await page.goBack();
+    await expect(page).toHaveURL('/robots.txt');
+    expect(errors).toEqual([]);
+  });
+});
+
 test('Esc pause → Esc resume returns to the SAME run (distance keeps climbing)', async ({ page }) => {
   const errors = trackErrors(page);
   await boot(page);

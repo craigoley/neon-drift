@@ -1,0 +1,94 @@
+- id: NEONDRIFT-T42
+  title: "sound: after a call, a locked screen or another app, the music and effects come back with the next tap, not silence until a reload"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule in the sound engine in src/audio, with its test in src/ui, the folder the audio tests are in (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/audio/AudioEngine.ts
+    - src/ui/__tests__/audio_wake.test.ts
+  design: |
+    When a player on an iPhone leaves the page or turns the screen off, Safari puts the audio context in the state
+    "interrupted", and the page has to resume it. The game never does. src/main.ts calls audio.resume() only from
+    listeners with `once: true`, which are used up by the first touch, and resume() acts only on the state 'suspended'.
+    The first touch has a gap too: pointerdown and touchstart from a finger do not unlock sound, pointerup and touchend do,
+    and the game listens only for the first two.
+    All of the change is in src/audio/AudioEngine.ts:
+    1. A private `wake()`: when the context exists and its state is not 'running', call ctx.resume() and ignore a
+       rejection, because the next tap tries again. Compare with 'running' only, so 'interrupted' and 'suspended' are both
+       covered. resume() calls wake() in place of its own 'suspended' check.
+    2. When resume() creates the context, it also adds listeners that stay for the life of the page and call wake(): on
+       window, with `{ capture: true, passive: true }`, for keydown, pointerdown, pointerup, touchend and click; and on
+       document for visibilitychange, only when the page is visible. They are added once. Importing the module still has
+       no side effect.
+    3. `started` becomes true only while the context is 'running'. src/main.ts already asks it before it plays or updates
+       the music. playZenNote and playZenMoment return early when it is false. The audio clock stands still during an
+       interruption, so without this every sound asked for in that time would play at once when the clock moves again.
+    When it leaves: nothing is shown on the screen. The listeners do nothing while the context is running.
+    NOT IN SCOPE: src/main.ts, the settings, a "tap for sound" text, and how any sound or the music is made.
+    src/ui/__tests__/audio_wake.test.ts (`// @vitest-environment jsdom`) stubs AudioContext with a class that has a
+    settable state and clock, counts resume() calls and records every start(). Give each test its own engine and remove the
+    listeners an earlier engine left (spy on addEventListener, or reset the page). It has these exact titles:
+    "NEONDRIFT-T42 a tap brings the sound back after the phone took it away" (start, set 'interrupted', send a pointerup:
+    resume ran and started is true again; then the same a second time, and once with 'suspended'),
+    "NEONDRIFT-T42 coming back to the page asks for the sound at once" (visibilitychange while visible asks, while hidden
+    does not),
+    "NEONDRIFT-T42 a first touch that cannot unlock the sound is followed by one that can" (resume() does nothing during
+    pointerdown and touchstart and works during touchend),
+    "NEONDRIFT-T42 sounds missed during an interruption do not all play later" (started is false, and playZenNote and
+    playZenMoment start nothing),
+    "NEONDRIFT-T42 sound that is off or paused stays silent after coming back" (setEnabled(false), then setMuted(true):
+    after a wake the master gain is still sent to 0),
+    "NEONDRIFT-T42 no sound starts before the first touch" (a new engine: visibilitychange makes no AudioContext).
+    INVARIANT silent-stays-silent: sound that is switched off or paused is not turned on by a tap.
+    INVARIANT waits-for-touch: no audio context is made before the player's first touch or key.
+    INVARIANT music-carries-on: after a long stop the music goes on from now and does not play all it missed.
+  acceptance:
+    - claim: "After the phone took the audio away, the next tap brings it back, as often as it happens."
+      proof: "unit test: NEONDRIFT-T42 a tap brings the sound back after the phone took it away"
+    - claim: "When the player comes back to the page, the game asks for the sound at once."
+      proof: "unit test: NEONDRIFT-T42 coming back to the page asks for the sound at once"
+    - claim: "A first touch whose start cannot unlock sound still gives sound when the finger lifts."
+      proof: "unit test: NEONDRIFT-T42 a first touch that cannot unlock the sound is followed by one that can"
+    - claim: "Sounds asked for during an interruption are dropped and do not all play when it ends."
+      proof: "unit test: NEONDRIFT-T42 sounds missed during an interruption do not all play later"
+    - claim: "The sound engine itself calls wake(), so the game needs no new call to get the sound back."
+      proof: "grep: this.wake( in src/audio/AudioEngine.ts"
+    - claim: "invariant:silent-stays-silent sound that is switched off or paused is still silent after coming back."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T42 sound that is off or paused stays silent after coming back"
+    - claim: "invariant:waits-for-touch no audio context is made before the first touch or key."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T42 no sound starts before the first touch"
+    - claim: "invariant:music-carries-on after a long stop the music still goes on from now."
+      kind: guard
+      proof: "unit test: carries on after a long stall instead of playing everything it missed"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard." The page is for "someone with a phone and two
+    minutes", who often leaves for another app. It also serves goal 8, that every moment has its own sound.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on an iPhone, after answering a message or locking the screen, the engine, the music and
+    every effect are back with the tap on RESUME. Today the rest of the visit can stay silent until the page is loaded again.
+    Settled by lookup: does the phone really stop the audio? -> yes; MDN says that in iOS Safari, when a user leaves the
+    page, switches tabs or turns off the screen, the state becomes "interrupted" and needs to be resumed
+    (https://developer.mozilla.org/en-US/docs/Web/API/BaseAudioContext/state). Not tried on a device here.
+    Settled by lookup: which touches may unlock sound? -> keydown, mousedown, pointerdown from a mouse, pointerup from a
+    finger and touchend; touchstart is not among them
+    (https://developer.mozilla.org/en-US/docs/Web/Security/User_activation).
+    Settled by lookup: does the game resume later? -> no; the three listeners in src/main.ts have `once: true`, resume()
+    has no other caller, and the visibilitychange listener only changes the mute.
+    Settled by lookup: does the game reach the new listeners? -> yes; resume() adds them, and src/main.ts already calls
+    audio.resume() at the first touch or key. The only new file is a test, so no new module needs a caller.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T36 fixed a mute that stayed on after another app,
+    which is a gain of 0 and not the state of the context. No shard names an interrupted context.
+    Settled by lookup: can a listener miss the tap? -> no; nothing in src/ stops an event from travelling, and the listeners
+    are on window in the capture phase.
+    Settled by lookup: does an existing test change? -> no; the Shell tests pass a stand-in for the engine, and
+    music.test.ts tests Music alone.
+    Settled by lookup: does it collide with open work? -> no; #383 and #386 edit src/net/, HUD.ts and style.css, and
+    NEONDRIFT-T43 edits src/net/ and src/main.ts.

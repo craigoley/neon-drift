@@ -178,6 +178,16 @@ it('NEONDRIFT-T38 a 2P race goes on after a burst of lost messages', () => {
 // The full course steps four real GameStates, so allow more wall time on shared CI workers.
 it('NEONDRIFT-T38 two phones with different screens finish the same race', { timeout: 20_000 }, () => {
   const { host, join, advance } = pair(120, 60);
+  // A steady refresh-rate mismatch used to queue seconds of stale steering on the host.
+  advance(10 * CLOCK_HZ);
+  const { vehicle, seed, distance } = host.game;
+  const steer = vehicle.lateral > roadCenterAt(seed, distance) ? -1 : 1;
+  host.intent.steer = steer;
+  advance(CLOCK_HZ / 5); // Allow 200 ms for both copies of the host's car to turn.
+  expect(vehicle.lateralVel * steer, 'the 120 Hz driver sees the turn').toBeGreaterThan(0);
+  expect(join.race.remoteGame!.vehicle.lateralVel * steer, 'the 60 Hz opponent sees the same turn').toBeGreaterThan(0);
+  host.intent.steer = 0;
+
   for (let second = 0; second < 240 && !(host.view?.finished && join.view?.finished); second++) {
     advance(CLOCK_HZ);
   }

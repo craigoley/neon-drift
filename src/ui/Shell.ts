@@ -1077,6 +1077,7 @@ export class Shell {
       `<h3 class="shell-store-heading">CARS</h3>` +
       `<div class="shell-store-cars shell-store-list"></div>` +
       `<h3 class="shell-store-heading">COSMETICS</h3>` +
+      `<p class="shell-store-try">${this.opts.isTouch ? 'tap' : 'point at'} one to see it on your car</p>` +
       `<div class="shell-store-cosmetics shell-store-list"></div>` +
       `<button class="shell-btn shell-btn--ghost shell-close-store" type="button">DONE</button>` +
       `</div>` +
@@ -1098,8 +1099,8 @@ export class Shell {
     s.querySelector('.shell-store-cars')!.addEventListener('click', onClick);
     const cosmeticsEl = s.querySelector('.shell-store-cosmetics')!;
     cosmeticsEl.addEventListener('click', onClick);
-    // LIVE PREVIEW (PR3a): hovering/focusing a cosmetic row previews it on the car;
-    // leaving reverts to the actually-equipped item (no commit). Pointer + keyboard.
+    // Tapping, hovering, or focusing a cosmetic row previews it on the car.
+    // Leaving reverts to the equipped item.
     const preview = (e: Event) => {
       const row = (e.target as HTMLElement).closest('.shell-store-row[data-cos-slot]') as HTMLElement | null;
       if (!row) return;
@@ -1110,6 +1111,7 @@ export class Shell {
       if (!row) return;
       this.opts.store?.previewCosmetic(row.dataset.cosSlot ?? '', null); // back to equipped
     };
+    cosmeticsEl.addEventListener('click', preview);
     cosmeticsEl.addEventListener('mouseover', preview);
     cosmeticsEl.addEventListener('mouseout', unpreview);
     cosmeticsEl.addEventListener('focusin', preview);

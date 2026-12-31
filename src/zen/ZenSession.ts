@@ -283,7 +283,7 @@ export class ZenSession {
     hint.style.cssText = 'color:#e9d5ff;opacity:0.7;font-size:13px;';
     hint.textContent = opts.isTouch
       ? 'drag to steer · hold GAS to cruise'
-      : '← → / A D to steer · ↑ ↓ to accelerate · drift around';
+      : '← → / A D to steer · ↑ ↓ to accelerate · Esc to leave';
     hintBox.appendChild(hint);
 
     // DISCOVERY nudge (FTUE, audit #174): controls alone don't tell a new player there's anything OUT

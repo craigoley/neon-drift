@@ -34,3 +34,11 @@ export function watchBack(target: Window, stepBack: () => void): (atStart: boole
     hasEntry = true;
   };
 }
+
+export function watchEsc(target: Window, isOutside: () => boolean, stepBack: () => void): void {
+  target.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || event.repeat || event.isComposing || !isOutside()) return;
+    event.preventDefault();
+    stepBack();
+  });
+}

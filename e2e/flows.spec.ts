@@ -190,6 +190,43 @@ test.describe('phone Back navigation', () => {
   });
 });
 
+test('NEONDRIFT-T88 Esc leaves Zen and the race lobbies', async ({ page }) => {
+  test.slow(); // Loading Zen and opening all three panels can be slow with software rendering.
+  const errors = trackErrors(page);
+  await boot(page);
+  const start = page.locator('.shell-start');
+  const pause = page.locator('.shell-pause');
+
+  for (const [open, panelSelector] of [
+    ['.shell-zen-open', '.zen-overlay'],
+    ['.shell-vscpu-open', '.bot-race-ui'],
+    ['.shell-mp-open', '.mp-race-ui'],
+  ]) {
+    const panel = page.locator(panelSelector);
+    await page.locator(open).click();
+    // Zen loads its module on first entry.
+    await expect(panel).toBeVisible({ timeout: 15_000 });
+    if (panelSelector === '.zen-overlay') {
+      await expect(panel.getByText('Esc to leave')).toBeVisible();
+    } else if (panelSelector === '.mp-race-ui') {
+      const code = panel.getByPlaceholder('CODE');
+      await code.focus();
+      await expect(code).toBeFocused();
+    }
+
+    await page.keyboard.press('Escape');
+    await expect(start).toBeVisible();
+    await expect(panel).toHaveCount(0);
+    await expect(pause).toBeHidden();
+  }
+
+  await page.locator('.shell-play').click();
+  await expect(page.locator('body')).toHaveClass(/\bplaying\b/);
+  await page.keyboard.press('Escape');
+  await expect(pause).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('Esc pause → Esc resume returns to the SAME run (distance keeps climbing)', async ({ page }) => {
   const errors = trackErrors(page);
   await boot(page);

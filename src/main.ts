@@ -679,6 +679,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
 });
 applyCosmetics(); // apply any persisted equipped cosmetics from the first frame
 shell.showStart();
+document.getElementById('start-status')?.remove();
 
 const invitedCode = inviteCode(window.location.search);
 if (invitedCode) {

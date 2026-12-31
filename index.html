@@ -67,6 +67,18 @@
   </head>
   <body>
     <div id="app">
+      <p id="start-status" role="status" hidden style="
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        margin: 0;
+        padding: 24px;
+        align-content: center;
+        text-align: center;
+        color: #f2e9ff;
+        background: #1a0033;
+        font: 18px/1.5 system-ui, sans-serif;
+      "></p>
       <!-- Bot / crawler / no-JS readable description (the WebGL canvas is otherwise opaque to them).
            Renders only when scripting is disabled — zero interference with the running game. -->
       <noscript>
@@ -78,6 +90,30 @@
         <p>Enable JavaScript to play in your browser.</p>
       </noscript>
     </div>
+    <!-- The page needs this before the game script and its styles can load. -->
+    <script>
+      (() => {
+        const status = document.getElementById('start-status');
+        status.textContent = 'Loading Neon Drift…';
+        status.hidden = false;
+
+        let failed = false;
+        window.addEventListener('error', (event) => {
+          const scriptFailed = event.target instanceof HTMLScriptElement;
+          const uncaught = event.target === window && event instanceof ErrorEvent;
+          if ((!scriptFailed && !uncaught) || failed || !status.isConnected) return;
+          failed = true;
+
+          status.textContent = "Neon Drift couldn't start. Check your connection, then reload the page. If that doesn't help, update your browser.";
+          const reload = document.createElement('button');
+          reload.type = 'button';
+          reload.textContent = 'RELOAD';
+          reload.style.cssText = 'display: block; min-height: 48px; margin: 16px auto 0; padding: 0 24px; font: inherit';
+          reload.addEventListener('click', () => location.reload());
+          status.append(reload);
+        }, true);
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

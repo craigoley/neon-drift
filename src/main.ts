@@ -665,6 +665,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
   // keyed on the player's LOCAL date; history is the rolling 7-day window.
   daily: {
     today: () => daily.today(dailyDateKey(new Date())),
+    streak: () => daily.streak(dailyDateKey(new Date())),
     history: () => daily.history(),
   },
 });

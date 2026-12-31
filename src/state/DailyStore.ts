@@ -90,6 +90,12 @@ export class DailyStore {
     return this.data.history.find((e) => e.dateKey === dateKey) ?? null;
   }
 
+  /** The saved streak still stands on the last played day and the day after. */
+  streak(dateKey: number): number {
+    const { streak, streakDateKey } = this.data;
+    return streakDateKey === dateKey || isConsecutiveDay(streakDateKey, dateKey) ? streak : 0;
+  }
+
   /** The rolling history, most-recent day first (defensive copy). */
   history(): DailyEntry[] {
     return this.data.history.map((e) => ({ ...e }));

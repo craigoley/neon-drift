@@ -20,6 +20,7 @@ import { carById, CARS, carStats, cssHex, handlingFor, SCORING, SLALOM, UI } fro
 import { usDistance } from '../utils/units';
 import { crashLineClass } from './crashLines';
 import { share } from './share';
+import { streakLine } from './streakLine';
 
 type Screen =
   | 'start'
@@ -149,6 +150,7 @@ export interface MissionsPanel {
 export interface DailyPanel {
   /** Today's record on today's seed, or null if not played yet today. */
   today: () => DailyEntry | null;
+  streak?: () => number;
   /** Rolling 7-day history, most-recent day first. */
   history: () => DailyEntry[];
 }
@@ -259,6 +261,7 @@ export class Shell {
   private readonly leaderboardListEl: HTMLElement;
   private readonly leaderboardCarsEl: HTMLElement;
   private readonly dailyTodayEl: HTMLElement;
+  private readonly dailyStreakEl: HTMLElement;
   private readonly dailyHistoryEl: HTMLElement;
   private readonly carNameEl: HTMLElement;
   private readonly carTaglineEl: HTMLElement;
@@ -334,6 +337,7 @@ export class Shell {
     this.leaderboardListEl = this.leaderboardScreen.querySelector('.shell-lb-list')!;
     this.leaderboardCarsEl = this.leaderboardScreen.querySelector('.shell-lb-cars')!;
     this.dailyTodayEl = this.dailyScreen.querySelector('.shell-daily-today')!;
+    this.dailyStreakEl = this.dailyScreen.querySelector('.shell-daily-streak')!;
     this.dailyHistoryEl = this.dailyScreen.querySelector('.shell-daily-history')!;
     this.carNameEl = this.carScreen.querySelector('.shell-car-name')!;
     this.carTaglineEl = this.carScreen.querySelector('.shell-car-tagline')!;
@@ -1279,6 +1283,7 @@ export class Shell {
       `<p class="shell-daily-sub">The same road all day · chase your own best</p>` +
       `<button class="shell-btn shell-play-daily" type="button">PLAY TODAY'S CHALLENGE</button>` +
       `<p class="shell-daily-today"></p>` +
+      `<p class="shell-daily-streak"></p>` +
       `<h3 class="shell-lb-heading">LAST 7 DAYS</h3>` +
       `<div class="shell-daily-history"></div>` +
       `<button class="shell-btn shell-btn--ghost shell-close-daily" type="button">DONE</button>`;
@@ -1299,6 +1304,10 @@ export class Shell {
         ? `TODAY: ${fmtNum(today.bestScore)} · ${usDistance(today.bestDistance)} · ${today.runs} run${today.runs === 1 ? '' : 's'}`
         : 'TODAY: not played yet';
 
+    const streak = streakLine(d.streak?.() ?? 0, (today?.runs ?? 0) > 0);
+    this.dailyStreakEl.textContent = streak;
+    this.dailyStreakEl.style.display = streak ? '' : 'none';
+
     const history = d.history();
     this.dailyHistoryEl.innerHTML =
       history.length === 0
@@ -1318,17 +1327,16 @@ export class Shell {
 
   // --- crash screen -------------------------------------------------------
 
-  /** Game-over placement callout. For a DAILY run (OPP-09): a daily badge (new
-   *  daily best, else the replay count). Otherwise the OPP-15 board placement +
+  /** Game-over placement callout. For a DAILY run (OPP-09): the daily badge and
+   *  streak goal. Otherwise the OPP-15 board placement +
    *  nearest higher score to chase. Lines hide when nothing's earned. The two
    *  paths are mutually exclusive — daily + main board never mix. */
   private renderPlacement(placement: RunPlacement | null, daily: DailyResult | null = null): void {
     let badge = '';
     let target = '';
     if (daily) {
-      // DAILY run: celebrate a new best on today's seed, else show the run count
-      // (the "today <best>" line below is the score to chase — no board target).
       badge = daily.isBest ? 'DAILY BEST!' : `DAILY · RUN #${daily.runs}`;
+      target = streakLine(daily.streak, true);
     } else if (placement) {
       if (placement.rank === 1) {
         badge = 'NEW BEST!'; // #1 implies the car best too — keep it to one punch

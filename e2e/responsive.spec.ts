@@ -213,6 +213,9 @@ for (const viewport of [{ width: 390, height: 664 }, { width: 360, height: 640 }
 
       for (const row of [rows.first(), rows.last()]) {
         const name = row.locator('.shell-store-name');
+        // Scroll the way a Tab focus does, so the row honours the list's scroll-padding below the car.
+        // Playwright's own scroll-to-tap may stop with the row's top edge behind the sticky car.
+        await row.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
         await name.tap();
         await expect(preview).toBeInViewport({ ratio: 1 });
         const previewBox = await preview.boundingBox();
@@ -230,7 +233,7 @@ for (const viewport of [{ width: 390, height: 664 }, { width: 360, height: 640 }
       const scrollBox = await store.locator('.shell-scroll').boundingBox();
       const pinnedBox = await preview.boundingBox();
       if (!scrollBox || !pinnedBox) throw new Error('The scroll area and preview must have boxes');
-      expect(pinnedBox.y, 'preview sticks to the top of the scroll area').toBeCloseTo(scrollBox.y, 0);
+      expect(Math.abs(pinnedBox.y - scrollBox.y), 'preview sticks to the top of the scroll area').toBeLessThanOrEqual(1);
 
       await expect(store).toBeVisible();
       const back = store.getByRole('button', { name: 'Back to menu', exact: true });

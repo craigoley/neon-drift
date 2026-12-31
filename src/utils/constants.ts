@@ -446,6 +446,13 @@ export const RACE_START = {
   gridFadeDistance: 150,
 } as const;
 
+export const RIVAL_FADE = {
+  /** Rival opacity when the two cars' hulls touch or overlap. */
+  minOpacity: 0.25,
+  /** Clearance in world units at which the rival becomes fully opaque. */
+  clearance: 1.5,
+} as const;
+
 /** Finish-line visual tuning (render-only — the actual finish is decided in MpRace). */
 export const FINISH_LINE_VIS = {
   barHeight: 0.4,

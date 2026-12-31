@@ -8,7 +8,7 @@
  */
 
 import { finishProgress, type RaceResult } from './raceLogic';
-import { CSS_PALETTE, MP_RACE } from '../utils/constants';
+import { CSS_PALETTE, MP_RACE, UI } from '../utils/constants';
 import { usDistance } from '../utils/units';
 
 /** The per-tick snapshot the HUD renders (mode-agnostic: MP and bot both produce it). */
@@ -248,6 +248,7 @@ export class RaceHud {
     this.cardCredits.textContent = '';
     this.hud.style.display = 'none';
     this.bar.style.display = 'none';
+    this.card.style.setProperty('--crash-reveal', v.disconnected ? '0ms' : `${UI.crashRevealMs}ms`);
     this.card.style.display = 'flex';
     if (v.disconnected) {
       if (this.rematchButton) this.rematchButton.hidden = true;

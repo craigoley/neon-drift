@@ -930,7 +930,8 @@ body,
   box-shadow: 0 0 10px #00ffff;
 }
 
-.shell-crash {
+.shell-crash,
+.race-result {
   animation: wipeout-in var(--crash-reveal, 0ms) linear;
 }
 

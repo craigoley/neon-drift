@@ -372,6 +372,10 @@ const endRace = (view: RaceView, showCredits: RaceHud['showCredits']): void => {
   const earned = view.result === 'win' ? CREDITS.raceWin : CREDITS.raceConsolation;
   showCredits(earned, progress.addCredits(earned));
   playRaceEnd(view);
+  // Give the win glow precedence over any pickup glow from the final tick.
+  queueMicrotask(() => {
+    if (raceFanfare(view.result, view.disconnected) === 'win') screenFx.pulsePickup(CSS_PALETTE.ahead);
+  });
 };
 
 const liveRaceOn = (): boolean => mpRace !== null && mpRace.isRacing;
@@ -498,7 +502,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
       onRacing: (race) => {
         raceResultOpen = false;
         shell.hide(); // the picker was an external menu — NOW enter real play mode (body.playing on)
-        botRace = race;
+        botRace = race; audio.setMuted(document.hidden);
         rivalRenderer.applyCar(carById(race.rivalCarId));
         rivalRenderer.setVisible(true);
       },

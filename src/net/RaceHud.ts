@@ -25,10 +25,12 @@ export interface RaceView {
   localLeads: boolean;
   /** Race over. */
   finished: boolean;
-  /** This player's result once finished, else null. */
+  /** This player's result, or null while racing or after a void. */
   result: RaceResult | null;
   /** True if the race ended because the opponent disconnected (MP only). */
   disconnected: boolean;
+  /** True if the two players' races diverged (MP only). */
+  voided?: boolean;
 }
 
 const AHEAD = CSS_PALETTE.ahead;
@@ -248,7 +250,7 @@ export class RaceHud {
     this.cardCredits.textContent = '';
     this.hud.style.display = 'none';
     this.bar.style.display = 'none';
-    this.card.style.setProperty('--crash-reveal', v.disconnected ? '0ms' : `${UI.crashRevealMs}ms`);
+    this.card.style.setProperty('--crash-reveal', v.disconnected || v.voided ? '0ms' : `${UI.crashRevealMs}ms`);
     this.card.style.display = 'flex';
     if (v.disconnected) {
       if (this.rematchButton) this.rematchButton.hidden = true;
@@ -256,6 +258,10 @@ export class RaceHud {
       this.cardTitle.textContent = 'YOU WIN';
       this.cardTitle.style.color = AHEAD;
       this.cardSub.textContent = 'opponent disconnected — win by default';
+    } else if (v.voided) {
+      this.cardTitle.textContent = 'RACE STOPPED';
+      this.cardTitle.style.color = YOU;
+      this.cardSub.textContent = 'Your two phones no longer showed the same race. Try REMATCH. If it stops again, reload the game on both.';
     } else if (v.result === 'win') {
       this.cardTitle.textContent = 'YOU WIN';
       this.cardTitle.style.color = AHEAD;
@@ -266,7 +272,7 @@ export class RaceHud {
       this.cardSub.textContent = 'rival reached the finish first';
     } else {
       this.cardTitle.textContent = 'DRAW';
-      this.cardTitle.style.color = '#00ffff';
+      this.cardTitle.style.color = YOU;
       this.cardSub.textContent = 'a dead heat';
     }
   }

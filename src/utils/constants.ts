@@ -3240,6 +3240,8 @@ export const NET = {
   lockstepDelay: 4,
   lockstepRedundancy: 8,
   desyncCheckFrames: 30,
+  /** Largest checksum float delta that can pass without stopping a race. */
+  desyncVoidDelta: 0.01,
   /** Maximum local input lead in simulation frames (200 ms at 60 Hz). */
   maxInputLead: 12,
   /** Recent inputs to resend when blocked or finished. Covers both peers' maximum lead. */

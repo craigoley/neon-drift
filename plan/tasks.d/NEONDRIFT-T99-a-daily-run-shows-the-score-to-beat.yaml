@@ -1,0 +1,93 @@
+- id: NEONDRIFT-T99
+  title: "A Daily run shows today's best score while the player drives"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one reading that the HUD, src/main.ts and a browser check must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/HUD.ts
+    - src/main.ts
+    - src/style.css
+    - src/rendering/__tests__/hud_daily_best.test.ts
+    - e2e/hud_phone.spec.ts
+  design: |
+    The Daily screen says "chase your own best". A Classic run shows "best 12000" at the end of the stats bar. In a Daily run that
+    place is empty, so the player drives without the number to beat, and NEW BEST! comes as a surprise.
+    1. src/rendering/HUD.ts, sync(), in the branch for a Daily run:
+       `this.bestEl.textContent = best.score > 0 ? `today ${Math.round(best.score)}` : '';`. "today" is the word that WIPEOUT uses for
+       the same number. Correct the comment above, which says that the daily best lives only on the Daily screen, and say in the
+       doc comment of BestDisplay that a Daily run gets today's best.
+    2. src/main.ts:
+       a. Beside `let dailyBest = 0;` add `const dailyTarget = { distance: 0, score: 0 }; // what the Daily HUD shows`. One object
+          serves every frame, so nothing is allocated in the loop.
+       b. In onPlayDaily, right after dailyBest is set: `dailyTarget.score = dailyBest;`.
+       c. The call near the end of frame() becomes `hud.sync(game, isSlalom(game) ? dailyTarget : leaderboard.bestRun());`.
+    The number is read once, when the run starts, like the one that NEW BEST! is measured against. So both agree, and PLAY AGAIN
+    reads the new one. It stays when the player passes it, as "best" does in Classic.
+    3. src/style.css: change it only if the new browser test finds the number on top of something. Then move .hud-messages down
+       inside the rule for narrow and short screens, by no more than the overlap.
+    When it leaves: with the stats bar, on WIPEOUT, on a pause and on the menu. The next Classic run writes its own "best" there, and
+    a race too. The first Daily run of a day shows nothing in that place, as today. Nothing moves or blinks.
+    NOT IN SCOPE: the gap to the best, a change of color when it is passed, NEW BEST! and its sound, the rival ghost, the Daily
+    screen, WIPEOUT, what is saved, what the readout says in a race, a Daily run that goes on past midnight, src/ui/Shell.ts
+    (NEONDRIFT-T98 edits it) and anything in src/game/ or src/state/.
+    src/rendering/__tests__/hud_daily_best.test.ts (jsdom; start runs as hud_objectives.test.ts does and read .hud-best), exact titles:
+    "NEONDRIFT-T99 a Daily run shows today's best score" (6400.4 reads "today 6400", also right after a Classic run, and it stays
+    when slalomScore.score is higher),
+    "NEONDRIFT-T99 the first Daily run of a day shows no best" (a best of 0 gives an empty text),
+    "NEONDRIFT-T99 a Classic run still shows the best Classic score" ("best 12000", also right after a Daily run).
+    e2e/hud_phone.spec.ts:
+    a. The last entry of LONG_VALUES becomes 'today 123456', the longer of the two texts. The test of T6 measures it in a Daily run.
+    b. A new test "NEONDRIFT-T99 today's best is on the screen and covers nothing" at 360 by 640 and 844 by 390 with touch. An init
+       script saves a Daily record for the day of the page with a bestScore of 123456 (DAILY_STORAGE_KEY, the entry as in
+       responsive.spec.ts, the dateKey from the page's own date). Start the Daily. .hud-best reads "today 123456" and is inside the
+       screen. In one evaluate show all four powerup chips and compare the boxes: it lies over no chip, no life, no other reading
+       and not over the pause button.
+    INVARIANT first-daily-kept: the first Daily run of a day shows no best.
+    INVARIANT classic-best-kept: a Classic run still shows the best Classic score.
+    INVARIANT daily-new-best-kept: NEW BEST! in a Daily run is still measured against today's best.
+  acceptance:
+    - claim: "A Daily run shows today's best score at the end of the stats bar."
+      proof: "unit test: NEONDRIFT-T99 a Daily run shows today's best score"
+    - claim: "The game hands today's best to the HUD in a Daily run."
+      proof: "grep: dailyTarget : leaderboard.bestRun() in src/main.ts"
+    - claim: "The number is the best of the day on which the run started."
+      proof: "grep: dailyTarget.score = dailyBest in src/main.ts"
+    - claim: "A browser test reads the number on two phone sizes and finds that it covers nothing."
+      proof: "grep: NEONDRIFT-T99 today's best is on the screen and covers nothing in e2e/hud_phone.spec.ts"
+    - claim: "invariant:first-daily-kept the first Daily run of a day shows no best."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T99 the first Daily run of a day shows no best"
+    - claim: "invariant:classic-best-kept a Classic run still shows the best Classic score."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T99 a Classic run still shows the best Classic score"
+    - claim: "invariant:daily-new-best-kept NEW BEST! in a Daily run is still measured against today's best."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T32 a Daily run is measured against today's Daily best"
+  rationale: |
+    Roadmap goal 6 (decided): "A clear next goal." The goal of a second Daily run is today's own best. WIPEOUT and the Daily screen
+    name it, and the run itself, where it counts, doesn't.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: from the second Daily run of a day on, "today 6400" stands beside CLEAN x3 while they drive. They see
+    how close the run is and whether it is worth a risk at the next gate.
+    Settled by lookup: is this already filed or built? -> no; T32 added NEW BEST! to the Daily and noted that its HUD shows no best.
+    T7, T60 and T72 changed its goals, its milestones and its streak.
+    Settled by lookup: is the empty place a ruling? -> no; it is a comment in sync() in src/rendering/HUD.ts, "the daily best lives on
+    the daily screen". Neither the roadmap nor a shard asks for it.
+    Settled by lookup: where is the number? -> src/main.ts reads it into dailyBest in onPlayDaily for every Daily run, PLAY AGAIN
+    included, and measures NEW BEST! against it.
+    Settled by lookup: is there room on a phone? -> yes, by the T6 test in e2e/hud_phone.spec.ts, which writes "best 123456" into this
+    place in a Daily run at 320, 360 and 390 px and finds it inside the screen and clear of the pause button. The bar wraps to a
+    second row there, as a long Classic run does. The new test checks the chips below it.
+    Settled by lookup: which existing tests change? -> only LONG_VALUES in e2e/hud_phone.spec.ts. Each unit test that syncs a Daily
+    run passes a best of 0, so its text stays empty. No test reads .hud-best.
+    Settled by lookup: does it touch scoring, saved progress, the seed or recorded runs? -> no; it shows a number that is there.
+    Settled by lookup: is a goal before 6 open? -> goal 1 has NEONDRIFT-T98. Goals 2 to 5 showed no gap that needs a task of its own.
+    Settled by lookup: does it collide with open work? -> #445 (T91) edits the STORE rules in src/style.css. This task touches that
+    file only if a test asks for it, in another rule. It shares no file with NEONDRIFT-T98.
+    Not settled by lookup: whether players look at the number at speed. Nothing was tried on a phone.

@@ -388,9 +388,8 @@ body,
     0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-/* How-to-earn hint under the store balance (audit #191, F5) — quiet, so it informs
-   without competing with the balance or the row prices. */
-.shell-store-earn {
+.shell-store-earn,
+.shell-store-try {
   margin: 0 0 2px;
   font-size: clamp(11px, 2.6vw, 13px);
   letter-spacing: 0.04em;
@@ -400,9 +399,14 @@ body,
 
 /* PROG-1 PR2 STORE screen. */
 .shell-store-preview {
-  width: min(280px, 70vw);
+  position: sticky;
+  top: -58px; /* Offset the scroll container's top padding. */
+  z-index: 1;
+  flex: none;
+  width: 100%;
   height: clamp(120px, 26vh, 200px);
-  margin: 2px 0 4px;
+  margin: 0;
+  background: #1a0033;
 }
 .shell-store-preview canvas {
   width: 100%;
@@ -604,6 +608,9 @@ body,
   padding: 58px 6px max(14px, env(safe-area-inset-bottom));
   scrollbar-width: thin;
   scrollbar-color: #00ffff rgba(0, 255, 255, 0.12);
+}
+.shell-store .shell-scroll {
+  scroll-padding-top: calc(clamp(120px, 26vh, 200px) + 8px);
 }
 .shell-scroll::-webkit-scrollbar {
   width: 9px;

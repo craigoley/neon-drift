@@ -193,6 +193,54 @@ for (const viewport of [{ width: 844, height: 390 }, { width: 667, height: 375 }
   });
 }
 
+for (const viewport of [{ width: 390, height: 664 }, { width: 360, height: 640 }, { width: 844, height: 390 }]) {
+  test.describe(`${viewport.width}×${viewport.height} touch`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test('NEONDRIFT-T91 the car stays in view while a color is tried on it', async ({ page }) => {
+      await boot(page);
+      await page.evaluate(() => {
+        window.requestAnimationFrame = () => 0;
+      });
+
+      const start = page.locator('.shell-start');
+      await start.locator('.shell-store-open').tap();
+      const store = page.locator('.shell-store');
+      await expect(store.locator('.shell-store-try')).toHaveText('tap one to see it on your car');
+      const preview = store.locator('.shell-store-preview');
+      await expect(preview.locator('canvas')).toBeVisible();
+      const rows = store.locator('.shell-store-cosmetics .shell-store-row');
+
+      for (const row of [rows.first(), rows.last()]) {
+        const name = row.locator('.shell-store-name');
+        await name.tap();
+        await expect(preview).toBeInViewport({ ratio: 1 });
+        const previewBox = await preview.boundingBox();
+        const rowBox = await row.boundingBox();
+        if (!previewBox || !rowBox) throw new Error('The preview and cosmetic row must have boxes');
+        expect(rowBox.y, 'cosmetic row starts below the preview').toBeGreaterThanOrEqual(previewBox.y + previewBox.height);
+        const nameHitsRow = await name.evaluate((element) => {
+          const { x, y, width, height } = element.getBoundingClientRect();
+          const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+          return element.closest('.shell-store-row')?.contains(hit);
+        });
+        expect(nameHitsRow, 'the middle of the name can be tapped').toBe(true);
+      }
+
+      const scrollBox = await store.locator('.shell-scroll').boundingBox();
+      const pinnedBox = await preview.boundingBox();
+      if (!scrollBox || !pinnedBox) throw new Error('The scroll area and preview must have boxes');
+      expect(pinnedBox.y, 'preview sticks to the top of the scroll area').toBeCloseTo(scrollBox.y, 0);
+
+      await expect(store).toBeVisible();
+      const back = store.getByRole('button', { name: 'Back to menu', exact: true });
+      await expect(back).toBeInViewport({ ratio: 1 });
+      await back.tap();
+      await expect(start).toBeVisible();
+    });
+  });
+}
+
 for (const viewport of [{ width: 360, height: 640 }, { width: 844, height: 390 }, { width: 667, height: 375 }]) {
   test.describe(`${viewport.width}×${viewport.height} touch`, () => {
     test.use({ viewport, hasTouch: true, isMobile: true });

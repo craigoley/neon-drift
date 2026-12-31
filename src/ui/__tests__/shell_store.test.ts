@@ -19,7 +19,7 @@ interface StoreCalls {
   previewExit: number;
 }
 
-function makeShell() {
+function makeShell(isTouch = false) {
   const parent = document.createElement('div');
   const audio = { setEnabled() {}, setMuted() {} } as unknown as AudioEngine;
   const calls: StoreCalls = { previewCosmetic: [], buyCosmetic: [], equip: [], previewEnter: 0, previewExit: 0 };
@@ -39,7 +39,7 @@ function makeShell() {
     previewCosmetic: (slot, id) => void calls.previewCosmetic.push([slot, id]),
   };
   const shell = new Shell(parent, new SettingsStore(null), new LeaderboardStore(null), audio, {
-    isTouch: false,
+    isTouch,
     shareUrl: 'https://neon.example/',
     onPlay: () => {},
     onPause: () => {},
@@ -122,5 +122,49 @@ describe('Store preview — only a click commits', () => {
     expect(calls.equip).toEqual([['trail', 'trail-magenta']]);
     (parent.querySelector('.shell-store-cosmetics button[data-action="buy-cosmetic"]') as HTMLButtonElement).click();
     expect(calls.buyCosmetic).toEqual(['glow-gold']);
+  });
+});
+
+describe('Store cosmetic try-on', () => {
+  it('NEONDRIFT-T91 a tap on a row shows its color on the car', () => {
+    const { parent, calls } = makeShell(true);
+    openStore(parent);
+
+    row(parent, 'glow-gold').querySelector<HTMLElement>('.shell-store-name')!.click();
+    row(parent, 'trail-magenta').querySelector<HTMLElement>('.shell-store-name')!.click();
+
+    expect(calls.previewCosmetic).toEqual([['glow', 'glow-gold'], ['trail', 'trail-magenta']]);
+  });
+
+  it('NEONDRIFT-T91 the store says how to try a color, by touch and by mouse', () => {
+    const touch = makeShell(true);
+    const mouse = makeShell();
+    openStore(touch.parent);
+    openStore(mouse.parent);
+
+    expect(touch.parent.querySelector('.shell-store-try')?.textContent).toBe('tap one to see it on your car');
+    expect(mouse.parent.querySelector('.shell-store-try')?.textContent).toBe('point at one to see it on your car');
+  });
+
+  it('NEONDRIFT-T91 a tap beside the button buys and equips nothing', () => {
+    const { parent, calls } = makeShell(true);
+    openStore(parent);
+
+    row(parent, 'glow-gold').querySelector<HTMLElement>('.shell-store-name')!.click();
+    row(parent, 'trail-magenta').querySelector<HTMLElement>('.shell-store-name')!.click();
+
+    expect(calls.buyCosmetic).toEqual([]);
+    expect(calls.equip).toEqual([]);
+  });
+
+  it('NEONDRIFT-T91 a row that the pointer leaves gives the car its own color back', () => {
+    const { parent, calls } = makeShell();
+    openStore(parent);
+
+    const goldGlow = row(parent, 'glow-gold');
+    goldGlow.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(calls.previewCosmetic.at(-1)).toEqual(['glow', 'glow-gold']);
+    goldGlow.dispatchEvent(new MouseEvent('mouseout', { bubbles: true }));
+    expect(calls.previewCosmetic.at(-1)).toEqual(['glow', null]);
   });
 });

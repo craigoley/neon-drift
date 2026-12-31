@@ -1,16 +1,18 @@
 /**
- * Full-screen DOM effects layer: a near-miss screen-edge glow pulse and a crash
- * flash. Pure DOM (no three). Driven by the main loop; owns no game state.
+ * Full-screen DOM effects: slow-mo glow, near-miss and pickup pulses, and crash
+ * flash. Driven by the main loop; owns no game state.
  */
 
-import { JUICE } from '../utils/constants';
-import { fxOpacity } from './fxOpacity';
+import { cssHex, JUICE, POWERUP_DEFS } from '../utils/constants';
+import { fxOpacity, slowMoGlow } from './fxOpacity';
 
 export class ScreenFx {
+  private readonly slowMo: HTMLElement;
   private readonly edge: HTMLElement;
   private readonly flash: HTMLElement;
   private readonly pickup: HTMLElement;
   private readonly lessMotion: MediaQueryList;
+  private slowMoOpacity = 0;
   private edgeTimer = 0;
   /** Peak opacity (0..1) of the current edge pulse — scaled by near-miss tier. */
   private edgePeak = 1;
@@ -19,13 +21,23 @@ export class ScreenFx {
 
   constructor(parent: HTMLElement) {
     this.lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.slowMo = document.createElement('div');
+    this.slowMo.className = 'fx-slowmo';
+    this.slowMo.style.color = cssHex(POWERUP_DEFS.slowmo.color);
     this.edge = document.createElement('div');
     this.edge.className = 'fx-edge';
     this.flash = document.createElement('div');
     this.flash.className = 'fx-flash';
     this.pickup = document.createElement('div');
     this.pickup.className = 'fx-pickup';
-    parent.append(this.edge, this.flash, this.pickup);
+    parent.append(this.slowMo, this.edge, this.flash, this.pickup);
+  }
+
+  showSlowMo(timeLeft: number): void {
+    const opacity = slowMoGlow(timeLeft, this.lessMotion.matches);
+    if (opacity === this.slowMoOpacity) return;
+    this.slowMoOpacity = opacity;
+    this.slowMo.style.opacity = String(opacity);
   }
 
   /** Trigger the cyan edge-glow pulse (near-miss). `intensity` (0..1) scales the

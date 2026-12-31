@@ -23,6 +23,8 @@ export interface BotRaceUIOptions {
   onRacing: (race: BotRace) => void;
   /** A starting number or zero for the GO! cue. */
   onStartCount?: (left: number) => void;
+  /** The player gained or lost the lead, for the passing cue. */
+  onLeadChange?: (localLeads: boolean) => void;
   /** The PLAYER took a crash-slowdown — for a crash cue (flash/thump). */
   onLocalCrash?: () => void;
   /** Fired once per finish. The caller can display the credits it awarded. */
@@ -110,7 +112,10 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
           opts.onResult?.(v, raceHud.showCredits.bind(raceHud));
         }
       },
-      onLeadChange: (localLeads) => raceHud.flashLead(localLeads),
+      onLeadChange: (localLeads) => {
+        raceHud.flashLead(localLeads);
+        opts.onLeadChange?.(localLeads);
+      },
       onLocalCrash: () => opts.onLocalCrash?.(),
     });
     strip.textContent = `RACING · vs COMPUTER · ${tier.label}`;

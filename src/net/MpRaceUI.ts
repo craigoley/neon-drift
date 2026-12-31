@@ -28,6 +28,8 @@ export interface MpRaceUIOptions {
   /** Called at the start of each round, so the composition root enters play. */
   onRacing: (race: MpRace) => void;
   onStartCount?: (left: number) => void;
+  /** The local player gained or lost the lead, for the passing cue. */
+  onLeadChange?: (localLeads: boolean) => void;
   /** The local car took an MP crash-slowdown — for a crash cue (flash/thump). */
   onLocalCrash?: () => void;
   /** Fired once per finish. The caller can display the credits it awarded. */
@@ -203,7 +205,9 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
           }
         },
         onLeadChange: (localLeads) => {
-          if (race === attempt) raceHud.flashLead(localLeads);
+          if (race !== attempt) return;
+          raceHud.flashLead(localLeads);
+          opts.onLeadChange?.(localLeads);
         },
         onRematch: (state) => {
           if (race !== attempt) return;

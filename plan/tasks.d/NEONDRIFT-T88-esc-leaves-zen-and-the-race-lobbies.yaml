@@ -1,0 +1,91 @@
+- id: NEONDRIFT-T88
+  title: "Esc leaves Zen, the VS COMPUTER picker and the 2P lobby"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one key that the start-up code, the Back rule and the words in Zen must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/ui/backStep.ts
+    - src/main.ts
+    - src/zen/ZenSession.ts
+    - src/ui/__tests__/back_step.test.ts
+    - e2e/flows.spec.ts
+    - e2e/zen_release.spec.ts
+  design: |
+    On a keyboard Esc closes every menu screen, pauses a run and leaves the card after a race. In Zen, in the VS COMPUTER picker
+    and in the 2P lobby it does nothing. The player has to reach for the mouse and find EXIT or BACK.
+    1. src/ui/backStep.ts: `watchEsc(target: Window, isOutside: () => boolean, stepBack: () => void): void`. On a keydown of Escape
+       it calls preventDefault() and stepBack() when isOutside() is true. It ignores a repeat of a held key (event.repeat) and a
+       key that belongs to text being composed (event.isComposing).
+    2. src/main.ts, after the Shell is made:
+       `watchEsc(window, () => zen !== null || (leaveRace !== null && !mpRace && !botRace), stepBack);`. The function stepBack()
+       is already there for Back on a phone, and does here what EXIT and BACK do. In a race that runs or has just finished,
+       mpRace or botRace is set, so the pause screen and the result card keep their own Esc.
+    3. src/zen/ZenSession.ts, the hint for a keyboard reads "← → / A D to steer · ↑ ↓ to accelerate · Esc to leave". That is as long as
+       today's line, which ends in "drift around". The hint for touch stays, because EXIT is on the screen.
+    4. e2e/zen_release.spec.ts, the T36 test: it presses Escape in Zen, asks that no PAUSED screen opens, and then clicks EXIT.
+       Escape now leaves Zen, so press `p` there. All else in it stays, also the click on EXIT.
+    When it leaves: nothing new is drawn. The hint in Zen goes once the player drives, as today.
+    Esc in the lobby also works while the cursor is in the code field. A host who presses it gives up the code, as with BACK.
+    While Zen still loads, Esc does nothing, as Back does.
+    NOT IN SCOPE: a pause screen or a question before leaving Zen, Esc on any screen of the Shell, Enter on the result card, the
+    arrow keys in the picker, the ?mp=1 test page, src/ui/Shell.ts, src/net/ and anything in src/game/.
+    src/ui/__tests__/back_step.test.ts, added to the existing tests, which stay as they are, exact titles:
+    "NEONDRIFT-T88 Esc steps back once from a place outside the shell" (stepBack ran once and the default is prevented),
+    "NEONDRIFT-T88 Esc is left alone inside the shell" (isOutside false; also a repeat, a composed key and another key outside).
+    e2e/flows.spec.ts, "NEONDRIFT-T88 Esc leaves Zen and the race lobbies", with a keyboard: open each of ZEN, VS COMPUTER and
+    2P RACE and press Escape. The start screen shows and the panel is gone (.zen-overlay, .bot-race-ui, .mp-race-ui). In Zen the
+    hint names Esc before that. In the lobby the code field has the focus. After the three, PLAY starts a run, and Escape
+    pauses it.
+    INVARIANT no-pause-outside: the PAUSED screen still doesn't open over Zen, the picker or the lobby.
+    INVARIANT back-kept: Back on a phone still steps back and leaves the game from the start screen.
+    INVARIANT leave-clears: leaving a picker or a lobby with no race yet still closes its panel.
+  acceptance:
+    - claim: "Esc steps back once from a place outside the shell."
+      proof: "unit test: NEONDRIFT-T88 Esc steps back once from a place outside the shell"
+    - claim: "The game itself listens for Esc, with the same step back that Back on a phone has."
+      proof: "grep: watchEsc(window in src/main.ts"
+    - claim: "The hint in Zen names Esc to a player with a keyboard."
+      proof: "grep: Esc to leave in src/zen/ZenSession.ts"
+    - claim: "A browser test leaves Zen, the picker and the lobby with Esc."
+      proof: "grep: NEONDRIFT-T88 Esc leaves Zen and the race lobbies in e2e/flows.spec.ts"
+    - claim: "Esc on a screen of the shell, in a run or in a race is still left to the code that answers it today."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T88 Esc is left alone inside the shell"
+    - claim: "invariant:no-pause-outside the PAUSED screen still doesn't open over Zen, the picker or the lobby."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T36 the pause screen does not open over Zen, the race picker or the 2P lobby"
+    - claim: "invariant:back-kept Back on a phone still steps back and leaves the game from the start screen."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T70 Back steps back while a screen is open and leaves the game from the start screen"
+    - claim: "invariant:leave-clears leaving a picker or a lobby with no race yet still closes its panel."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T70 leaving closes a picker or lobby with no race yet"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path, every hint names the
+    control that the player really has". T70 gave a phone its way back from every place. A keyboard has it from every place but
+    these three.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: Esc in Zen, in the picker or in the lobby leads to the start screen, as it does in MISSIONS or the
+    store. The first line in Zen says so.
+    Settled by lookup: is this already filed or built? -> no; T45 and T70 each name Esc in Zen as not in scope, and T70 also Esc in
+    the race lobbies. T36 only made sure that Esc opens no PAUSED screen there. No later shard has it.
+    Settled by lookup: what does Esc do there today? -> nothing; requestPause() in src/ui/Shell.ts returns while another system owns
+    the screen, and src/zen/ and the two lobbies have no listener for it.
+    Settled by lookup: can one press act twice? -> no; the Shell ignores Escape on the start screen, whichever listener runs first,
+    and the result card answers Esc only once a race is over.
+    Settled by lookup: does Esc lose anything? -> no more than EXIT does. Places found in Zen are saved when they are found
+    (src/state/ZenPlacesStore.ts), and each visit to Zen makes a new world.
+    Settled by lookup: which existing tests change? -> one; the T36 test in e2e/zen_release.spec.ts presses Escape in Zen and then
+    clicks EXIT. The unit test of T36 builds a Shell alone and stays. No test reads the words "drift around". The boxes of the
+    hint in ux_tier1.spec.ts and zen_edges.spec.ts keep their size, because the new line is as long as the old one.
+    Settled by lookup: does the picture-lost message still stop every key? -> yes; it stops keydown before listeners like this one
+    get it (src/ui/pictureNotice.ts).
+    Settled by lookup: does it touch the seed, scores, recorded runs or saved progress? -> no.
+    Settled by lookup: does it collide with NEONDRIFT-T87? -> no; the two share no file, and neither needs the other.
+    Not settled by lookup: which pull requests are open. GitHub could not be read in this pass.

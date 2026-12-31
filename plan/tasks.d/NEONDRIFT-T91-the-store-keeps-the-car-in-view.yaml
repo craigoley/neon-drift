@@ -1,0 +1,86 @@
+- id: NEONDRIFT-T91
+  title: "The STORE keeps the car in view while a player tries a color on it"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one preview that the store page, its style and a browser check must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/Shell.ts
+    - src/style.css
+    - src/ui/__tests__/shell_store.test.ts
+    - e2e/responsive.spec.ts
+  design: |
+    The STORE shows the player's car in 3D, and a trail or a glow can be tried on it before it is bought. The car is at the top of a
+    list that scrolls, above the cars for sale. The trails and glows are at the bottom. On a phone the car has left the screen when
+    they come up, so a tap changes a car that nobody sees. No words say that a color can be tried.
+    1. src/style.css, .shell-store-preview: `position: sticky; top: 0; z-index: 1; flex: none; width: 100%;` and the solid
+       background #1a0033, so no row shows through or beside the car. The height and the canvas rule stay. The margin becomes 0.
+       BACK (z-index 5) stays above it at the left, clear of the car in the middle. The list has 58 px of padding at its top. If the
+       browser holds the car below that padding, set `top: -58px`, so that no row shows above the car.
+    2. src/style.css, new rule `.shell-store .shell-scroll { scroll-padding-top: calc(clamp(120px, 26vh, 200px) + 8px); }`. A row
+       that gets the focus by Tab then stops below the car, not behind it.
+    3. src/ui/Shell.ts, buildStore():
+       a. Under the COSMETICS heading a line `<p class="shell-store-try">`: "tap one to see it on your car" when opts.isTouch, else
+          "point at one to see it on your car". It takes the look of .shell-store-earn: add it to that selector.
+       b. After the click listener that buys and equips, `cosmeticsEl.addEventListener('click', preview);`. Today the preview hangs
+          on mouseover and focusin, which a phone only imitates. The listeners that are there stay.
+    When it leaves: the line and the car belong to the STORE and go with it. A tried color goes when the pointer or the focus leaves
+    the row, when another item of that kind is tried, or when the STORE closes, as today. Nothing blinks, and no motion is added.
+    NOT IN SCOPE: prices, what credits buy, new items, a picture of a car that is for sale, the CARS page, CarPreview.ts, onKeyDown()
+    (#442 edits it), src/main.ts, and anything in src/game/ or src/state/.
+    Add the unit tests to the existing src/ui/__tests__/shell_store.test.ts (jsdom). Let its makeShell take isTouch, false by
+    default. Its other tests stay as they are. Exact titles:
+    "NEONDRIFT-T91 a tap on a row shows its color on the car" (a click alone, with no mouseover, on the name in the row of glow-gold
+    and then of trail-magenta: previewCosmetic gets each one),
+    "NEONDRIFT-T91 a tap beside the button buys and equips nothing" (the same clicks: buyCosmetic and equip stay empty),
+    "NEONDRIFT-T91 the store says how to try a color, by touch and by mouse" (both texts, each only for its own player),
+    "NEONDRIFT-T91 a row that the pointer leaves gives the car its own color back" (mouseover, then mouseout: the last call is null).
+    e2e/responsive.spec.ts, "NEONDRIFT-T91 the car stays in view while a color is tried on it", with hasTouch and isMobile at 390 by
+    664, 360 by 640 and 844 by 390. Stop the frame loop after boot as the T44 test does. Open the STORE and tap the name in the
+    first and in the last row of .shell-store-cosmetics. After each tap .shell-store-preview is fully in the viewport, the row
+    starts at or below the lower edge of the preview, and document.elementFromPoint at the middle of the name is inside that row.
+    The STORE is still open, and BACK is in the viewport and leads to the start screen.
+    INVARIANT buy-by-button-kept: only the button in a row buys or equips.
+    INVARIANT pointer-preview-kept: pointing at a row still tries its color, and leaving the row takes it off again.
+  acceptance:
+    - claim: "A tap on a row shows its color on the car."
+      proof: "unit test: NEONDRIFT-T91 a tap on a row shows its color on the car"
+    - claim: "The store says how to try a color, in words that fit the player's own control."
+      proof: "unit test: NEONDRIFT-T91 the store says how to try a color, by touch and by mouse"
+    - claim: "A row that gets the focus stops below the car and not behind it."
+      proof: "grep: scroll-padding-top in src/style.css"
+    - claim: "The car stays at the top while the list scrolls: a browser test taps the first and last color on three phone sizes and sees both."
+      proof: "grep: NEONDRIFT-T91 the car stays in e2e/responsive.spec.ts"
+    - claim: "invariant:buy-by-button-kept only the button in a row buys or equips."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T91 a tap beside the button buys and equips nothing"
+    - claim: "invariant:pointer-preview-kept pointing at a row still tries its color, and leaving the row takes it off again."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T91 a row that the pointer leaves gives the car its own color back"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path, every hint names the
+    control that the player really has." Trying a color before buying it works with a mouse on a tall window, and not on a phone.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in the STORE the car stays at the top. A tap on "Gold Glow" turns it gold at once, before a credit is
+    spent, and a line says that this can be done.
+    Settled by lookup: is this already filed or built? -> no; no shard names the preview but T46, which only gives its WebGL context
+    back. T44 fits the other menu screens to a phone and leaves the STORE its own scrolling.
+    Settled by lookup: does the car really leave the screen? -> yes, worked out from src/style.css and not tried on a phone. The car
+    comes before the CARS heading and three rows of about 62 px, and then the COSMETICS heading and five rows. From the top of the
+    car to the last color it is more than 750 px, and a phone's browser shows about 660.
+    Settled by lookup: does the preview answer a finger today? -> only by the mouse events that a browser imitates after a tap.
+    buildStore() in src/ui/Shell.ts listens to mouseover, mouseout, focusin and focusout, and a click only looks for a button.
+    Settled by lookup: does the car keep enough room for the list? -> yes; it is 26% of the height, at least 120 px. On a phone held
+    sideways (390 px high) more than 200 px stay, which is three rows.
+    Settled by lookup: does BACK cover the car? -> no; BACK is 46 px high at the left edge, and the car is in the middle.
+    Settled by lookup: which existing tests change? -> none; shell_store.test.ts and responsive.spec.ts only gain tests.
+    list_escape.spec.ts needs BACK, a list that overflows and the fade below it, and all three stay. No saved picture shows the STORE.
+    Settled by lookup: does it touch prices, credits, saved progress, the seed or recorded runs? -> no; a preview saves nothing.
+    Settled by lookup: does it collide with open work? -> #442 (T89) edits one import and onKeyDown() in src/ui/Shell.ts, and this
+    task edits buildStore(). #441 (T90) shares no file. It needs neither, and shares no file with NEONDRIFT-T92.
+    Not settled by lookup: how the wider car picture looks on a real phone. Nothing was tried on one.

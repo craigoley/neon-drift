@@ -1,0 +1,80 @@
+- id: NEONDRIFT-T92
+  title: "The card after a race says by how much it was won or lost"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one text that the shared result card must get right for both race modes (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/raceLogic.ts
+    - src/net/RaceHud.ts
+    - src/net/__tests__/race_margin.test.ts
+  design: |
+    A lost race ends with "rival reached the finish first". A race that was lost by a car's length and one that was lost by half a mile
+    read the same, and so do two wins. The gap is on the screen all through the race and goes away in the moment in which it counts.
+    1. src/net/raceLogic.ts, pure: `finishMargin(gap: number): string`. It is "less than a foot" when the size of the gap is under one
+       foot (UNITS.feetPerMeter). Otherwise it is usDistance(gap), the unit that the race shows all along. The sign plays no part.
+    2. src/net/RaceHud.ts, showResult(), only the second line of the card:
+       a. 'win': `${this.opts.winSubtitle?.(v) ?? 'you won'} by ${finishMargin(v.gap)}`. Against the computer that is
+          "you beat the HARD bot by 240 ft", and against a friend "you won by 240 ft".
+       b. 'lose': `the rival won by ${finishMargin(v.gap)}`.
+       c. The branches for a friend who dropped out, a stopped race and a draw stay as they are.
+       d. Correct the doc comment of winSubtitle: the margin follows it, and its example "first to 10000m" goes.
+    v.gap is the gap in the step in which the first car crossed the line, because both race modes stop their cars there. No line is
+    added, so the card still fits a small phone held sideways.
+    When it leaves: with the card, on MENU, Esc or REMATCH. The next race writes its own. Nothing moves or blinks.
+    NOT IN SCOPE: a time for the race, a list of past races, a count of wins, the title, the credits and the buttons of the card, who
+    wins a tie, sounds, the readout during the race, BotRaceUI.ts, MpRaceUI.ts, src/main.ts (#441 edits all three), and src/game/.
+    src/net/__tests__/race_margin.test.ts (jsdom; a RaceHud in a div as in race_finish.test.ts; read the first p of .race-result),
+    exact titles:
+    "NEONDRIFT-T92 the margin reads in feet, in miles and as less than a foot" (finishMargin alone: 73.152 is "240 ft", 500 is
+    "0.3 mi", 0 and 0.2 are "less than a foot", and each with a minus sign reads the same),
+    "NEONDRIFT-T92 a win says by how much, against the computer and against a friend" (with and without winSubtitle),
+    "NEONDRIFT-T92 a loss says how far ahead the rival was",
+    "NEONDRIFT-T92 a rematch shows its own margin" (a win, raceAgain(), a live view, then a loss with another gap),
+    "NEONDRIFT-T92 a friend who drops out gives a win with no margin" (the text is exactly the one of today, with a gap of 500).
+    INVARIANT drop-text-kept: a win because the friend dropped out says so, and names no margin.
+    INVARIANT stopped-text-kept: a race that stops because the two phones differ still says what to do.
+  acceptance:
+    - claim: "The margin reads in feet or miles, and a very small one as less than a foot."
+      proof: "unit test: NEONDRIFT-T92 the margin reads in feet, in miles and as less than a foot"
+    - claim: "The card of a won race says by how much, against the computer and against a friend."
+      proof: "unit test: NEONDRIFT-T92 a win says by how much, against the computer and against a friend"
+    - claim: "The card of a lost race says how far ahead the rival was."
+      proof: "unit test: NEONDRIFT-T92 a loss says how far ahead the rival was"
+    - claim: "After a rematch the card shows the margin of that race."
+      proof: "unit test: NEONDRIFT-T92 a rematch shows its own margin"
+    - claim: "The result card asks the rule for the margin."
+      proof: "grep: finishMargin(v.gap) in src/net/RaceHud.ts"
+    - claim: "invariant:drop-text-kept a win because the friend dropped out says so, and names no margin."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T92 a friend who drops out gives a win with no margin"
+    - claim: "invariant:stopped-text-kept a race that stops because the two phones differ still says what to do."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T80 a race that splits stops on both phones and says what to do"
+  rationale: |
+    Roadmap goal 6 (decided): "A clear next goal. The screen after a run shows the one mission or rank the player is closest to and
+    how much is left." After a race the next goal is the rival, and the card doesn't say how much was missing. It also serves goal 7,
+    "Another race is one tap away": a player who lost by 40 ft has a reason to tap REMATCH.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: under YOU LOSE stands "the rival won by 40 ft", and under YOU WIN "you beat the HARD bot by 0.3 mi".
+    Settled by lookup: is this already filed or built? -> no; T74 lists "the margin of the win" as not in scope, and T8, T48, T57 and
+    T80 gave the card its buttons, its credits and its text for a stopped race.
+    Settled by lookup: what does the card say today? -> showResult() in src/net/RaceHud.ts writes "rival reached the finish first",
+    "you beat the HARD bot" or "first to 6.2 mi". RaceView already carries the gap, and showResult() doesn't read it.
+    Settled by lookup: is the gap right at the finish? -> yes; tick() in BotRace.ts and MpRace.ts leaves its loop in the step in which
+    a car crosses, and the view is built right after that. Neither moves a car again before a rematch.
+    Settled by lookup: do two phones show the same margin? -> yes; both simulate both cars and stop at the same step.
+    Settled by lookup: does the card still fit? -> yes; one line takes the place of another, and the longest is about 33 characters at
+    17 px, which fits a phone 360 px wide.
+    Settled by lookup: which existing tests change? -> none; no test in src/ or e2e/ reads the old lines. mp_void.test.ts reads the
+    text of a stopped race, which stays, and compares a finished card with itself.
+    Settled by lookup: is a goal before 6 open? -> goal 1 has NEONDRIFT-T89 (#442) and NEONDRIFT-T91. Goals 2 to 5 showed no gap that
+    needs a task of its own in this pass.
+    Settled by lookup: does it touch who wins, what a race pays, the seed or recorded runs? -> no; only a text changes.
+    Settled by lookup: does it collide with open work? -> no; #441 (T90) lists RaceHud.ts as not in scope, #442 (T89) edits no file
+    in src/net/, and NEONDRIFT-T91 shares no file with this task.

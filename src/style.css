@@ -1021,9 +1021,10 @@ body,
     0 0 10px #00ffff,
     0 0 26px #ff00ff;
 }
-/* The score and mission goals to chase on another run. */
+/* Goals for the next run or the next Daily. */
 .shell-crash-target,
-.shell-crash-next {
+.shell-crash-next,
+.shell-daily-streak {
   margin: 0 0 2px;
   font-size: clamp(12px, 3vw, 16px);
   font-weight: 700;

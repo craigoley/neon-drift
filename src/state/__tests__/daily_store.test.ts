@@ -125,4 +125,22 @@ describe('DailyStore — PROG-1 streak + firstOfDay', () => {
     const b = new DailyStore(storage); // next session
     expect(b.submitDaily(20260601, 100, 10, 'pulse').streak).toBe(2); // continues the streak
   });
+
+  it('NEONDRIFT-T72 the streak stands today and the day after and is gone after a missed day', () => {
+    const storage = memStorage();
+    const store = new DailyStore(storage);
+    expect(store.streak(20261231)).toBe(0);
+    store.submitDaily(20261230, 100, 10, 'pulse');
+    store.submitDaily(20261231, 100, 10, 'pulse');
+
+    const reopened = new DailyStore(storage);
+    expect(reopened.streak(20261231)).toBe(2);
+    expect(reopened.streak(20270101)).toBe(2);
+    expect(reopened.streak(20270102)).toBe(0);
+    expect(reopened.streak(20270101)).toBe(2);
+
+    const legacy = new DailyStore(memStorage(JSON.stringify({ history: store.history() })));
+    expect(legacy.today(20261231)?.runs).toBe(1);
+    expect(legacy.streak(20261231)).toBe(0);
+  });
 });

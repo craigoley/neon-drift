@@ -29,7 +29,10 @@ import {
   SLALOM,
 } from '../utils/constants';
 
-/** Minimal shape the HUD needs for the best run (kept local to avoid coupling). */
+/**
+ * Minimal shape the HUD needs for the best run (kept local to avoid coupling).
+ * A Daily run gets today's Daily best here; any other run gets the best Classic run.
+ */
 export interface BestDisplay {
   distance: number;
   score: number;
@@ -264,8 +267,8 @@ export class HUD {
     if (slalom) {
       // DAILY SLALOM readouts: the event-driven score, the clean-streak multiplier
       // (the dominant term — pulses as it climbs), and gates threaded. The classic
-      // combo/distance/best aren't meaningful here; the classic best is hidden
-      // (the daily best lives on the daily screen). Lives show in the .hud-lives row.
+      // combo/distance/best aren't meaningful here; the classic best is replaced by
+      // today's Daily best (empty on the first run of a day). Lives show in the .hud-lives row.
       const s = game.slalomScore;
       this.distEl.textContent = `${s.gatesThreaded} gates`;
       // Label the score (audit #191, F8) — the only otherwise-unitless number in the bar.
@@ -274,7 +277,7 @@ export class HUD {
       this.comboEl.style.opacity = s.cleanMultiplier > 1 ? '1' : '0.6';
       if (s.cleanMultiplier > this.lastCombo + 1e-6) this.pulseCombo();
       this.lastCombo = s.cleanMultiplier;
-      this.bestEl.textContent = '';
+      this.bestEl.textContent = best.score > 0 ? `today ${Math.round(best.score)}` : '';
     } else {
       this.distEl.textContent = usDistance(game.distance);
       // Label the score (audit #191, F8) — the only otherwise-unitless number in the bar.

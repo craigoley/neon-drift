@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { boot } from './_helpers';
-import { SETTINGS_STORAGE_KEY } from '../src/utils/constants';
+import { DAILY_STORAGE_KEY, SETTINGS_STORAGE_KEY } from '../src/utils/constants';
 
 /** The phone HUD: the pause button sits in the top-left corner and must cover no reading. */
 
@@ -10,7 +10,7 @@ const PHONES = [
   { width: 390, height: 844 },
 ];
 /** The longest text each reading can hold in a long run, in HUD order. */
-const LONG_VALUES = ['186 MPH', '12.34 mi', '123456 PTS', 'x10.0', 'best 123456'];
+const LONG_VALUES = ['186 MPH', '12.34 mi', '123456 PTS', 'x10.0', 'today 123456'];
 
 for (const viewport of PHONES) {
   test.describe(`${viewport.width} by ${viewport.height}`, () => {
@@ -205,6 +205,66 @@ for (const { width, height, touch } of MESSAGE_VIEWPORTS) {
       expect(box.bottom).toBeLessThan(height * 0.4);
       expect(overlaps).toEqual([]);
       await expect(count).toHaveCount(0);
+    });
+  });
+}
+
+const BEST_VIEWPORTS = [
+  { width: 360, height: 640 },
+  { width: 844, height: 390 },
+];
+
+for (const viewport of BEST_VIEWPORTS) {
+  test.describe(`today's best at ${viewport.width} by ${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test("NEONDRIFT-T99 today's best is on the screen and covers nothing", async ({ page }) => {
+      // Save a Daily record for the page's own local day, built as dailyDateKey does.
+      await page.addInitScript((key) => {
+        const now = new Date();
+        const dateKey = now.getFullYear() * 10000 + (now.getMonth() + 1) * 100 + now.getDate();
+        const history = [{ dateKey, bestScore: 123456, bestDistance: 600, bestCarId: 'pulse', runs: 1 }];
+        localStorage.setItem(key, JSON.stringify({ history }));
+      }, DAILY_STORAGE_KEY);
+      await boot(page);
+      await page.locator('.shell-daily-open').tap();
+      await page.locator('.shell-play-daily').tap();
+      await expect(page.locator('.shell-pause-btn')).toBeVisible();
+      await expect(page.locator('.hud-lives')).toBeVisible();
+      await expect(page.locator('.hud-best')).toHaveText('today 123456');
+
+      // Show every chip and measure in one call, because the game rewrites the HUD each frame.
+      const { text, best, overlaps, chips } = await page.evaluate(() => {
+        const chips = Array.from(document.querySelectorAll<HTMLElement>('.hud-pup'));
+        for (const chip of chips) {
+          chip.style.display = 'flex';
+          chip.querySelector('.hud-pup-timer')!.textContent = '2/4';
+        }
+        const box = (el: Element) => {
+          const { left, top, right, bottom } = el.getBoundingClientRect();
+          return { text: el.textContent || el.className, left, top, right, bottom };
+        };
+        const bestEl = document.querySelector('.hud-best')!;
+        const best = box(bestEl);
+        const others = [
+          ...chips,
+          ...document.querySelectorAll('.hud-lives, .shell-pause-btn, .hud-stats > *'),
+        ].filter((el) => el !== bestEl).map(box).filter((b) => b.right > b.left && b.bottom > b.top);
+        const overlaps = others
+          .filter((b) => best.left < b.right && best.right > b.left && best.top < b.bottom && best.bottom > b.top)
+          .map((b) => `${best.text} overlaps ${b.text}`);
+        return { text: bestEl.textContent, best, overlaps, chips: chips.length };
+      });
+
+      expect(text).toBe('today 123456');
+      expect(chips).toBe(4);
+      expect(best.right).toBeGreaterThan(best.left);
+      expect(best.bottom).toBeGreaterThan(best.top);
+      expect(best.left).toBeGreaterThanOrEqual(0);
+      expect(best.top).toBeGreaterThanOrEqual(0);
+      expect(best.right).toBeLessThanOrEqual(viewport.width);
+      expect(best.bottom).toBeLessThanOrEqual(viewport.height);
+      expect(overlaps).toEqual([]);
     });
   });
 }

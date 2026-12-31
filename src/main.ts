@@ -322,6 +322,7 @@ let ghostActive = false; // still feeding recorded intents (false once the recor
 let ghostBeaten = false; // latched the moment the live run out-scores the ghost's final score
 let newBestShown = false;
 let dailyBest = 0; // today's Daily best when this run started
+const dailyTarget = { distance: 0, score: 0 }; // what the Daily HUD shows
 let gateCueShown = false;
 const ghostScratchIntent = createIntent(); // reused each sub-step (no per-frame allocation)
 
@@ -470,6 +471,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
     const today = new Date();
     const seed = setupRunGhost(GameMode.DailySlalom, dailySeed(today));
     dailyBest = daily.today(dailyDateKey(today))?.bestScore ?? 0;
+    dailyTarget.score = dailyBest;
     startRun(game, handlingFor(carId), missions.startBiome(), seed, scoringFor(carId), GameMode.DailySlalom, slowMoFor(carId));
   },
   onPause: () => {
@@ -1188,7 +1190,7 @@ function frame(now: number): void {
   );
   shards.update(realDt);
   screenFx.update(realDt);
-  hud.sync(game, leaderboard.bestRun());
+  hud.sync(game, isSlalom(game) ? dailyTarget : leaderboard.bestRun());
   // Bank-collect cue: a slow-mo BANKS silently (no immediate effect), so pulse its
   // HUD count chip as the bank ticks up — fired from the existing collect event.
   // Runs after sync so the chip is shown/updated first. At cap (x3) the chip still

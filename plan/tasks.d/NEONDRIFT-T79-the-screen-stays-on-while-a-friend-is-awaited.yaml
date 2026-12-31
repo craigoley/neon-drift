@@ -1,0 +1,96 @@
+- id: NEONDRIFT-T79
+  title: "The phone's screen stays on while a 2P race waits for a friend"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one lock that the new helper and the 2P lobby must handle together (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/keepAwake.ts
+    - src/net/MpRaceUI.ts
+    - src/net/__tests__/keep_awake.test.ts
+  design: |
+    A host can wait up to ten minutes for a friend and touches nothing in that time. A phone turns its screen off long before that, and
+    a page behind a dark screen may stop. The host then no longer asks for the friend's answer, and the friend who joins reads that the
+    two devices couldn't reach each other. Browsers offer a screen wake lock for this case.
+    1. src/net/keepAwake.ts (new): `keepAwake(): () => void` asks for the lock and returns the function that gives it back.
+       a. With no `wakeLock` in navigator it does nothing. Otherwise it calls navigator.wakeLock.request('screen').
+       b. A request that is refused, for example with a low battery, changes nothing and logs nothing.
+       c. The browser takes the lock away when the page is hidden. So on visibilitychange, when the page is visible, ask again.
+       d. Giving it back removes that listener and releases the lock. A lock that arrives after that is released at once.
+    2. src/net/MpRaceUI.ts holds at most one such lock:
+       a. begin() takes it once the attempt exists, so HOST, JOIN and Enter all do.
+       b. closeAttempt() gives it back. BACK, a failed attempt, MENU and QUIT TO MENU all go through it.
+       c. When a race finishes, give it back in the block that fires onResult once. A tap on REMATCH takes it again before
+          race.askRematch(), and so does the start of a new round if it is not held. Give it back when the friend is gone.
+    The race itself is held too, because a player who waits for the friend's phone has nothing to steer.
+    When it leaves: the lock ends with the wait or the race, as said in 2. A result card that nobody touches lets the screen go dark as
+    usual, unless the player has asked for a rematch and waits. Nothing is added to the screen, so there is no text that could stay.
+    NOT IN SCOPE: a phone that the player locks or takes to another app, a friend who joins at that moment, the screen in Classic, Daily,
+    VS Computer, Zen and the menus (a player steers there or has nothing to wait for), a setting for it, src/net/PeerConnection.ts,
+    src/net/signaling.ts, src/net/MpRace.ts, src/net/RaceHud.ts, and src/main.ts.
+    src/net/__tests__/keep_awake.test.ts (jsdom; give navigator a wakeLock whose request() returns locks with a release() that is
+    watched; mount the lobby as mp_lobby.test.ts does, and replace PeerConnection as mp_start.test.ts does), exact titles:
+    "NEONDRIFT-T79 HOST and JOIN keep the screen on until the wait ends" (no request before the tap, then one for 'screen'; BACK and a
+    failed attempt each release it),
+    "NEONDRIFT-T79 the screen stays on through the race and may go dark at the result" (held at the start and while racing, released
+    at the finish, held again after REMATCH and in the next race, released by MENU and when the friend is gone),
+    "NEONDRIFT-T79 a player who comes back from another app keeps the screen on again" (a second request when the page is visible
+    again, and none after BACK),
+    "NEONDRIFT-T79 a lock that comes too late is given back at once" (BACK before request() has answered),
+    "NEONDRIFT-T79 a browser without the lock hosts as before" (no wakeLock, and one whose request() rejects: the code and the host's
+    message are there, and no promise is left unhandled).
+    INVARIANT host-words-kept: the host still reads the code and the sentence to send it to a friend.
+    INVARIANT back-leaves-once: BACK still leaves the lobby once and closes the attempt.
+    INVARIANT rematch-kept: when both players tap REMATCH, the same new race still starts on both phones.
+  acceptance:
+    - claim: "From HOST or JOIN on, the screen is kept on, and it is let go when the wait ends."
+      proof: "unit test: NEONDRIFT-T79 HOST and JOIN keep the screen on until the wait ends"
+    - claim: "The screen is kept on during the race and the wait for a rematch, and may go dark at a result that nobody answers."
+      proof: "unit test: NEONDRIFT-T79 the screen stays on through the race and may go dark at the result"
+    - claim: "A host who comes back from the app in which the code was sent has the screen kept on again."
+      proof: "unit test: NEONDRIFT-T79 a player who comes back from another app keeps the screen on again"
+    - claim: "A lock that arrives after the player has left is given back."
+      proof: "unit test: NEONDRIFT-T79 a lock that comes too late is given back at once"
+    - claim: "The lobby uses it, so it reaches the player and not only the test."
+      proof: "grep: keepAwake() in src/net/MpRaceUI.ts"
+    - claim: "A browser that has no such lock, or refuses it, still hosts a race."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T79 a browser without the lock hosts as before"
+    - claim: "invariant:host-words-kept the host still reads the code and the sentence to send it to a friend."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T40 the host reads to send the code to a friend"
+    - claim: "invariant:back-leaves-once BACK still leaves the lobby once and closes the attempt."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T40 BACK leaves the lobby once"
+    - claim: "invariant:rematch-kept both players who tap REMATCH still get the same new race."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T48 both players tap REMATCH and the same new race starts on both phones"
+  rationale: |
+    Roadmap goal 3 (decided): "Every mode on the start screen works. Classic, Daily, VS Computer, 2P Race and Zen each start, end
+    and return to the menu." A 2P race can't start when the host's phone has gone to sleep.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the host sends the code, puts the phone on the table, and it still shows the code when the friend joins.
+    The race then starts by itself. Today the screen goes dark first, and the friend may read "Your two devices couldn't reach each other."
+    Settled by lookup: is this already filed or built? -> no; T77 lists "a screen that stays on while the host waits" as not in scope, and
+    no file in src/ names wakeLock.
+    Settled by lookup: one task or two? -> one (Rule 19, span); each new test mounts the lobby and watches the lock, so it needs
+    src/net/keepAwake.ts and src/net/MpRaceUI.ts together. The helper alone would be a module that nothing calls.
+    Settled by lookup: how long does a host wait? -> up to NET.hostWaitMs, ten minutes, and pollSDP() (src/net/signaling.ts) runs on
+    timers of the page.
+    Settled by lookup: do browsers have the lock? -> yes; MDN lists it as available in all current browsers since March 2025, on secure
+    pages only. The browser releases it when the page is hidden, and it may refuse with a low battery
+    (https://developer.mozilla.org/en-US/docs/Web/API/Screen_Wake_Lock_API). Older phones keep today's behavior.
+    Settled by lookup: does the site allow it? -> yes; vercel.json sets no headers, and the page's own scripts may use it by default.
+    Settled by lookup: is one place enough to give it back? -> yes; begin(), fail(), leaveRace() and BACK all call closeAttempt()
+    (src/net/MpRaceUI.ts). Only the finish and a friend who left need their own line.
+    Settled by lookup: which existing tests change? -> none; jsdom has no wakeLock, and the tests that replace navigator give none.
+    Settled by lookup: does it touch the seed, scoring, credits or saved progress? -> no.
+    Settled by lookup: does it collide with open work? -> #428 (T77) edits src/net/signaling.ts and mp_lobby.test.ts, and #429 (T76) the
+    start of the page. This task edits none of their files, needs neither, and shares no file with NEONDRIFT-T78.
+    Not settled by lookup: how soon a given phone turns its screen off, and what each one does with the page then. Nothing was tried on a
+    phone.

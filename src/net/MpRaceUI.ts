@@ -12,6 +12,7 @@
 import { MpRace, type MpPhase, type MpRaceView } from './MpRace';
 import { ConnectError, reportConnectError } from './connectionStatus';
 import { inviteUrl } from './invite';
+import { keepAwake } from './keepAwake';
 import { RaceHud, raceStrip } from './RaceHud';
 import type { GameState } from '../game/GameState';
 import { share } from '../ui/share';
@@ -97,11 +98,22 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   let race: MpRace | null = null;
   let racingHandedOff = false;
   let resultFired = false; // one-shot guard so the win credit awards exactly once
+  let releaseWakeLock: (() => void) | undefined;
+
+  const holdScreenAwake = () => {
+    releaseWakeLock ??= keepAwake();
+  };
+
+  const letScreenSleep = () => {
+    releaseWakeLock?.();
+    releaseWakeLock = undefined;
+  };
 
   const closeAttempt = () => {
     const previous = race;
     // Closing the peer can emit another phase synchronously.
     race = null;
+    letScreenSleep();
     previous?.close();
   };
 
@@ -126,7 +138,15 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   };
 
   // The shared in-race HUD (hidden until the first race tick renders it).
-  const raceHud = new RaceHud(parent, { onLeave: leaveRace, onAskRematch: () => race?.askRematch(), strip });
+  const raceHud = new RaceHud(parent, {
+    onLeave: leaveRace,
+    onAskRematch: () => {
+      if (!race) return;
+      holdScreenAwake();
+      race.askRematch();
+    },
+    strip,
+  });
 
   const phase = (p: MpPhase, info?: string, code?: string) => {
     if (p === 'racing' && !racingHandedOff && race) {
@@ -186,6 +206,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
           raceHud.render(v);
           if (v.finished && !resultFired) {
             resultFired = true;
+            letScreenSleep();
             opts.onResult?.(v, raceHud.showCredits.bind(raceHud));
           }
         },
@@ -197,9 +218,11 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
           if (state === 'wanted') {
             raceHud.friendWants();
           } else if (state === 'gone') {
+            letScreenSleep();
             raceHud.friendLeft();
           } else {
             resultFired = false;
+            holdScreenAwake();
             resetStrip();
             raceHud.raceAgain();
             opts.onRacing(attempt);
@@ -211,6 +234,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
       return;
     }
     race = attempt;
+    holdScreenAwake();
     attempt.bindLocalGame(opts.game);
     const p = code === undefined ? attempt.host() : attempt.join(code);
     p.catch((err) => {

@@ -3239,6 +3239,8 @@ export const NET = {
   lockstepResend: 24,
   /** Time without simulation progress before showing the waiting notice. */
   waitingNoticeMs: 500,
+  /** Time a peer may stay disconnected (ms) before the connection counts as lost. */
+  dropGraceMs: 5000,
 } as const;
 
 /**

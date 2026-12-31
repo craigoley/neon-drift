@@ -1,0 +1,101 @@
+- id: NEONDRIFT-T90
+  title: "Taking the lead in a race and losing it each have their own sound"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one moment that the sound engine, both race modes and src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/utils/constants.ts
+    - src/audio/AudioEngine.ts
+    - src/net/BotRaceUI.ts
+    - src/net/MpRaceUI.ts
+    - src/main.ts
+    - src/net/__tests__/race_lead_sound.test.ts
+  design: |
+    When a car passes the other one in a race, OVERTAKE! or PASSED shows under the race readout for 0.9 seconds, in silence. A
+    player who watches the road does not see it, and a rival who comes from behind is not on the screen until it is past.
+    1. src/utils/constants.ts, in AUDIO after raceLoseHz, each with a doc comment:
+       `overtakeHz: [392, 587.33] as readonly number[]` (taking the lead: two rising notes) and
+       `passedHz: [392, 261.63] as readonly number[]` (losing it: two falling notes from the same start). Both stay under the notes
+       of a pickup, which also has two rising ones.
+    2. src/audio/AudioEngine.ts, after playRaceCount(): `playLeadChange(localLeads: boolean): void`. It returns unless `started`.
+       For true it calls `this.whoosh(1, AUDIO.whooshSweep)` and `this.playFanfare(AUDIO.overtakeHz)`. For false it calls
+       `this.whoosh(AUDIO.whooshSweep, 1 / AUDIO.whooshSweep)` and `this.playFanfare(AUDIO.passedHz)`. The rush of air says that a
+       car went by, up for the player's own and down for the rival's.
+    3. src/net/BotRaceUI.ts and src/net/MpRaceUI.ts: a new option `onLeadChange?: (localLeads: boolean) => void` with a doc comment.
+       The handler that calls raceHud.flashLead(localLeads) calls `opts.onLeadChange?.(localLeads)` right after it. In MpRaceUI that
+       is inside the check `race === attempt`, so an earlier attempt stays silent.
+    4. src/main.ts, after onStartCount in the options of each race. The names differ so that each line has its own proof:
+       in mountBotRaceUI `onLeadChange: (leads) => audio.playLeadChange(leads),` and
+       in mountMpRaceUI `onLeadChange: (localLeads) => audio.playLeadChange(localLeads),`.
+    When it leaves: the rush of air and the notes end by themselves in about 0.3 seconds. A pause, a hidden page or SOUND OFF mutes
+    them with the rest of the sound. The words show as today, so a player without sound still sees who leads. Nothing moves or
+    blinks, so it is the same for players who ask for less motion.
+    How often: only when BotRace or MpRace reports a new leader. The rival must be past by more than MP_RACE.leadChangeDeadband, so
+    two cars side by side don't set it off again and again. The start and the finish report no change.
+    NOT IN SCOPE: a glow for an overtake, a sound for the rival's crash or near the finish, when the lead changes, the words and
+    their place, the music, the rival ghost of a solo run, the ?mp=1 test page, src/net/RaceHud.ts, BotRace.ts, MpRace.ts and
+    anything in src/game/.
+    src/net/__tests__/race_lead_sound.test.ts (jsdom), exact titles:
+    "NEONDRIFT-T90 a race against the computer reports each change of the lead once" (mount as race_start.test.ts does and run the
+    count down. Move the player's car more than the deadband behind, then ahead: false once and then true once, each with its word in
+    .race-toast, and nothing more while the lead stays),
+    "NEONDRIFT-T90 both phones of a 2P race report the lead from their own side" (two phones over the stand-in connection of
+    mp_start.test.ts. Move the same car on both: one reports true and the other false),
+    "NEONDRIFT-T90 taking the lead rises and losing it falls" (an AudioEngine over a stand-in AudioContext, as in
+    slow_mo_button.test.ts, with createBufferSource added: the notes of each table in order, each note with an end, the air swept up
+    and down, and nothing at all while the context is suspended),
+    "NEONDRIFT-T90 no other race sound starts like a change of the lead" (the first note is in none of milestoneHz, newBestHz,
+    shieldSaveHz, rankUpHz, raceWinHz and raceLoseHz, and every note is under pickupHzLow).
+    INVARIANT lead-words-kept: OVERTAKE! and PASSED still show under the race readout and leave again.
+    INVARIANT lead-rule-kept: the lead still changes only when the rival is past by more than the deadband.
+    INVARIANT finish-sound-kept: a race won at the line still plays the win fanfare.
+  acceptance:
+    - claim: "A race against the computer reports each change of the lead once."
+      proof: "unit test: NEONDRIFT-T90 a race against the computer reports each change of the lead once"
+    - claim: "In a 2P race each phone reports the lead from its own side."
+      proof: "unit test: NEONDRIFT-T90 both phones of a 2P race report the lead from their own side"
+    - claim: "Taking the lead sounds two rising notes, losing it two falling ones, and both end by themselves."
+      proof: "unit test: NEONDRIFT-T90 taking the lead rises and losing it falls"
+    - claim: "The two sounds can be told from a pickup, a fanfare and the end of a race."
+      proof: "unit test: NEONDRIFT-T90 no other race sound starts like a change of the lead"
+    - claim: "The game plays the sound in a race against the computer."
+      proof: "grep: playLeadChange(leads) in src/main.ts"
+    - claim: "The game plays the sound in a 2P race."
+      proof: "grep: playLeadChange(localLeads) in src/main.ts"
+    - claim: "invariant:lead-words-kept OVERTAKE! and PASSED still show under the race readout and leave again."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T41 OVERTAKE! sits under the race readout and leaves again"
+    - claim: "invariant:lead-rule-kept the lead still changes only when the rival is past by more than the deadband."
+      kind: guard
+      proof: "unit test: flips only when the rival is ahead by more than the deadband"
+    - claim: "invariant:finish-sound-kept a race won at the line still plays the win fanfare."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T33 a race won at the line plays the win fanfare"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something." Passing the rival is the moment that a race is about. In a race
+    the start, a close pass, a pickup, a crash and the finish have a sound, and this has only a word.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the rival goes by with a falling rush and two low notes, and the player knows without a look at the top
+    of the screen that the lead is gone. Taking it back sounds a rising one.
+    Settled by lookup: is this already filed or built? -> no; T74 lists "a sound for an overtake" as not in scope, T39 and T43 gave
+    races the moments of a solo run, and T33 the finish. No shard gives the lead a sound.
+    Settled by lookup: what happens today? -> BotRace and MpRace call onLeadChange, and both race modes only call
+    raceHud.flashLead(), which sets a word. src/main.ts is not told.
+    Settled by lookup: can it sound at the start or over the win fanfare? -> no; both cars start with the player in the lead and a
+    gap of 0, and neither race reports a change once it is finished.
+    Settled by lookup: is it muted when it should be? -> yes; whoosh() and playFanfare() play into the master bus, which setEnabled()
+    and setMuted() close.
+    Settled by lookup: which existing tests change? -> none; the new option is optional, no test reads the whole AUDIO table, and the
+    test of the race fanfares compares only the tables that it names.
+    Settled by lookup: does it touch the race itself, seeds, scores or recorded runs? -> no; it only listens to an event that is
+    there.
+    Settled by lookup: is a goal before 8 open? -> goal 1 has NEONDRIFT-T89 and #438 (T87). Goals 2 to 7 showed no gap that needs a
+    task of its own in this pass.
+    Settled by lookup: does it collide with open work? -> no; #438 and NEONDRIFT-T89 edit none of these files.
+    Not settled by lookup: how the notes sound over the music. Nothing was played. They are two lines in AUDIO to change.

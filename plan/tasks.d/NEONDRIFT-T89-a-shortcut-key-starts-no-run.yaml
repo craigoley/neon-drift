@@ -1,0 +1,91 @@
+- id: NEONDRIFT-T89
+  title: "A shortcut such as Ctrl+C or F5 no longer starts a run"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule for a key that the start screen, WIPEOUT and a browser check must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/startKey.ts
+    - src/ui/Shell.ts
+    - src/ui/__tests__/start_key.test.ts
+    - e2e/flows.spec.ts
+  design: |
+    The start screen and WIPEOUT start a run on any key. That includes Ctrl, Cmd and Alt alone, and F5, F11 and F12. Someone who
+    presses Cmd+Shift+4 or Ctrl+C on WIPEOUT, to keep a new best, loses the screen to a new run on the first key of the shortcut.
+    On the start screen F5 starts a run and doesn't reload the page.
+    1. src/ui/startKey.ts, pure:
+       `startsRun(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): boolean`. It is false when ctrlKey, metaKey
+       or altKey is set. Otherwise it is true for a key that types one character (key.length === 1, so Space too), for Enter and for
+       the four arrow keys, and false for every other key.
+    2. src/ui/Shell.ts, onKeyDown():
+       a. case 'start': `if (!startsRun(e)) return;` takes the place of the line that lists Tab, Shift and Escape. The line about
+          Enter and Space on a focused button stays after it, and so does all below.
+       b. case 'crash': the Escape branch stays first. Then `if (!startsRun(e)) return;` takes the place of the line that lists Tab
+          and Shift. All below stays.
+       A key that starts no run returns before preventDefault(), so the browser does what it does with that key anywhere else.
+    The words on the screens stay: "any key" is still right for every key that a player would try.
+    When it leaves: nothing is drawn, and no timer is added.
+    NOT IN SCOPE: the keys on the other screens, in a run or on a race result, buttons and taps, the delay before WIPEOUT takes a
+    key, buildPause() and the sound switches (#438 edits them), src/main.ts, and anything in src/game/.
+    src/ui/__tests__/start_key.test.ts (jsdom; build the Shell as showWipeout in shell.test.ts does, and take its keydown listener
+    away after each test), exact titles:
+    "NEONDRIFT-T89 a shortcut or a function key starts no run" (startsRun alone: Control, Meta, Alt, Shift, Tab, Escape, F5, F12,
+    CapsLock and AudioVolumeUp are false, and so are c with ctrlKey, 4 with metaKey and Enter with altKey),
+    "NEONDRIFT-T89 a letter, Space, Enter or an arrow key starts a run" (startsRun alone, and each key on the start screen),
+    "NEONDRIFT-T89 WIPEOUT stays while a shortcut is pressed" (after UI.crashRetryDelayMs: Meta, then Shift and 4 with metaKey, then
+    Control and c with ctrlKey. onPlay never ran, WIPEOUT still shows, and no event has its default prevented),
+    "NEONDRIFT-T89 F5 on the start screen is left to the browser" (onPlay never ran and defaultPrevented is false),
+    "NEONDRIFT-T89 Enter on a focused menu button starts no run" (focus .shell-cars, with the Shell in document.body).
+    e2e/flows.spec.ts, "NEONDRIFT-T89 a shortcut key leaves the start screen and WIPEOUT alone", with a keyboard: on the start screen
+    press Control and F2. The start screen still shows. ArrowRight starts a run. Then open /?screen=wipeout-best, wait until the delay
+    is over, and press Control. WIPEOUT still shows. ArrowRight starts a run.
+    INVARIANT key-retries: a steering key still retries once the delay after a crash has passed.
+    INVARIANT esc-to-menu: Esc on WIPEOUT still leads to the menu at once.
+    INVARIANT focused-button-kept: Enter on a focused menu button still belongs to that button.
+  acceptance:
+    - claim: "The rule says no to modifier keys, shortcuts, function keys and volume keys."
+      proof: "unit test: NEONDRIFT-T89 a shortcut or a function key starts no run"
+    - claim: "WIPEOUT stays on the screen while the player presses a shortcut, and the browser gets the keys."
+      proof: "unit test: NEONDRIFT-T89 WIPEOUT stays while a shortcut is pressed"
+    - claim: "F5 on the start screen reloads the page, because the game leaves the key alone."
+      proof: "unit test: NEONDRIFT-T89 F5 on the start screen is left to the browser"
+    - claim: "The key handler of the menus asks the rule before it starts a run."
+      proof: "grep: startsRun( in src/ui/Shell.ts"
+    - claim: "A browser test presses a shortcut key on both screens and then starts a run with an arrow key."
+      proof: "grep: NEONDRIFT-T89 a shortcut key leaves the start screen and WIPEOUT alone in e2e/flows.spec.ts"
+    - claim: "A letter, Space, Enter or an arrow key still starts a run from the start screen."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T89 a letter, Space, Enter or an arrow key starts a run"
+    - claim: "invariant:key-retries a steering key still retries once the delay after a crash has passed."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T12 a key pressed after the delay retries"
+    - claim: "invariant:esc-to-menu Esc on WIPEOUT still leads to the menu at once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T12 Esc goes to the menu at once after a crash"
+    - claim: "invariant:focused-button-kept Enter on a focused menu button still belongs to that button."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T89 Enter on a focused menu button starts no run"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard." It also protects goal 6, "The screen after a run shows
+    the one mission or rank the player is closest to", because the screen has to stay until the player is done with it.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after a new best, a shortcut that takes a picture of WIPEOUT or copies its text leaves the screen
+    there. F5 reloads the page and F11 fills the screen, where today both start a run.
+    Settled by lookup: is this already filed or built? -> no; T12 made WIPEOUT ignore a key for the first moment and a key that is
+    held down. After that moment every key but Esc, Tab and Shift still retries. No shard names Ctrl, Cmd or the function keys.
+    Settled by lookup: what does the code do today? -> onKeyDown() in src/ui/Shell.ts calls preventDefault() and play() for every key
+    but Tab, Shift and Escape on the start screen, and does the same with replay() on WIPEOUT. Its own comment says "Modifiers alone
+    are ignored", but it names only Shift.
+    Settled by lookup: does another screen have the fault? -> no; the others name the keys that they answer.
+    Settled by lookup: which existing tests change? -> none; the tests that start or retry by key use Space and the arrow keys
+    (shell.test.ts, crash_reveal.test.ts). T12 also presses Escape. No browser test starts a run by key.
+    Settled by lookup: does it collide with open work? -> #438 (T87) also edits src/ui/Shell.ts, in buildPause(), renderSound() and
+    renderMusic(). This task edits one import and two lines of onKeyDown() and needs nothing from it. It shares no file with
+    NEONDRIFT-T90.
+    Settled by lookup: does it touch the seed, scores, recorded runs or saved progress? -> no.
+    Not settled by lookup: which volume keys reach a web page. It differs by system. The rule says no to them either way.

@@ -1,0 +1,98 @@
+- id: NEONDRIFT-T74
+  title: "A race shows both cars at the finish line before the result card covers them"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one short wait that the result card in src/net, the stylesheet and the race end in src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/RaceHud.ts
+    - src/style.css
+    - src/main.ts
+    - src/net/__tests__/race_finish.test.ts
+    - e2e/race_finish.spec.ts
+  design: |
+    The result card opens in the same frame in which the first car reaches the finish. It covers the whole screen at 92%, at
+    z-index 9998. So the game draws a finish line, and nobody gets to see who crossed it first. The WIPEOUT screen had the
+    same fault, and NEONDRIFT-T55 gave it a short wait. The card of a race gets that same wait.
+    1. src/style.css: add `.race-result` to the rule of `.shell-crash` that reads
+       `animation: wipeout-in var(--crash-reveal, 0ms) linear;`. The card is then hidden for 480 ms and fades in over 120 ms. The
+       keyframes use visibility, so a finger that still steers can't press REMATCH or MENU unseen. The animation starts again
+       for each race, because the display of the card goes from none to flex.
+    2. src/net/RaceHud.ts, showResult(): before the card gets display flex, set `--crash-reveal` on it to
+       `${UI.crashRevealMs}ms`, or to `0ms` when v.disconnected is true, because then no car crossed the line. All else in
+       showResult() stays: the card is filled and opened at once, and the wait is only in how it is drawn. The readouts of the
+       race go at once, as today, so the road is clear.
+    3. src/main.ts, endRace(): a win also glows once, in the green of the word YOU WIN:
+       `if (raceFanfare(view.result, view.disconnected) === 'win') screenFx.pulsePickup(CSS_PALETTE.ahead);`. The fanfares
+       already play at the finish and stay as they are.
+    4. src/main.ts, onRacing of mountBotRaceUI: set the mute as onRacing of the 2P race does, on the line that stores the race:
+       `botRace = race; audio.setMuted(document.hidden);`. Keep both on one line, as onLeaveRace does; a proof looks for it.
+       A player who opens another app at the finish, or presses the pause button during the wait, has the pause screen under
+       the card. It mutes the game, and today the next race after REMATCH stays silent.
+    When it leaves: the standing picture of the finish lasts half a second, then the card is there as today and stays until the
+    player goes on. The glow ends by itself after JUICE.pickupFlash (0.3 s), so before the card is seen. Esc, Enter and Back
+    still leave at once. Players who ask for less motion get the same wait and the soft glow of ScreenFx. Nothing moves or blinks.
+    NOT IN SCOPE: cars that roll on past the line, a replay, the words and the credits on the card, the margin of the win, who
+    wins a tie, the race sounds, a sound for an overtake, WIPEOUT, src/utils/constants.ts, and anything in src/game/.
+    src/net/__tests__/race_finish.test.ts (jsdom; a RaceHud in a div, given RaceView objects), exact titles:
+    "NEONDRIFT-T74 the card of a finished race waits as long as WIPEOUT does" (a win, a loss and a draw each on a new RaceHud:
+    --crash-reveal of .race-result is `${UI.crashRevealMs}ms`, and .race-hud and .race-progress have display none),
+    "NEONDRIFT-T74 a friend who drops out brings the card at once" (0ms, also on a RaceHud whose race before that had a finish).
+    e2e/race_finish.spec.ts, "NEONDRIFT-T74 the finish is seen before the result card covers it", on a touch phone of 390 by 844.
+    A real race takes over a minute, so boot the page and, in page.evaluate, load /src/net/RaceHud.ts from the dev server. Mount
+    a RaceHud with an onRematch in #app and render a finished view. In the same call note the computed visibility of the card
+    and whether the element at the middle of REMATCH belongs to it. The notes say hidden and no. Then the card becomes
+    visible, and a tap on REMATCH calls onRematch and hides the card.
+    INVARIANT own-result-kept: each race still shows and reports its own result once.
+    INVARIANT wipeout-wait-kept: WIPEOUT still waits as long as before.
+    INVARIANT drop-card-at-once: the card for a friend who drops out still comes with no wait.
+  acceptance:
+    - claim: "The card of a finished race is drawn only after the wait that WIPEOUT has, and the race readouts are gone by then."
+      proof: "unit test: NEONDRIFT-T74 the card of a finished race waits as long as WIPEOUT does"
+    - claim: "The style sheet gives the result card the wait."
+      proof: "grep: .race-result in src/style.css"
+    - claim: "A browser test finds the card hidden and out of reach of a tap at the finish, and then there."
+      proof: "grep: NEONDRIFT-T74 the finish is seen before the result card covers it in e2e/race_finish.spec.ts"
+    - claim: "A win glows green at the finish."
+      proof: "grep: === 'win') screenFx.pulsePickup(CSS_PALETTE.ahead) in src/main.ts"
+    - claim: "A rematch against the computer has its sound even when the pause screen was open under the card."
+      proof: "grep: botRace = race; audio.setMuted(document.hidden) in src/main.ts"
+    - claim: "invariant:own-result-kept each race still shows and reports its own result once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T8 the second race shows and reports its own result"
+    - claim: "invariant:wipeout-wait-kept WIPEOUT still waits as long as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T55 the wait before WIPEOUT is one value that the screen hands to the stylesheet"
+    - claim: "invariant:drop-card-at-once the card for a friend who drops out still comes with no wait."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T74 a friend who drops out brings the card at once"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something." and "a rare one feels bigger than a common one." The finish is
+    the moment that a race is about. It has a sound since NEONDRIFT-T33, but its picture is covered in the frame it happens.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the car reaches the line, the edge of the screen glows green for a win, and for half a second the
+    player sees which car is in front. Then YOU WIN or YOU LOSE comes. Today a dark card replaces the road at full speed.
+    Why one task (Rule 19): the wait is one value that the card sets and the style sheet reads, and the wait puts the pause
+    button within reach at the finish, so the silent rematch belongs to it.
+    Settled by lookup: is this already filed or built? -> no; T55 gives WIPEOUT its wait and lists the result card of a race as not
+    in scope. T33 adds the sound, T57 the credits, and T8 and T48 the rematch.
+    Settled by lookup: is the card really there in the same frame? -> yes; detectFinish() in src/net/BotRace.ts and
+    src/net/MpRace.ts is followed by emitRaceState(), and RaceHud.showResult() sets display flex at once.
+    Settled by lookup: does the picture go on behind the card? -> yes; isRacing stays true, so frame() in src/main.ts still draws
+    the rival and the finish line. Both cars stand still, because no step runs after the finish.
+    Settled by lookup: is a rematch really silent today? -> yes, by reading the code; requestPause() mutes, the visibilitychange
+    listener keeps the mute while the pause screen is open, and onRacing of mountBotRaceUI only calls shell.hide(). Nobody has
+    tried it on a phone.
+    Settled by lookup: does it follow the setting for less motion? -> yes; the card only fades, and ScreenFx caps the glow.
+    Settled by lookup: which existing tests change? -> none; the display of the card is flex in the same frame as today, and
+    that is what bot_rematch, race_credits, mp_rematch and mp_start read. No browser test runs a race to its finish.
+    Settled by lookup: does it touch who wins, credits, seeds or recorded runs? -> no; onResult fires in the same frame as today.
+    Settled by lookup: is a goal before 8 open? -> goal 6 has #423 (T72). Goals 1 to 5 and 7 showed no gap in this pass.
+    Settled by lookup: does it collide with open work? -> #423 and #424 also edit src/main.ts and src/style.css, in other lines.
+    This task needs neither, and shares no file with NEONDRIFT-T75.
+    Not settled by lookup: whether half a second is right here. Nothing was tried on a phone.

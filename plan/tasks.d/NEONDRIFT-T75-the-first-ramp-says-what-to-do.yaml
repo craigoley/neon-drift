@@ -1,0 +1,111 @@
+- id: NEONDRIFT-T75
+  title: "The first ramp on the road says to drive over it"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one line of text that the road reader in src/game, the tuning table and the HUD must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/game/RoadAhead.ts
+    - src/utils/constants.ts
+    - src/rendering/HUD.ts
+    - src/game/__tests__/road_ahead.test.ts
+    - src/rendering/__tests__/ramp_hint.test.ts
+  design: |
+    From 1000 units on, green ramps lie on the road of a Classic run. A ramp is the one thing there that the player should hit:
+    it gives points and a burst of speed. But everything else of that size ends the run, so a new player steers around it. The
+    list of goals says "Ride 2 ramps" in small dim letters and does not say what a ramp looks like.
+    1. src/utils/constants.ts, in ROAD_CUE, each with a doc comment: `rampLookahead: 340` (world units ahead of the car from
+       which the first ramp is announced) and `rampTooClose: 150` (nearer than this, the words would come too late to act on).
+    2. src/game/RoadAhead.ts: `rampAhead(traffic: TrafficState, playerDistance: number): boolean`. It is true when some pool slot is
+       active, has kind ObstacleKind.Ramp and lies from rampTooClose to rampLookahead ahead of the car, both included. Like
+       gateAhead() it only reads: no random number and no write.
+    3. src/rendering/HUD.ts shows it on the `.hud-roadcue` line, by the rules that the hints for pickups have there (T62):
+       a. In sync(), while playing, not in a race and not in a Daily run, when no line is running: if the ramp was not told yet
+          and rampAhead(game.traffic, game.distance) is true, show "RAMP · DRIVE OVER IT" in
+          cssHex(OBSTACLE_DEFS[ObstacleKind.Ramp].color), with data-cue "ramp" and the fade and time of the other cues.
+       b. The ramp comes before a hint for a pickup, because the ramp goes by and the pickup is still held. That hint follows.
+       c. It is told once for each visit to the page. The set and the field that remember the told pickups and the running hint
+          also take 'ramp', so there is one memory and not two.
+       d. HEAVY TRAFFIC AHEAD, CLEAR ROAD and THREAD THE GAP still take the line at once. A ramp line that one of them, a pause or
+          the end of the run cuts short counts as not told, so it comes with the next ramp.
+    When it leaves: the line fades out by itself after ROAD_CUE.showMs, and goes at once on a pause, a crash or QUIT. It only
+    changes opacity, so players who ask for less motion get the same line. With the sound off it says the same.
+    NOT IN SCOPE: the look, the place, the number and the effect of ramps, a new sound, the goals in the corner, later ramps, words
+    for ramps in a race, cars that change lanes, src/main.ts, src/style.css, and the other files in src/game/.
+    src/game/__tests__/road_ahead.test.ts, exact titles:
+    "NEONDRIFT-T75 rampAhead finds a ramp within its warning distance" (step the traffic of a seed until a ramp comes: false just
+    before rampLookahead, true at it and at rampTooClose),
+    "NEONDRIFT-T75 rampAhead ignores a ramp too near or behind and other obstacles" (also a slot that is not active),
+    "NEONDRIFT-T75 reading the ramps ahead leaves the traffic a seed spawns unchanged" (as the T24 test does, with a ramp seen).
+    src/rendering/__tests__/ramp_hint.test.ts (jsdom; stub `animate` on the line as setup() in pickup_hint.test.ts does, and put a
+    ramp in the pool of a started run by hand), exact titles:
+    "NEONDRIFT-T75 the first ramp says to drive over it and the line fades out" (the text, the green, data-cue, one animation
+    of ROAD_CUE.showMs that ends at opacity 0, and none for a second ramp, also in the next run),
+    "NEONDRIFT-T75 a ramp line cut short by a road warning comes back with the next ramp",
+    "NEONDRIFT-T75 a ramp is told before a pickup and the pickup follows",
+    "NEONDRIFT-T75 a ramp says nothing in a race or in a Daily run".
+    INVARIANT course-unchanged: the traffic that a seed spawns, and so every recorded run, is the same as before.
+    INVARIANT road-cues-kept: HEAVY TRAFFIC AHEAD and CLEAR ROAD still show in their own colors and leave with the run.
+    INVARIANT gate-cue-kept: the first gate is still announced with THREAD THE GAP.
+    INVARIANT pickup-hints-kept: the first pickup of each kind still says what it does.
+  acceptance:
+    - claim: "The road reader sees a ramp once it is within its warning distance."
+      proof: "unit test: NEONDRIFT-T75 rampAhead finds a ramp within its warning distance"
+    - claim: "The first ramp shows one line in green that says to drive over it, and the line fades out by itself."
+      proof: "unit test: NEONDRIFT-T75 the first ramp says to drive over it and the line fades out"
+    - claim: "A ramp line that a road warning cuts short is shown again for the next ramp."
+      proof: "unit test: NEONDRIFT-T75 a ramp line cut short by a road warning comes back with the next ramp"
+    - claim: "A ramp ahead is told before a pickup that is held, and the pickup is told after it."
+      proof: "unit test: NEONDRIFT-T75 a ramp is told before a pickup and the pickup follows"
+    - claim: "The HUD reads the live traffic of the run."
+      proof: "grep: rampAhead(game.traffic, game.distance) in src/rendering/HUD.ts"
+    - claim: "The warning distance is a tuning value."
+      proof: "grep: rampLookahead: in src/utils/constants.ts"
+    - claim: "A ramp too near to act on, a ramp behind the car and every other obstacle are not announced as a ramp."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T75 rampAhead ignores a ramp too near or behind and other obstacles"
+    - claim: "A race and a Daily run show no line about a ramp."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T75 a ramp says nothing in a race or in a Daily run"
+    - claim: "invariant:course-unchanged the traffic that a seed spawns is the same as before, so recorded runs stay valid."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T75 reading the ramps ahead leaves the traffic a seed spawns unchanged"
+    - claim: "invariant:road-cues-kept the heavy and clear road cues still show in their own colors and leave with the run."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T23 the HUD road cue reads HEAVY TRAFFIC AHEAD and CLEAR ROAD"
+    - claim: "invariant:gate-cue-kept the first gate is still announced with THREAD THE GAP."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T24 the HUD road cue reads THREAD THE GAP in the danger orange"
+    - claim: "invariant:pickup-hints-kept the first pickup of each kind still says what it does."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T62 the first pickup of each kind says what it does"
+  rationale: |
+    Roadmap goal 10 (decided): "The road asks for something different as a run goes on, such as a dense stretch, a calm one or a gap
+    to thread, and the player can see it coming." The dense stretch, the calm one and the gap are announced. The ramp is the fourth
+    thing that the road brings as a run goes on, and the only one that asks the player to steer at it. The roadmap also asks
+    whoever plans to judge a round by "is it clear what to do".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: about two or three seconds before the first ramp the line says RAMP · DRIVE OVER IT, in the green of
+    the ramp. The player steers onto it, the car leaps ahead, and "Ride 2 ramps" in the corner makes sense.
+    Settled by lookup: is this already filed or built? -> no; T23 and T24 announce heavy traffic, a clear road and the first gate, and
+    T62 explains pickups and lists words for ramps as not in scope. T25 words the finished goal, and T39 and T43 add the glow in a race.
+    Settled by lookup: does any screen say what a ramp is? -> no; the start screen names steering and slow-mo, and
+    OBJECTIVES (src/utils/constants.ts) only says "Ride 2 ramps".
+    Settled by lookup: is a ramp always good? -> yes; it never crashes the car (src/game/Scoring.ts), and gives RAMP.scoreBurst points
+    and RAMP.boostDuration seconds of speed (src/game/GameState.ts).
+    Settled by lookup: is green right? -> it is the color of the ramp itself. Orange and red stay for danger.
+    Settled by lookup: is there time to act? -> yes; ramps stand still and appear 420 units ahead (TRAFFIC.spawnAhead). 340 units
+    are 2.8 seconds at 120 units a second, and the first ramp comes early in a run, when the car is not at its top speed.
+    Settled by lookup: does the line fit? -> yes; it has 20 letters and signs, and e2e/hud_phone.spec.ts checks that line with 25
+    ("SHIELD · SURVIVES ONE HIT") on a phone of 360.
+    Settled by lookup: does it change the course, the seed, scores or saved progress? -> no; rampAhead() only reads the pool.
+    Settled by lookup: which existing tests change? -> none; road_ahead.test.ts gets new tests. The HUD tests hold no ramp in the
+    pool or have no animate, so no line runs there.
+    Settled by lookup: does it collide with open work? -> #424 (T73) also edits src/utils/constants.ts, in JUICE. This task edits
+    ROAD_CUE, needs neither open pull request, and shares no file with NEONDRIFT-T74.
+    Not settled by lookup: how many new players steer around ramps. The game sends nothing from the device.

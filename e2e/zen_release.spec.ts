@@ -48,7 +48,7 @@ test('NEONDRIFT-T36 coming back to Zen shows no PAUSED screen and EXIT leads to 
   await expect(page.locator('.shell-pause')).toBeHidden();
   await expect(page.locator('.zen-overlay')).toBeVisible();
 
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('p');
   await expect(page.locator('.shell-pause')).toBeHidden();
   await page.locator('.zen-exit').click();
   await expect(page.locator('.shell-start')).toBeVisible();

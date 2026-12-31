@@ -4,7 +4,7 @@ import type { AudioEngine } from '../../audio/AudioEngine';
 import { LeaderboardStore } from '../../state/Leaderboard';
 import { SettingsStore } from '../../state/Settings';
 import { UI } from '../../utils/constants';
-import { watchBack } from '../backStep';
+import { watchBack, watchEsc } from '../backStep';
 import { Shell } from '../Shell';
 
 const backEntry = { neonBack: true };
@@ -195,5 +195,39 @@ it('NEONDRIFT-T70 the start screen alone adds no history entry', () => {
   pop(null);
   expect(history.pushState).not.toHaveBeenCalled();
   expect(history.back).not.toHaveBeenCalled();
+  expect(stepBack).not.toHaveBeenCalled();
+});
+
+it('NEONDRIFT-T88 Esc steps back once from a place outside the shell', () => {
+  const { target } = makeHistory();
+  const stepBack = vi.fn();
+  watchEsc(target, () => true, stepBack);
+
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+  target.dispatchEvent(escape);
+  expect(escape.defaultPrevented).toBe(true);
+  expect(stepBack).toHaveBeenCalledOnce();
+});
+
+it('NEONDRIFT-T88 Esc is left alone inside the shell', () => {
+  const { target } = makeHistory();
+  const stepBack = vi.fn();
+  let outside = false;
+  watchEsc(target, () => outside, stepBack);
+
+  const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+  target.dispatchEvent(escape);
+  expect(escape.defaultPrevented).toBe(false);
+
+  outside = true;
+  for (const init of [
+    { key: 'Escape', repeat: true },
+    { key: 'Escape', isComposing: true },
+    { key: 'Enter' },
+  ]) {
+    const event = new KeyboardEvent('keydown', { ...init, cancelable: true });
+    target.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+  }
   expect(stepBack).not.toHaveBeenCalled();
 });

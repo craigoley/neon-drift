@@ -34,7 +34,7 @@ import { ScreenFx } from './rendering/ScreenFx';
 import { HUD } from './rendering/HUD';
 import { DebugOverlay } from './rendering/DebugOverlay';
 import { Shell } from './ui/Shell';
-import { watchBack } from './ui/backStep';
+import { watchBack, watchEsc } from './ui/backStep';
 import { openMode, ZEN_LOAD_FAILED_TEXT } from './ui/modeLoad';
 import { watchPicture } from './ui/pictureNotice';
 import { orStartupNotice } from './ui/startupNotice';
@@ -678,6 +678,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
     history: () => daily.history(),
   },
 });
+watchEsc(window, () => zen !== null || (leaveRace !== null && !mpRace && !botRace), stepBack);
 applyCosmetics(); // apply any persisted equipped cosmetics from the first frame
 shell.showStart();
 document.getElementById('start-status')?.remove();

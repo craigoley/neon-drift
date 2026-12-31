@@ -158,14 +158,6 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
       strip.textContent = 'RACING · 2P';
     } else if (p === 'stalled') {
       strip.textContent = 'waiting for opponent…';
-    } else if (p === 'desynced') {
-      // Diagnostic: make the readout big + red + sticky so Craig can read the field +
-      // magnitude + frame mid-race without catching the console live.
-      strip.textContent = `⚠ DESYNC ${info ?? ''}`.trim();
-      strip.style.background = 'rgba(120,0,0,0.92)';
-      strip.style.color = '#ffd0d0';
-      strip.style.font = '700 15px ui-monospace,monospace';
-      strip.style.padding = '8px 14px';
     } else if (p === 'failed') {
       fail(info ?? 'The connection closed. Host a new code to try again.');
     } else if (p === 'connecting') {

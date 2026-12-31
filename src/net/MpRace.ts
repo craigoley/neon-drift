@@ -32,6 +32,7 @@ type MpMsg =
   | { t: 'mp-ready'; carId: string }
   | { t: 'mp-input'; r?: number; w: FrameInput[] }
   | { t: 'mp-sum'; r?: number; sum: WorldSum }
+  | { t: 'mp-void'; r: number }
   | RematchOffer;
 
 const randomSeed = (): number => (Math.random() * 0x1_0000_0000) >>> 0;
@@ -50,12 +51,14 @@ export interface MpRaceView {
   gap: number;
   /** True if the local car currently leads (with deadband). */
   localLeads: boolean;
-  /** Race over (a car finished, or a disconnect). */
+  /** Race over. */
   finished: boolean;
-  /** This peer's result once finished, else null. */
+  /** This peer's result, or null while racing or after a void. */
   result: RaceResult | null;
   /** True if the race ended because the opponent disconnected. */
   disconnected: boolean;
+  /** True if the race stopped because the two simulations diverged. */
+  voided?: boolean;
 }
 
 export interface MpRaceEvents {
@@ -103,8 +106,6 @@ export class MpRace {
   private lastProgressAt: number | null = null;
   private waiting = false;
   private desynced = false;
-  /** Short, persistent desync readout (frame + earliest field + magnitude) for the UI. */
-  private desyncSummary = '';
   /** Our own world checksums by frame, awaiting the peer's to compare. */
   private readonly localSums = new Map<number, WorldSum>();
 
@@ -113,6 +114,7 @@ export class MpRace {
   private hostFinishFrame = -1;
   private joinFinishFrame = -1;
   private finished = false;
+  private voided = false;
   private winner: RaceWinner | null = null;
   private disconnected = false;
   /** True once the race has begun (to tell a pre-race connect failure from a drop). */
@@ -128,7 +130,7 @@ export class MpRace {
     this.peer = new PeerConnection({
       onCode: (c) => this.events.onCode?.(c),
       onRtt: (ms) => {
-        if (!this.waiting && !this.desynced) this.events.onRtt?.(ms);
+        if (!this.waiting) this.events.onRtt?.(ms);
       },
       onState: (s, info) => this.onConnState(s, info),
       onMessage: (m) => this.onMessage(m as MpMsg),
@@ -230,6 +232,11 @@ export class MpRace {
         }
         if (r !== this.round) return;
         this.confirmRematch(r);
+        if (this.voided) {
+          // The friend keeps sending inputs until one of our replies reaches them.
+          this.send({ t: 'mp-void', r });
+          return;
+        }
         this.ls.receiveRemote(m.w);
         this.remoteReady ||= m.w.length > 0;
         break;
@@ -241,6 +248,11 @@ export class MpRace {
         this.checkDesync(m.sum);
         break;
       }
+      case 'mp-void':
+        if (m.r !== this.round) return;
+        this.confirmRematch(m.r);
+        this.voidRace();
+        break;
     }
   }
 
@@ -294,11 +306,11 @@ export class MpRace {
     this.lastProgressAt = null;
     this.waiting = false;
     this.desynced = false;
-    this.desyncSummary = '';
     this.localSums.clear();
     this.hostFinishFrame = -1;
     this.joinFinishFrame = -1;
     this.finished = false;
+    this.voided = false;
     this.winner = null;
     this.localLeads = true;
     this.startSims(this.localGame);
@@ -356,7 +368,7 @@ export class MpRace {
       this.send({ t: 'mp-input', r: this.round, w: this.ls.produceLocal(intent) });
     }
     // Keep recent inputs available until the peer advances or reaches the finish.
-    if (resend) this.send({ t: 'mp-input', r: this.round, w: this.ls.resendWindow() });
+    if (resend && !this.voided) this.send({ t: 'mp-input', r: this.round, w: this.ls.resendWindow() });
 
     // Step both sims only while the race is live. Stop the instant the FIRST car
     // crosses the finish (in shared sim time) — both peers hit the identical frame.
@@ -383,11 +395,7 @@ export class MpRace {
 
     this.emitRaceState();
     if (!wasFinished && this.finished) this.maybeStartRematch();
-    // Once desynced, keep surfacing the (persistent) summary so it's readable
-    // mid-race without catching the console live.
-    if (this.desynced) {
-      this.events.onPhase?.('desynced', this.desyncSummary);
-    } else if (!this.finished && now - this.lastProgressAt >= NET.waitingNoticeMs) {
+    if (!this.finished && now - this.lastProgressAt >= NET.waitingNoticeMs) {
       this.waiting = true;
       this.events.onPhase?.('stalled');
     } else if (this.waiting) {
@@ -434,6 +442,7 @@ export class MpRace {
       finished: this.finished,
       result: this.finished && this.winner ? resultFor(this.winner, this.isHost) : null,
       disconnected: this.disconnected,
+      voided: this.voided,
     });
   }
 
@@ -450,21 +459,31 @@ export class MpRace {
   }
 
   private checkDesync(remoteSum: WorldSum): void {
+    if (this.finished) return;
     const local = this.localSums.get(remoteSum.f);
     if (!local) return; // our checksum for that frame not computed yet — ignore
     this.localSums.delete(remoteSum.f);
     const v = compareWorld(local, remoteSum);
-    if (!v.ok && !this.desynced) {
+    if (v.ok) return;
+    if (!this.desynced) {
       this.desynced = true;
-      this.desyncSummary = v.summary;
       // Full per-field breakdown (root→downstream, with magnitudes) for diagnosis,
       // plus the earliest diverging field called out explicitly.
-      console.error(`[MP] DESYNC ${v.detail}`); // PR3: graceful void
+      console.error(`[MP] DESYNC ${v.detail}`);
       if (v.first) {
         console.error(`[MP] DESYNC earliest field: ${v.first.role}.${v.first.field} (${v.first.exact ? 'exact offset' : 'float Δ'}) — ${v.summary}`);
       }
       this.events.onPhase?.('desynced', v.summary);
     }
+    if (!compareWorld(local, remoteSum, NET.desyncVoidDelta).ok) this.voidRace();
+  }
+
+  private voidRace(): void {
+    if (!this.racing || this.finished) return;
+    this.finished = true;
+    this.voided = true;
+    this.emitRaceState();
+    this.maybeStartRematch();
   }
 
   private send(m: MpMsg): void {

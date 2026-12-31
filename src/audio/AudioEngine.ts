@@ -204,6 +204,18 @@ export class AudioEngine {
     this.blip(left > 0 ? AUDIO.raceCountHz : AUDIO.raceGoHz, AUDIO.raceCountGain);
   }
 
+  /** A passing rush and two notes that rise for a gained lead or fall for a lost one. */
+  playLeadChange(localLeads: boolean): void {
+    if (!this.started) return;
+    if (localLeads) {
+      this.whoosh(1, AUDIO.whooshSweep);
+      this.playFanfare(AUDIO.overtakeHz);
+    } else {
+      this.whoosh(AUDIO.whooshSweep, 1 / AUDIO.whooshSweep);
+      this.playFanfare(AUDIO.passedHz);
+    }
+  }
+
   /** The car went through a light in Zen: one note of the soundtrack's scale. */
   playZenNote(note: number): void {
     if (!this.started) return;

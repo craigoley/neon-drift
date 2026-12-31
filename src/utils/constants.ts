@@ -2953,6 +2953,10 @@ export const AUDIO = {
   raceWinHz: [587.33, 739.99, 880, 1174.66, 1479.98] as readonly number[],
   /** Race loss: four falling notes for a soft consolation. */
   raceLoseHz: [659.25, 587.33, 523.25, 440] as readonly number[],
+  /** Taking the lead: two rising notes below the pickup chime. */
+  overtakeHz: [392, 587.33] as readonly number[],
+  /** Losing the lead: two falling notes from the same starting pitch. */
+  passedHz: [392, 261.63] as readonly number[],
   /** Beep pitch for each starting number, and the higher pitch for GO! (Hz). */
   raceCountHz: 440,
   raceGoHz: 880,

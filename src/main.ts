@@ -76,6 +76,7 @@ import { bestToBeat, crossedBest } from './utils/newBest';
 import { objectiveDoneText } from './utils/objectiveDone';
 import { pickupMoment, SHIELD_SAVED_TEXT } from './utils/pickupMoment';
 import { raceFanfare, type RaceFanfare } from './utils/raceFanfare';
+import { rivalOpacity } from './utils/rivalFade';
 import { slowMoStarted, slowMoState } from './utils/slowMoState';
 import { startGridShift } from './utils/startGrid';
 import { wipeoutFanfare } from './utils/wipeoutFanfare';
@@ -225,9 +226,9 @@ if (settings.get('lowFx')) vehicle.setDetail('simple'); // honour persisted LOW 
 // the hero player car at a glance + cheaper to render.
 const ghostRenderer = new VehicleRenderer(scene.scene, undefined, 'simple');
 ghostRenderer.setVisible(false);
-// LIVE 2P (MP-1 PR2): the remote player's car — a SOLID rival (its own car cosmetic,
-// not a translucent ghost), drawn from the remote GameState stepped in lockstep.
+// Race rival: keep its own car cosmetics and prepare the fade before its first draw.
 const rivalRenderer = new VehicleRenderer(scene.scene, undefined, 'simple');
+rivalRenderer.setOpacity(1);
 rivalRenderer.setVisible(false);
 // LIVE 2P (PR3-pt2): the finish line, drawn at the shared finish distance.
 const finishLine = new FinishLine(scene.scene);
@@ -394,7 +395,7 @@ const openMpLobby = (invitedCode?: string): void => {
       audio.setMuted(document.hidden);
       shell.hide(); // the lobby was an external menu — NOW enter real play mode (body.playing on)
       mpRace = race;
-      rivalRenderer.applyCar(carById(race.remoteCarId)); // remote's solid car
+      rivalRenderer.applyCar(carById(race.remoteCarId));
       rivalRenderer.setVisible(true);
     },
     // Crash-slowdown cue: the local car hit something and slowed (the run continues).
@@ -1154,6 +1155,7 @@ function frame(now: number): void {
     rivalRenderer.setVisible(true);
     rivalRenderer.sync(rivalGame.vehicle, -(rivalGame.distance - game.distance));
     rivalRenderer.group.position.x += startGridShift(game.distance);
+    rivalRenderer.setOpacity(rivalOpacity(rivalRenderer.group.position.x - game.vehicle.lateral, rivalRenderer.group.position.z));
     // Finish line at the shared finish distance (render-only; the win is decided in sim).
     finishLine.setVisible(true);
     finishLine.sync(MP_RACE.finishDistance, game.distance);

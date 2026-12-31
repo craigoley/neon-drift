@@ -50,6 +50,10 @@ export class VehicleRenderer {
     this.car.setDetail(detail);
   }
 
+  setOpacity(share: number): void {
+    this.car.setOpacity(share);
+  }
+
   /** Re-style as the translucent rival ghost (PR: rival-ghost). Keeps the car's
    *  silhouette; overrides colours + opacity. */
   makeGhost(): void {

@@ -25,11 +25,11 @@ export async function postSDP(code: string, role: SignalRole, sdp: string): Prom
 }
 
 /**
- * Poll for the peer's SDP until it appears, the timeout elapses, or aborted.
- * Failures are STAGE-TAGGED: a 404-until-deadline means "expired/not found" when
- * we're the joiner waiting on the host's OFFER (it should already be there), but "no
- * one joined yet" when we're the host waiting on the joiner's ANSWER. A non-404
- * status (or a network error) is a 'server' problem.
+ * Poll for the peer's SDP on HTTP 200. Retry network, body-read, and 5xx failures at the
+ * usual interval until the consecutive failure limit or deadline. A 404 resets
+ * the streak and means 'expired' for an offer or 'no-join' for an answer past
+ * the deadline. Other statuses end the wait immediately. Cancellation takes
+ * precedence over any result from an in-flight request.
  */
 export async function pollSDP(
   code: string,
@@ -38,18 +38,33 @@ export async function pollSDP(
   timeoutMs: number,
 ): Promise<string> {
   const deadline = Date.now() + timeoutMs;
+  let consecutiveFailures = 0;
   for (;;) {
     if (signal?.aborted) throw new ConnectError('aborted');
-    let res: Response;
+    let status: number | undefined;
+    let sdp: string | undefined;
+    let networkError: string | undefined;
     try {
-      res = await fetch(url(code, role));
+      const res = await fetch(url(code, role), { signal });
+      if (res.status === 200) sdp = await res.text();
+      status = res.status;
     } catch (e) {
-      throw new ConnectError('server', `GET ${role} network error: ${String(e)}`);
+      networkError = `GET ${role} network error: ${String(e)}`;
     }
-    if (res.ok) return res.text();
-    if (res.status !== 404) throw new ConnectError('server', `GET ${role} → HTTP ${res.status}`);
-    if (Date.now() > deadline) {
-      throw new ConnectError(role === 'offer' ? 'expired' : 'no-join', `${role} poll gave up after ${timeoutMs}ms`);
+    if (signal?.aborted) throw new ConnectError('aborted');
+    if (sdp !== undefined) return sdp;
+
+    const pastDeadline = Date.now() > deadline;
+    if (status === 404) {
+      consecutiveFailures = 0;
+      if (pastDeadline) {
+        throw new ConnectError(role === 'offer' ? 'expired' : 'no-join', `${role} poll gave up after ${timeoutMs}ms`);
+      }
+    } else {
+      const retryable = status === undefined || status >= 500;
+      if (!retryable || pastDeadline || ++consecutiveFailures >= NET.signalFailLimit) {
+        throw new ConnectError('server', networkError ?? `GET ${role} → HTTP ${status}`);
+      }
     }
     await sleep(NET.signalPollMs);
   }

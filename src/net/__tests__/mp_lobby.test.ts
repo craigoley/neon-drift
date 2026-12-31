@@ -114,12 +114,34 @@ it('NEONDRIFT-T40 the host reads to send the code to a friend', async () => {
   const code = codeLine.textContent!;
   expect(code).toHaveLength(NET.codeLength);
   expect(status.textContent).toBe(HOST_MESSAGE);
-  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`/api/signal?code=${code}&role=answer`));
+  await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`/api/signal?code=${code}&role=answer`, { signal: expect.any(AbortSignal) }));
 
   const { channel } = StubPeer.instances[0];
   channel.readyState = 'open';
   channel.onopen?.();
   expect(status.textContent).toBe('Friend found. Starting the race…');
+});
+
+it('NEONDRIFT-T77 a host keeps the code when a request is lost', async () => {
+  const fetchMock = stubTransport()
+    .mockResolvedValueOnce(new Response())
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(new Response(null, { status: 404 }));
+  const { host, codeLine, status, sendLink } = mountLobby({ gameUrl: 'https://neon.example/' });
+
+  host.click();
+  const code = codeLine.textContent;
+  expect(code).toHaveLength(NET.codeLength);
+  const answerUrl = `/api/signal?code=${code}&role=answer`;
+  await vi.waitFor(() => {
+    expect(fetchMock).toHaveBeenNthCalledWith(3, answerUrl, { signal: expect.any(AbortSignal) });
+  }, { timeout: 3 * NET.signalPollMs });
+
+  expect(fetchMock).toHaveBeenNthCalledWith(2, answerUrl, { signal: expect.any(AbortSignal) });
+  expect(codeLine.textContent).toBe(code);
+  expect(status.textContent).toBe(HOST_MESSAGE);
+  expect(host.disabled).toBe(true);
+  expect(sendLink.hidden).toBe(false);
 });
 
 it('NEONDRIFT-T40 the joiner reads which code is looked for, and Enter joins like JOIN', () => {
@@ -130,7 +152,7 @@ it('NEONDRIFT-T40 the joiner reads which code is looked for, and Enter joins lik
   pressEnter(codeInput);
 
   expect(status.textContent).toBe('Looking for PQRSZ…');
-  expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/signal?code=PQRSZ&role=offer');
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/signal?code=PQRSZ&role=offer', { signal: expect.any(AbortSignal) });
   expect(join.disabled).toBe(true);
   pressEnter(codeInput);
   expect(StubPeer.instances).toHaveLength(1);
@@ -308,5 +330,5 @@ it('NEONDRIFT-T71 an invited friend has the code filled in and joins with one pr
 
   join.click();
   expect(status.textContent).toBe('Looking for PQRSZ…');
-  expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/signal?code=PQRSZ&role=offer');
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith('/api/signal?code=PQRSZ&role=offer', { signal: expect.any(AbortSignal) });
 });

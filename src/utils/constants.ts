@@ -3193,6 +3193,8 @@ export const NET = {
   codeAlphabet: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
   /** Signaling poll interval (ms) while waiting for the peer's SDP. */
   signalPollMs: 800,
+  /** Consecutive failed signaling polls that end the wait. */
+  signalFailLimit: 8,
   /** How long the HOST keeps polling for the joiner's answer (ms) — a patient lobby
    *  so a friend can join minutes after getting the code. Times out → "no one joined
    *  yet" (host again), not a silent hang. */

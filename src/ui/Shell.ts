@@ -19,6 +19,7 @@ import type { AudioEngine } from '../audio/AudioEngine';
 import { carById, CARS, carStats, cssHex, handlingFor, SCORING, SLALOM, UI } from '../utils/constants';
 import { usDistance } from '../utils/units';
 import { crashLineClass } from './crashLines';
+import { playerHands, startHint } from './controlHints';
 import { share } from './share';
 import { startsRun } from './startKey';
 import { streakLine } from './streakLine';
@@ -685,12 +686,7 @@ export class Shell {
 
   private buildStart(): HTMLElement {
     const s = screen('shell-start');
-    // Keep the hyphenated "slow-mo" / "SLOW-MO" token from breaking mid-word into a
-    // "slow-/mo" orphan at phone width (audit #191, F15) — the nowrap-beats pattern
-    // (cf. BotRaceUI blurbs). The sentence still wraps freely at the spaces.
-    const hint = this.opts.isTouch
-      ? 'drag to steer · tap <span class="nowrap">SLOW-MO</span> to deploy a banked charge'
-      : '← → / A D to steer · SPACE to deploy a banked <span class="nowrap">slow-mo</span>';
+    const hint = startHint(playerHands(this.opts.isTouch));
     s.innerHTML =
       // Low-frequency UTILITY nested as small corner icons (out of the primary flow).
       `<div class="shell-utility">` +

@@ -1,0 +1,104 @@
+- id: NEONDRIFT-T87
+  title: "The pause screen turns the sound and the music on and off"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # two switches whose words, style, saved picture and copies in SETTINGS must agree (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/Shell.ts
+    - src/style.css
+    - src/ui/__tests__/pause_sound.test.ts
+    - e2e/responsive.spec.ts
+    - e2e/visual.spec.ts-snapshots/pause-chromium-linux.png
+  design: |
+    The switches for the sound and the music are only in SETTINGS, and the way there leads from the start screen. A player who
+    wants quiet in the middle of a run has to pause, QUIT TO MENU and lose the run.
+    1. src/ui/Shell.ts, buildPause(): between QUIT TO MENU and the hint, a `<div class="shell-row">` with two buttons:
+       a. classes `shell-btn shell-toggle shell-pause-switch`, plus `shell-pause-sound` on the first and `shell-pause-music` on
+          the second. Both have type button, role switch and the aria-label "Sound" or "Music".
+       b. The first reads "SOUND ON" or "SOUND OFF", the second "MUSIC ON" or "MUSIC OFF".
+       c. A click calls toggleSound() or toggleMusic(), which SETTINGS uses too. So the choice is saved and applied in one place.
+       d. Don't put the classes shell-toggle-sound, shell-toggle-music, shell-toggle-value or shell-music-value on them. The
+          browser tests look for exactly one element with each of those.
+    2. src/ui/Shell.ts, a private method `renderPauseSwitch(cls: string, name: string, on: boolean): void` sets the words,
+       `shell-toggle--on` and aria-checked of one switch on the pause screen. renderSound() calls
+       `this.renderPauseSwitch('shell-pause-sound', 'SOUND', on)`, and renderMusic() does the same for the music. Both places
+       then always show the same state, whichever one was used.
+    3. src/style.css, after the rule for .shell-toggle: `.shell-pause-switch { padding-inline: 12px; }`, so the two stand side by
+       side on a phone of 360. On a narrower one the row may wrap, as .shell-row already does.
+    4. The picture e2e/visual.spec.ts-snapshots/pause-chromium-linux.png changes. Follow CLAUDE.md: look at `pause-actual.png`
+       from the failed browser run and commit it under that name in the same pull request.
+    The game stays silent while PAUSED is open, also after SOUND ON: AudioEngine keeps the mute of the pause apart from the
+    switch. The player hears the choice when the run goes on.
+    When it leaves: the switches belong to the pause screen and go with it. Nothing is added to the run, and nothing moves.
+    They are also on RACE STILL ON, the pause screen of a 2P race. The car drives on behind it as today.
+    NOT IN SCOPE: the other switches of SETTINGS, a way to SETTINGS from a pause, a volume slider, a key for the sound, Zen (it
+    has no pause screen), src/main.ts and src/audio/.
+    src/ui/__tests__/pause_sound.test.ts (jsdom; build the Shell as makeShell in pause_scope.test.ts does, with spies for
+    setEnabled and setMusicEnabled), exact titles:
+    "NEONDRIFT-T87 the pause screen turns the sound off and on again" (words, aria-checked, the saved setting, setEnabled, and
+    the screen stays open with no resume and no quit),
+    "NEONDRIFT-T87 the pause screen turns the music off without the sound",
+    "NEONDRIFT-T87 PAUSED and SETTINGS show the same state" (switch in each place and read the other; also a Shell that starts
+    with a saved sound off),
+    "NEONDRIFT-T87 the switches in SETTINGS still turn the sound and the music on and off".
+    e2e/responsive.spec.ts, "NEONDRIFT-T87 the pause screen fits a phone with its sound switches", on touch phones of 360 by 640,
+    844 by 390 and 667 by 375: PLAY, then the pause button. The title, RESUME, QUIT TO MENU and both switches are inside the
+    screen, and at 360 the switches are on one line. A tap on the sound switch reads SOUND OFF. RESUME leads back into the run.
+    INVARIANT settings-switches-kept: the switches in SETTINGS still turn the sound and the music on and off.
+    INVARIANT pause-stays-silent: sound that is switched on while the game is muted stays silent until the mute ends.
+    INVARIANT pause-routes: RESUME still leads from the pause screen back into play.
+    INVARIANT live-race-words: the pause screen of a 2P race still says RACE STILL ON.
+  acceptance:
+    - claim: "The pause screen turns the sound off and on again, saves the choice and stays open."
+      proof: "unit test: NEONDRIFT-T87 the pause screen turns the sound off and on again"
+    - claim: "The pause screen turns the music off and leaves the sound on."
+      proof: "unit test: NEONDRIFT-T87 the pause screen turns the music off without the sound"
+    - claim: "The pause screen and SETTINGS always show the same state."
+      proof: "unit test: NEONDRIFT-T87 PAUSED and SETTINGS show the same state"
+    - claim: "The shell itself redraws the switches of the pause screen when a setting changes."
+      proof: "grep: this.renderPauseSwitch( in src/ui/Shell.ts"
+    - claim: "The switches have a style that lets both stand on one line of a phone."
+      proof: "grep: .shell-pause-switch in src/style.css"
+    - claim: "A browser test finds every button of the pause screen inside three phone screens and uses a switch."
+      proof: "grep: NEONDRIFT-T87 the pause screen fits a phone with its sound switches in e2e/responsive.spec.ts"
+    - claim: "invariant:settings-switches-kept the switches in SETTINGS still turn the sound and the music on and off."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T87 the switches in SETTINGS still turn the sound and the music on and off"
+    - claim: "invariant:pause-stays-silent sound that is switched on while the game is muted stays silent."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T42 sound that is off or paused stays silent after coming back"
+    - claim: "invariant:pause-routes RESUME still leads from the pause screen back into play."
+      kind: guard
+      proof: "unit test: pause -> resume routes through the pause overlay and back into play"
+    - claim: "invariant:live-race-words the pause screen of a 2P race still says RACE STILL ON."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T37 the pause screen in a 2P race says RACE STILL ON and names the control the player has"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path". During a run the
+    sound and the music have no path at all, by touch or by key. The roadmap also says that the owner asked for a better
+    interface, and that the game is for "someone with a phone and two minutes".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: someone starts a run on a bus and the music plays. They tap pause, tap SOUND ON so that it reads
+    SOUND OFF, tap RESUME, and the same run goes on in silence.
+    Settled by lookup: is this already filed or built? -> no; no shard puts a switch on the pause screen. T35, T36, T37 and T56
+    changed when that screen opens, its words and the count after it. buildPause() in src/ui/Shell.ts has RESUME and QUIT only.
+    Settled by lookup: is SETTINGS reachable during a run? -> no; .shell-settings-open is only on the start screen, and QUIT TO MENU
+    resets the run (onMenu in src/main.ts).
+    Settled by lookup: does a switch act while the game is paused? -> yes; setEnabled() stores the choice, and applyMasterGain()
+    opens the sound only when it is on and not muted (src/audio/AudioEngine.ts). onResume in src/main.ts ends the mute.
+    Settled by lookup: may these switches be orange? -> yes; they take the look that the same switches have in SETTINGS, and they
+    are not on the road, where orange means danger.
+    Settled by lookup: is there room on a phone on its side? -> by the stylesheet, yes: title, three rows, hint, gaps and
+    padding come to about 325 px of 375. The browser test checks it. Below 700 px of height every screen can also scroll.
+    Settled by lookup: which existing tests change? -> only the saved picture of the pause screen. menu.spec.ts reads its title and
+    asks that each button has a name, and both hold. pause_live_race.test.ts reads the title, the hint and RESUME.
+    Settled by lookup: does it touch scoring, the seed, recorded runs or saved progress? -> no; it writes the two settings that
+    SETTINGS writes.
+    Settled by lookup: does it collide with NEONDRIFT-T88? -> no; the two share no file, and neither needs the other.
+    Not settled by lookup: which pull requests are open. GitHub could not be read in this pass.

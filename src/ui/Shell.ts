@@ -20,6 +20,7 @@ import { carById, CARS, carStats, cssHex, handlingFor, SCORING, SLALOM, UI } fro
 import { usDistance } from '../utils/units';
 import { crashLineClass } from './crashLines';
 import { share } from './share';
+import { startsRun } from './startKey';
 import { streakLine } from './streakLine';
 
 type Screen =
@@ -1487,10 +1488,7 @@ export class Shell {
         }
         break;
       case 'start':
-        // Any key starts — except Tab (focus traversal) and Enter/Space when a
-        // non-PLAY button is focused (so keyboard users can reach CARS/SETTINGS/
-        // SHARE). Modifiers alone are ignored.
-        if (e.key === 'Tab' || e.key === 'Shift' || e.key === 'Escape') return;
+        if (!startsRun(e)) return;
         if ((e.key === 'Enter' || e.key === ' ') && this.focusedNonPlayButton()) return;
         e.preventDefault();
         this.play();
@@ -1501,7 +1499,7 @@ export class Shell {
           this.menu();
           return;
         }
-        if (e.key === 'Tab' || e.key === 'Shift') return;
+        if (!startsRun(e)) return;
         if ((e.key === 'Enter' || e.key === ' ') && this.focusedNonPlayButton()) return;
         e.preventDefault();
         if (!crashKeyRetries(performance.now() - this.crashShownAt, e.repeat)) return;

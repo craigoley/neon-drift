@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { boot, trackErrors } from './_helpers';
+import { UI } from '../src/utils/constants';
 
 /**
  * PHASE 3 — INTERACTION FLOWS: full WIRING between screens, not just presence.
@@ -18,6 +19,28 @@ const ALL_CARS = ['pulse', 'vapor', 'ember', 'ghost', 'nova', 'onyx', 'slipstrea
 
 const lsNumber = (page: Page, sel: string) =>
   page.locator(sel).textContent().then((t) => parseInt((t ?? '').replace(/[^\d]/g, ''), 10) || 0);
+
+test('NEONDRIFT-T89 a shortcut key leaves the start screen and WIPEOUT alone', async ({ page }) => {
+  const start = page.locator('.shell-start');
+  const wipeout = page.locator('.shell-crash');
+  const body = page.locator('body');
+  await boot(page);
+  await page.keyboard.press('Control');
+  await expect(start).toBeVisible();
+  await page.keyboard.press('F2');
+  await expect(start).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(body).toHaveClass(/\bplaying\b/);
+
+  await page.goto('/?screen=wipeout-best');
+  await expect(wipeout).toBeVisible();
+  await page.waitForTimeout(UI.crashRetryDelayMs);
+  await page.keyboard.press('Control');
+  await expect(wipeout).toBeVisible();
+  await page.keyboard.press('ArrowRight');
+  await expect(wipeout).toBeHidden();
+  await expect(body).toHaveClass(/\bplaying\b/);
+});
 
 test('classic crash → PLAY AGAIN restarts a CLEAN run (score reset, classic mode)', async ({ page }) => {
   const errors = trackErrors(page);

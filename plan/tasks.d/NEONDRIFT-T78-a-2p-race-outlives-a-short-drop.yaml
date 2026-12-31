@@ -1,0 +1,99 @@
+- id: NEONDRIFT-T78
+  title: "A 2P race goes on after the connection was lost for a moment"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one wait that the connection in src/net and the tuning table must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/PeerConnection.ts
+    - src/utils/constants.ts
+    - src/net/__tests__/mp_disconnect.test.ts
+  design: |
+    A browser reports the connection state 'disconnected' when it has heard nothing from the other phone for a moment. That state often
+    ends by itself. src/net/PeerConnection.ts treats it like 'failed', which is final: the race ends at once, and each phone that
+    sees the drop shows YOU WIN with "opponent disconnected — win by default". The race itself could go on, because MpRace
+    already waits and sends its recent inputs again.
+    1. src/utils/constants.ts, in NET after waitingNoticeMs, with a doc comment: `dropGraceMs: 5000` (how long a connection may be
+       'disconnected' before it counts as lost).
+    2. src/net/PeerConnection.ts, onconnectionstatechange:
+       a. On 'disconnected' start one timer of NET.dropGraceMs, unless it runs already. When it ends, do what 'disconnected' does
+          today: 'Connection lost.' after a connection, or the 'no-route' message and its console line before one.
+       b. On 'connected' stop the timer. The next drop gets the whole time again.
+       c. On 'failed' stop the timer and do at once what is done today.
+       d. close() and a channel that closes stop the timer too, so nothing is reported twice or after the player has left.
+       Put what (a) and (c) share in one private method. Bring the comment there up to date.
+    What the player sees during the wait is there already: both cars stand still and the strip says "waiting for opponent…".
+    When it leaves: that line goes when the race moves again, as today. If the time runs out, the result card comes as today. No text
+    or effect is added.
+    NOT IN SCOPE: a new connection after 'failed' (an ICE restart needs the server again), the words and the credits of a win by
+    default, two phones that both win when the drop is for good, a friend whose page was closed by the phone, src/net/MpRace.ts,
+    src/net/Lockstep.ts, src/net/signaling.ts, src/net/MpRaceUI.ts, and anything in src/game/.
+    Add the new tests to src/net/__tests__/mp_disconnect.test.ts, in a describe of their own on fake timers, with real timers back after
+    each. Use the FakePC there, and drive the drop through connectionState and onconnectionstatechange, not through onConnState. The
+    tests that are there stay as they are; only the comment at the top is brought up to date. Exact titles:
+    "NEONDRIFT-T78 a race goes on when the connection comes back in time" (two linked MpRace objects as in mp_race_clock.test.ts: both
+    peers 'disconnected' and every message lost for less than NET.dropGraceMs, then 'connected': the last phase is 'racing', both
+    races run more frames, neither is finished or desynced, and nothing changes once the time of the old timer has passed),
+    "NEONDRIFT-T78 a friend who stays away still gives the win after the wait" (not finished just before NET.dropGraceMs, then a
+    win with disconnected true, and onDisconnect once),
+    "NEONDRIFT-T78 a second short drop gets the whole wait again",
+    "NEONDRIFT-T78 REMATCH stays through a short drop after the finish" (onRematch gets 'gone' only when the time runs out),
+    "NEONDRIFT-T78 a friend who leaves still ends the race at once" (the channel closes, also during the wait: one onDisconnect),
+    "NEONDRIFT-T78 a closed connection reports nothing later" (close() during the wait).
+    INVARIANT failed-at-once: a connection that has failed for good still gives the win to the player who is left, with no wait.
+    INVARIANT leave-at-once: a friend who leaves with MENU still ends the race at once.
+    INVARIANT waiting-line-kept: the strip still says that it waits only while the race stands still.
+  acceptance:
+    - claim: "A race goes on from where it stood when the connection comes back within the set time."
+      proof: "unit test: NEONDRIFT-T78 a race goes on when the connection comes back in time"
+    - claim: "When the friend stays away, the race ends with a win after the set time and not before."
+      proof: "unit test: NEONDRIFT-T78 a friend who stays away still gives the win after the wait"
+    - claim: "Each new drop gets the whole time."
+      proof: "unit test: NEONDRIFT-T78 a second short drop gets the whole wait again"
+    - claim: "The REMATCH button of a finished race outlives a short drop."
+      proof: "unit test: NEONDRIFT-T78 REMATCH stays through a short drop after the finish"
+    - claim: "The time is a tuning value."
+      proof: "grep: dropGraceMs: in src/utils/constants.ts"
+    - claim: "A connection that the player has closed still reports no loss."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T78 a closed connection reports nothing later"
+    - claim: "invariant:failed-at-once a connection that failed for good still ends the race with a win and no wait."
+      kind: guard
+      proof: "unit test: a mid-race connection drop finishes the race for the survivor"
+    - claim: "invariant:leave-at-once a friend who leaves still ends the race at once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T78 a friend who leaves still ends the race at once"
+    - claim: "invariant:waiting-line-kept the strip still says that it waits only while the race stands still."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T38 the strip says waiting only while the race stands still"
+  rationale: |
+    Roadmap goal 3 (decided): "Every mode on the start screen works. Classic, Daily, VS Computer, 2P Race and Zen each start, end
+    and return to the menu." A 2P race that ends because of a gap in the signal has not worked. It is the earliest goal in which
+    this pass found a gap.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the signal drops for a moment, or the friend looks at a message. The cars stop, the strip says "waiting
+    for opponent…", and the race goes on. Today the race is over, and both phones can say YOU WIN.
+    Settled by lookup: is this already decided? -> yes; MULTIPLAYER_DECISION.md, section 4, asks for a "short reconnect window
+    (~3–5s, ICE restart)" and a win by forfeit only when it lapses. The window was never built. This task takes its 5 seconds.
+    Settled by lookup: is this already filed? -> no; T38 brings the inputs back after lost messages and lists "a friend who never comes
+    back" as not in scope. T48 and T63 end a race on a drop as before, and T77 is about the wait before the race.
+    Settled by lookup: does a short drop really end the race today? -> yes, by reading the code; PeerConnection sets 'failed' for
+    'disconnected' too, and MpRace.onConnState() then finishes the race for this phone.
+    Settled by lookup: can 'disconnected' end by itself? -> yes; MDN says it "may trigger intermittently and resolve just as
+    spontaneously on less reliable networks, or during temporary disconnections"
+    (https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/iceConnectionState).
+    Settled by lookup: can the race catch up? -> yes; Lockstep keeps the last NET.lockstepResend inputs, no phone runs further ahead than
+    NET.maxInputLead, and MpRace.tick() sends them again while it waits. The T38 test with a burst of lost messages shows it.
+    Settled by lookup: does a friend who taps MENU keep the other one waiting? -> no; close() closes the channel, and onclose reports it.
+    Settled by lookup: which existing tests change? -> none; mp_disconnect, mp_rematch and mp_lobby set 'failed', and none sets
+    'disconnected' on a connection. mp_start replaces PeerConnection. mp_disconnect.test.ts is in files: because it gets the new tests.
+    Settled by lookup: does it touch the seed, scoring, credits or recorded runs? -> no; both phones step the same frames, later.
+    Settled by lookup: are goals 1 and 2 open? -> goal 2 has #429 (T76). Goal 1 showed no gap in this pass.
+    Settled by lookup: does it collide with open work? -> #428 (T77) also edits NET in src/utils/constants.ts, at another line, and
+    NEONDRIFT-T75 edits ROAD_CUE there. This task needs neither, and shares no file with NEONDRIFT-T79.
+    Not settled by lookup: how long real drops last. The game reports nothing, and nothing was tried on two phones.

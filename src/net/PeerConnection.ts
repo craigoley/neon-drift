@@ -43,6 +43,7 @@ export class PeerConnection {
   private pc: RTCPeerConnection;
   private dc: RTCDataChannel | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private dropTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly abort = new AbortController();
   private closed = false;
   private connectedOnce = false; // distinguishes a never-connected ICE failure (no route) from a drop
@@ -52,17 +53,23 @@ export class PeerConnection {
     this.events = events;
     this.pc = new RTCPeerConnection({ iceServers: iceServers() });
     this.pc.onconnectionstatechange = () => {
-      const s = this.pc.connectionState;
-      if (s === 'failed' || s === 'disconnected') {
-        // Before we ever connected, a 'failed' ICE state means no candidate pair was
-        // found — the SDP swapped fine but no direct route exists (symmetric NAT →
-        // needs TURN). After connecting, it's just a dropped link.
-        if (this.connectedOnce) {
-          this.setState('failed', 'Connection lost.');
-        } else {
-          console.error(consoleDetail('no-route'));
-          this.setState('failed', userMessage('no-route'));
-        }
+      if (this.closed) return;
+      switch (this.pc.connectionState) {
+        case 'disconnected':
+          if (this.dropTimer !== null || this.dc?.readyState === 'closed') break;
+          this.dropTimer = setTimeout(() => {
+            this.dropTimer = null;
+            this.reportConnectionLoss();
+          }, NET.dropGraceMs);
+          break;
+        case 'connected':
+          // Channel open handles the handshake. Transport recovery only clears the timer.
+          this.clearDropTimer();
+          break;
+        case 'failed':
+          this.clearDropTimer();
+          this.reportConnectionLoss();
+          break;
       }
     };
   }
@@ -103,6 +110,7 @@ export class PeerConnection {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.clearDropTimer();
     this.abort.abort();
     if (this.heartbeat) clearInterval(this.heartbeat);
     this.dc?.close();
@@ -111,6 +119,23 @@ export class PeerConnection {
   }
 
   // --- internals ---------------------------------------------------------------
+
+  private clearDropTimer(): void {
+    if (this.dropTimer === null) return;
+    clearTimeout(this.dropTimer);
+    this.dropTimer = null;
+  }
+
+  private reportConnectionLoss(): void {
+    // ICE failed or the grace period expired. If the channel never opened, show
+    // the no-route diagnostic. An established channel had a link to lose.
+    if (this.connectedOnce) {
+      this.setState('failed', 'Connection lost.');
+    } else {
+      console.error(consoleDetail('no-route'));
+      this.setState('failed', userMessage('no-route'));
+    }
+  }
 
   /** Parse + apply the peer's SDP; a malformed payload is a distinct 'bad-sdp' stage
    *  (not a generic exception that surfaces as "connecting failed"). */
@@ -135,7 +160,10 @@ export class PeerConnection {
       this.setState('connected');
       this.startHeartbeat();
     };
-    dc.onclose = () => this.setState('closed');
+    dc.onclose = () => {
+      this.clearDropTimer();
+      if (!this.closed) this.setState('closed');
+    };
     dc.onmessage = (e) => this.onChannelMessage(e.data);
   }
 

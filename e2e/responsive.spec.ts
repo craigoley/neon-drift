@@ -217,10 +217,16 @@ for (const viewport of [{ width: 390, height: 664 }, { width: 360, height: 640 }
         // Playwright's own scroll-to-tap may stop with the row's top edge behind the sticky car.
         await row.evaluate((element) => element.scrollIntoView({ block: 'nearest' }));
         await name.tap();
-        await expect(preview).toBeInViewport({ ratio: 1 });
+        // The car's height is a share of the screen, so its edges can fall between pixels.
+        // Allow the same one-pixel scroll rounding as the other responsive checks.
+        await assertInViewport(page, '.shell-store-preview', viewport.width, viewport.height);
         const previewBox = await preview.boundingBox();
         const rowBox = await row.boundingBox();
-        if (!previewBox || !rowBox) throw new Error('The preview and cosmetic row must have boxes');
+        const listBox = await store.locator('.shell-scroll').boundingBox();
+        if (!previewBox || !rowBox || !listBox) throw new Error('The preview, cosmetic row and list must have boxes');
+        expect(previewBox.y, 'the list does not cut off the top of the car').toBeGreaterThanOrEqual(listBox.y - 1);
+        expect(previewBox.y + previewBox.height, 'the list does not cut off the bottom of the car')
+          .toBeLessThanOrEqual(listBox.y + listBox.height + 1);
         expect(rowBox.y, 'cosmetic row starts below the preview').toBeGreaterThanOrEqual(previewBox.y + previewBox.height);
         const nameHitsRow = await name.evaluate((element) => {
           const { x, y, width, height } = element.getBoundingClientRect();
@@ -237,7 +243,7 @@ for (const viewport of [{ width: 390, height: 664 }, { width: 360, height: 640 }
 
       await expect(store).toBeVisible();
       const back = store.getByRole('button', { name: 'Back to menu', exact: true });
-      await expect(back).toBeInViewport({ ratio: 1 });
+      await assertInViewport(page, '.shell-back-store', viewport.width, viewport.height);
       await back.tap();
       await expect(start).toBeVisible();
     });

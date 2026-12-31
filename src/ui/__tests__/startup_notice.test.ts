@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { orStartupNotice } from '../startupNotice';
+import { orStartupNotice, STARTUP_NOTICE_TEXT } from '../startupNotice';
 
 describe('orStartupNotice', () => {
   it('NEONDRIFT-T3 a failed start shows the notice and throws the same error', () => {
@@ -26,5 +26,18 @@ describe('orStartupNotice', () => {
     const value = { ok: true };
     expect(orStartupNotice(parent, () => value)).toBe(value);
     expect(parent.childNodes.length).toBe(0);
+  });
+
+  it('NEONDRIFT-T76 a device without WebGL reads only the WebGL message', () => {
+    const parent = document.createElement('div');
+    parent.innerHTML = '<p id="start-status" role="status">Loading Neon Drift…</p>';
+
+    expect(() => orStartupNotice(parent, () => {
+      throw new Error('Error creating WebGL context');
+    })).toThrow('Error creating WebGL context');
+
+    expect(parent.querySelector('#start-status')).toBeNull();
+    expect(parent.children).toHaveLength(1);
+    expect(parent.querySelector('[role="alert"]')?.textContent).toBe(STARTUP_NOTICE_TEXT);
   });
 });

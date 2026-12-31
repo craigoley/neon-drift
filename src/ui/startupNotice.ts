@@ -12,6 +12,7 @@ export function orStartupNotice<T>(parent: HTMLElement, start: () => T): T {
   try {
     return start();
   } catch (err) {
+    parent.querySelector('#start-status')?.remove();
     const notice = document.createElement('div');
     notice.setAttribute('role', 'alert');
     notice.textContent = STARTUP_NOTICE_TEXT;

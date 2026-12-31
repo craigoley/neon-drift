@@ -146,6 +146,7 @@ export class CarMesh {
   private lastCar?: CarDef;
   /** Equipped GLOW cosmetic colour override (PR2), or null for the car's own glow. */
   private glowOverride: number | null = null;
+  private opacityShare = 1;
 
   constructor(car?: CarDef, detail: CarDetail = 'hero') {
     this.bodyMat = new THREE.MeshBasicMaterial({ color: PALETTE.deepPurple, side: THREE.DoubleSide });
@@ -310,7 +311,24 @@ export class CarMesh {
   /** Hero gets a brighter underglow than the rival (visual focus on the player). */
   private applyGlowIntensity(): void {
     this.groundGlowMat.opacity =
-      CAR_GEO.groundGlow.opacity * (this.builtDetail === 'hero' ? CAR_GEO.heroGroundGlowMul : 1);
+      CAR_GEO.groundGlow.opacity * (this.builtDetail === 'hero' ? CAR_GEO.heroGroundGlowMul : 1) * this.opacityShare;
+  }
+
+  /** Fade the car in its own colours, keeping its transparent shader as it clears. */
+  setOpacity(share: number): void {
+    if (!this.bodyMat.transparent) {
+      this.bodyMat.transparent = true;
+      this.bodyMat.needsUpdate = true;
+      this.edgesMat.transparent = true;
+      this.edgesMat.needsUpdate = true;
+    }
+    this.opacityShare = share;
+    this.bodyMat.opacity = share;
+    this.bodyMat.depthWrite = share === 1;
+    this.edgesMat.opacity = share;
+    this.accentLineMat.opacity = CAR_GEO.sideStrips.opacity * share;
+    this.taillightMat.opacity = CAR_GEO.taillight.opacity * share;
+    this.applyGlowIntensity();
   }
 
   /** Apply a car's cosmetic colours AND silhouette. Colours are always set;

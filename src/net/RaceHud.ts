@@ -7,7 +7,7 @@
  * vs-COMPUTER race use the same layout. Each mode supplies the text for its status row.
  */
 
-import { finishProgress, type RaceResult } from './raceLogic';
+import { finishMargin, finishProgress, type RaceResult } from './raceLogic';
 import { CSS_PALETTE, MP_RACE, UI } from '../utils/constants';
 import { usDistance } from '../utils/units';
 
@@ -67,7 +67,7 @@ export interface RaceHudOptions {
   onRematch?: () => void;
   /** Ask the connected friend to race again. */
   onAskRematch?: () => void;
-  /** Subtitle on a WIN card (e.g. "first to 10000m" or "you beat the HARD bot"). */
+  /** WIN subtitle before the margin is appended (e.g. "you beat the HARD bot"). */
   winSubtitle?: (v: RaceView) => string;
   /** Mode status shown after the remaining distance. */
   strip?: HTMLElement;
@@ -265,11 +265,11 @@ export class RaceHud {
     } else if (v.result === 'win') {
       this.cardTitle.textContent = 'YOU WIN';
       this.cardTitle.style.color = AHEAD;
-      this.cardSub.textContent = this.opts.winSubtitle ? this.opts.winSubtitle(v) : `first to ${m(v.finishDistance)}`;
+      this.cardSub.textContent = `${this.opts.winSubtitle?.(v) ?? 'you won'} by ${finishMargin(v.gap)}`;
     } else if (v.result === 'lose') {
       this.cardTitle.textContent = 'YOU LOSE';
       this.cardTitle.style.color = BEHIND;
-      this.cardSub.textContent = 'rival reached the finish first';
+      this.cardSub.textContent = `the rival won by ${finishMargin(v.gap)}`;
     } else {
       this.cardTitle.textContent = 'DRAW';
       this.cardTitle.style.color = YOU;

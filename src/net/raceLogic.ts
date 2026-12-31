@@ -6,6 +6,9 @@
  * is therefore agreed BY CONSTRUCTION — it is never a local UI check or a network race.
  */
 
+import { UNITS } from '../utils/constants';
+import { usDistance } from '../utils/units';
+
 export type RaceRole = 'host' | 'join';
 export type RaceWinner = RaceRole | 'draw';
 export type RaceResult = 'win' | 'lose' | 'draw';
@@ -39,6 +42,10 @@ export function resultFor(winner: RaceWinner, isHost: boolean): RaceResult {
   if (winner === 'draw') return 'draw';
   const localRole: RaceRole = isHost ? 'host' : 'join';
   return winner === localRole ? 'win' : 'lose';
+}
+
+export function finishMargin(gap: number): string {
+  return Math.abs(gap) * UNITS.feetPerMeter < 1 ? 'less than a foot' : usDistance(gap);
 }
 
 /**

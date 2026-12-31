@@ -193,6 +193,49 @@ for (const viewport of [{ width: 844, height: 390 }, { width: 667, height: 375 }
   });
 }
 
+for (const viewport of [{ width: 360, height: 640 }, { width: 844, height: 390 }, { width: 667, height: 375 }]) {
+  test.describe(`${viewport.width}×${viewport.height} touch`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test('NEONDRIFT-T87 the pause screen fits a phone with its sound switches', async ({ page }) => {
+      await boot(page);
+      // Keep the run in place while checking the controls, including on slow software renderers.
+      await page.evaluate(() => {
+        window.requestAnimationFrame = () => 0;
+      });
+      await page.locator('.shell-play').tap();
+      const touchSlowMo = page.locator('.touch-slowmo');
+      await expect(touchSlowMo).toBeVisible();
+      await page.locator('.shell-pause-btn').tap();
+
+      const pause = page.locator('.shell-pause');
+      const title = pause.getByRole('heading', { name: 'PAUSED' });
+      const resume = pause.getByRole('button', { name: 'RESUME', exact: true });
+      const quit = pause.getByRole('button', { name: 'QUIT TO MENU' });
+      const sound = pause.getByRole('switch', { name: 'Sound' });
+      const music = pause.getByRole('switch', { name: 'Music' });
+      for (const control of [title, resume, quit, sound, music]) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+      }
+      await expect(sound).toHaveText('SOUND ON');
+      await sound.tap();
+      await expect(sound).toHaveText('SOUND OFF');
+      await expect(music).toHaveText('MUSIC ON');
+      if (viewport.width === 360) {
+        const soundBox = await sound.boundingBox();
+        const musicBox = await music.boundingBox();
+        if (!soundBox || !musicBox) throw new Error('Both sound switches must have boxes');
+        expect(soundBox.y).toBe(musicBox.y);
+        expect(soundBox.x + soundBox.width).toBeLessThan(musicBox.x);
+      }
+
+      await resume.tap();
+      await expect(pause).toBeHidden();
+      await expect(touchSlowMo).toBeVisible();
+    });
+  });
+}
+
 test('a11y: interactive elements are keyboard-focusable', async ({ page }) => {
   await boot(page);
   // The PLAY button can take focus (it's a real <button>, focusable by default).

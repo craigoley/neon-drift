@@ -761,6 +761,10 @@ body,
   box-shadow: 0 0 12px rgba(255, 102, 0, 0.35);
 }
 
+.shell-pause-switch {
+  padding-inline: 12px;
+}
+
 .shell-toggle--on {
   color: #1a0033;
   background: #ff6600;

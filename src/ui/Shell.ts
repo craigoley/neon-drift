@@ -902,6 +902,7 @@ export class Shell {
     const toggle = this.settingsScreen.querySelector('.shell-toggle-sound')!;
     toggle.classList.toggle('shell-toggle--on', on);
     toggle.setAttribute('aria-checked', String(on));
+    this.renderPauseSwitch('shell-pause-sound', 'SOUND', on);
   }
 
   private toggleMusic(): void {
@@ -917,6 +918,7 @@ export class Shell {
     const toggle = this.settingsScreen.querySelector('.shell-toggle-music')!;
     toggle.classList.toggle('shell-toggle--on', on);
     toggle.setAttribute('aria-checked', String(on));
+    this.renderPauseSwitch('shell-pause-music', 'MUSIC', on);
   }
 
   // --- car picker (cosmetic) ---------------------------------------------
@@ -1420,10 +1422,23 @@ export class Shell {
       `<h2 class="shell-subtitle"></h2>` +
       `<button class="shell-btn shell-resume" type="button">RESUME</button>` +
       `<button class="shell-btn shell-btn--ghost shell-quit" type="button">QUIT TO MENU</button>` +
+      `<div class="shell-row">` +
+      `<button class="shell-btn shell-toggle shell-pause-switch shell-pause-sound" type="button" role="switch" aria-label="Sound"></button>` +
+      `<button class="shell-btn shell-toggle shell-pause-switch shell-pause-music" type="button" role="switch" aria-label="Music"></button>` +
+      `</div>` +
       `<p class="shell-hint"></p>`;
     s.querySelector('.shell-resume')!.addEventListener('click', () => this.resumeRun());
     s.querySelector('.shell-quit')!.addEventListener('click', () => this.menu());
+    s.querySelector('.shell-pause-sound')!.addEventListener('click', () => this.toggleSound());
+    s.querySelector('.shell-pause-music')!.addEventListener('click', () => this.toggleMusic());
     return s;
+  }
+
+  private renderPauseSwitch(cls: string, name: string, on: boolean): void {
+    const toggle = this.pauseScreen.querySelector(`.${cls}`)!;
+    toggle.textContent = `${name} ${on ? 'ON' : 'OFF'}`;
+    toggle.classList.toggle('shell-toggle--on', on);
+    toggle.setAttribute('aria-checked', String(on));
   }
 
   private renderPause(): void {

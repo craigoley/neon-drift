@@ -286,6 +286,7 @@ const leaderboard = new LeaderboardStore();
 // Daily challenge results (OPP-09): per-day best + run count, kept SEPARATE from
 // the leaderboard (fixed per-date seed, not comparable to random runs).
 const daily = new DailyStore();
+const currentDailyDateKey = () => dailyDateKey(new Date());
 
 // Rival-ghost recordings: the best input-replay per mode (classic / daily).
 const ghosts = new GhostStore();
@@ -667,7 +668,8 @@ const shell = new Shell(app, settings, leaderboard, audio, {
   // OPP-09 DAILY panel data (read fresh each time the screen opens). `today` is
   // keyed on the player's LOCAL date; history is the rolling 7-day window.
   daily: {
-    today: () => daily.today(dailyDateKey(new Date())),
+    today: () => daily.today(currentDailyDateKey()),
+    streak: () => daily.streak(dailyDateKey(new Date())),
     history: () => daily.history(),
   },
 });
@@ -1000,7 +1002,7 @@ function frame(now: number): void {
     let creditsEarned = 0;
     if (isSlalom(game)) {
       // Daily Slalom submits its OWN event-driven score (not the classic integral).
-      dailyResult = daily.submitDaily(dailyDateKey(new Date()), game.slalomScore.score, game.distance, carIdNow);
+      dailyResult = daily.submitDaily(currentDailyDateKey(), game.slalomScore.score, game.distance, carIdNow);
       bestForCrash = { distance: dailyResult.bestDistance, score: dailyResult.bestScore };
       // DAILY completion credits: once per day (the first run), plus a streak bonus.
       if (dailyResult.firstOfDay) {

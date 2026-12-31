@@ -82,3 +82,17 @@ test('wipeout: daily-result card renders (DAILY BEST + today line)', async ({ pa
   await expect(page.locator('.shell-crash-best')).toContainText('today'); // daily best, not all-time
   expect(errors).toEqual([]);
 });
+
+test.describe('390×844 touch', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('NEONDRIFT-T72 the daily result card shows the streak', async ({ page }) => {
+    const errors = trackErrors(page);
+    await bootScreen(page, 'wipeout-daily');
+    await assertCrashHealthy(page);
+    const streak = page.locator('.shell-crash-target');
+    await expect(streak).toHaveText('3 days in a row · play tomorrow to make it 4');
+    await expect(streak).toBeInViewport({ ratio: 1 });
+    expect(errors).toEqual([]);
+  });
+});

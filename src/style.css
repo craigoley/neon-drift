@@ -1276,6 +1276,7 @@ body,
 }
 
 /* --- full-screen juice effects ----------------------------------------- */
+.fx-slowmo,
 .fx-edge,
 .fx-flash,
 .fx-pickup {
@@ -1284,6 +1285,15 @@ body,
   pointer-events: none;
   opacity: 0;
   z-index: 40;
+}
+
+.fx-slowmo {
+  box-shadow: inset 0 0 70px 14px currentColor;
+}
+
+/* The live 2P pause overlay leaves the race clock running. */
+body:not(.playing) .fx-slowmo {
+  display: none;
 }
 
 /* Powerup collected: a brief inset glow in the pickup's signature colour. */

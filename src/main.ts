@@ -900,6 +900,7 @@ function frame(now: number): void {
   const slowMoTimer = game.powerups.effects.slowMoTimer;
   const didStartSlowMo = slowMoStarted(prevSlowMoTimer, slowMoTimer);
   prevSlowMoTimer = slowMoTimer;
+  screenFx.showSlowMo(game.phase === Phase.Playing ? slowMoTimer : 0);
   if (moments) {
     nearMisses = moments.nearMisses;
     nearMissClosest = moments.nearMissClosest;

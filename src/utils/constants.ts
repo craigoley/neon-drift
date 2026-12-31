@@ -2793,6 +2793,10 @@ export const JUICE = {
   nearMissGrazeBumpGap: 2.8,
   /** Powerup collection: brief screen glow flash (s) in the pickup's colour. */
   pickupFlash: 0.3,
+  /** Steady slow-mo edge opacity, at or below the reduced-motion cap. */
+  slowMoGlowPeak: 0.3,
+  /** Seconds at the end of slow-mo during which the edge glow fades. */
+  slowMoGlowFade: 0.6,
   /** Highest opacity of any full-screen flash or glow with reduced motion. */
   lessMotionFxPeak: 0.3,
   /** Milestone / objective toast: total on-screen time (ms) including fades. */

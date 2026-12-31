@@ -1,0 +1,117 @@
+- id: NEONDRIFT-T98
+  title: "A laptop with a touch screen names its keys, and its mouse works the buttons"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule for the player's controls that the menu, the run and Zen must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/controlHints.ts
+    - src/input/holdButton.ts
+    - src/input/Controls.ts
+    - src/ui/Shell.ts
+    - src/zen/ZenSession.ts
+    - src/ui/__tests__/control_hints.test.ts
+    - e2e/touch_laptop.spec.ts
+  design: |
+    A laptop with a touch screen counts as a touch device, because 'ontouchstart' is in its window. Its player uses keys and a mouse
+    or trackpad. The start screen tells them "drag to steer · tap SLOW-MO", and Zen "drag to steer · hold GAS to cruise". Dragging
+    with a mouse steers nothing. SLOW-MO, GAS and BRAKE listen to touchstart only, so a click on them does nothing. No text names
+    the keys, which do work.
+    1. src/ui/controlHints.ts, with no other import:
+       a. `type Hands = 'keys' | 'touch' | 'both'`.
+       b. `handsFor(isTouch: boolean, touchFirst: boolean): Hands`, pure: 'keys' without touch, 'touch' when touch comes first, else
+          'both'.
+       c. `playerHands(isTouch: boolean): Hands` gives handsFor(isTouch, X). X is `matches` of
+          window.matchMedia('(pointer: coarse)'), and true where matchMedia does not exist (jsdom).
+       d. `startHint(hands: Hands): string` (HTML) and `zenHint(hands: Hands): string` (plain text). The texts for 'keys' and 'touch'
+          move here from Shell.ts and ZenSession.ts, letter for letter. The new ones for 'both' are
+          `← → or drag a finger to steer · SPACE or <span class="nowrap">SLOW-MO</span> to deploy a banked charge` and
+          `← → or drag a finger to steer · ↑ or GAS to go · Esc to leave`.
+    2. src/ui/Shell.ts, buildStart(): the hint is `startHint(playerHands(this.opts.isTouch))`. The comment about nowrap moves along.
+    3. src/input/holdButton.ts: `holdWhilePressed(button: HTMLElement, set: (held: boolean) => void): void`. It takes over the three
+       touch listeners of makeHoldButton() in ZenSession.ts as they are. It adds mousedown (left button only, with
+       preventDefault) for true, and mouseup and mouseleave for false.
+    4. src/zen/ZenSession.ts: makeHoldButton() calls holdWhilePressed(b, set), and the hint is zenHint(playerHands(opts.isTouch)).
+    5. src/input/Controls.ts, attachTouch(): the SLOW-MO button gets a mousedown listener. For the left button it calls
+       preventDefault and sets intent.deploySlowMo to true. A finger does not count twice: touchstart already calls preventDefault,
+       so the browser sends no mouse events after it. preventDefault on mousedown also keeps the focus off the button. Otherwise the
+       next SPACE would press the button as well.
+    When it leaves: the texts are the hints of today and go with them, the start hint with the start screen and the Zen hint after
+    ZEN_HINT.readSeconds of driving. Nothing new is drawn, moves or blinks.
+    NOT IN SCOPE: steering by dragging the mouse, a tablet with a keyboard whose first pointer is still the finger, the hints of
+    WIPEOUT, the pause screen and the STORE (a click does what they say), the line about the first slow-mo pickup (its button now
+    answers the mouse), the sharpness on touch devices, src/main.ts, src/rendering/HUD.ts (NEONDRIFT-T99 edits both) and src/game/.
+    src/ui/__tests__/control_hints.test.ts (jsdom), exact titles:
+    "NEONDRIFT-T98 a touch laptop reads about keys and fingers" (handsFor for all four pairs, both texts for 'both', and the start
+    hint of a Shell with isTouch true and matchMedia stubbed to no match. Build the Shell as makeShell in shell.test.ts does),
+    "NEONDRIFT-T98 a phone still reads only about touch" (both texts, exactly those of today, and the start hint of a Shell),
+    "NEONDRIFT-T98 a computer without a touch screen still reads only about keys" (the same),
+    "NEONDRIFT-T98 a mouse press on SLOW-MO asks for slow-mo once" (attachTouch as in slow_mo_button.test.ts. A left mousedown sets
+    the intent and has its default prevented, a right one does nothing, and a touchstart still has its default prevented),
+    "NEONDRIFT-T98 a button held with the mouse is let go again" (holdWhilePressed: mousedown, then mouseup. mousedown, then
+    mouseleave. A right mousedown reports nothing),
+    "NEONDRIFT-T98 a button held with a finger is let go again" (touchstart, then touchend. touchstart, then touchcancel).
+    e2e/touch_laptop.spec.ts, "NEONDRIFT-T98 a touch laptop drives with its keys and its mouse", at 1280 by 720 with hasTouch true and
+    isMobile false. Let an init script make matchMedia say no to '(pointer: coarse)', and check that 'ontouchstart' is in window. The
+    start hint names ← → and a finger. In Zen the hint names ↑ and GAS. Hold GAS with page.mouse until zen.speed of
+    window.__neonDebug is over 10, let go, and the speed falls (zen_release.spec.ts shows how to read it).
+    INVARIANT phone-hint-kept: a phone still reads only about touch.
+    INVARIANT keys-hint-kept: a computer without a touch screen still reads only about keys.
+    INVARIANT slow-mo-tap-kept: a tap on SLOW-MO still asks for slow-mo.
+    INVARIANT hold-touch-kept: GAS and BRAKE still follow the finger.
+  acceptance:
+    - claim: "On a touch laptop the start screen and Zen name the keys as well as the finger."
+      proof: "unit test: NEONDRIFT-T98 a touch laptop reads about keys and fingers"
+    - claim: "A press of the mouse on SLOW-MO asks for slow-mo once."
+      proof: "unit test: NEONDRIFT-T98 a mouse press on SLOW-MO asks for slow-mo once"
+    - claim: "A button that the mouse holds is let go when the mouse button comes up or the pointer leaves it."
+      proof: "unit test: NEONDRIFT-T98 a button held with the mouse is let go again"
+    - claim: "The start screen takes its hint from the rule."
+      proof: "grep: startHint( in src/ui/Shell.ts"
+    - claim: "Zen takes its hint from the rule."
+      proof: "grep: zenHint( in src/zen/ZenSession.ts"
+    - claim: "GAS and BRAKE in Zen use the button that finger and mouse can hold."
+      proof: "grep: holdWhilePressed( in src/zen/ZenSession.ts"
+    - claim: "A browser test reads both hints on a touch laptop and drives in Zen with the mouse on GAS."
+      proof: "grep: NEONDRIFT-T98 a touch laptop drives with its keys and its mouse in e2e/touch_laptop.spec.ts"
+    - claim: "invariant:phone-hint-kept a phone still reads only about touch."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T98 a phone still reads only about touch"
+    - claim: "invariant:keys-hint-kept a computer without a touch screen still reads only about keys."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T98 a computer without a touch screen still reads only about keys"
+    - claim: "invariant:slow-mo-tap-kept a tap on SLOW-MO still asks for slow-mo."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T61 a tap still asks for slow-mo whatever the button shows"
+    - claim: "invariant:hold-touch-kept GAS and BRAKE still follow the finger."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T98 a button held with a finger is let go again"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path, every hint names the
+    control that the player really has". On a laptop with a touch screen the hints leave out the keys, and the buttons ignore the mouse.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on such a laptop the start screen says "← → or drag a finger to steer · SPACE or SLOW-MO to deploy a
+    banked charge". A click on SLOW-MO works, and GAS in Zen drives while the mouse holds it.
+    Settled by lookup: is this already filed or built? -> no; no shard, document or test names a touch laptop. T2, T44 and T61 are
+    about a phone or a keyboard, never a device that has both.
+    Settled by lookup: how does the game choose today? -> isTouch in src/main.ts is true for '(pointer: coarse)' or for 'ontouchstart'
+    in window. buildStart() in src/ui/Shell.ts and ZenSession.ts then show the touch text alone.
+    Settled by lookup: do the keys work there? -> yes; src/main.ts always attaches the keyboard, and so does ZenSession.ts.
+    Settled by lookup: does a mouse work the buttons or steer? -> no; attachTouch() and makeHoldButton() listen to touch events only,
+    and the canvas has no mouse listener.
+    Settled by lookup: what tells the two kinds of device apart? -> '(pointer: coarse)' describes only the primary pointing device,
+    which is a finger on a phone (https://developer.mozilla.org/en-US/docs/Web/CSS/@media/pointer). A phone that reports it wrongly
+    would read both controls, so the finger is still named.
+    Settled by lookup: do other hints mislead there? -> no; "tap to retry", "tap RESUME" and "tap one" are done by a click too.
+    Settled by lookup: which existing tests change? -> none; the browser tests with touch also set isMobile, and the two old texts
+    stay as they are. slow_mo_button.test.ts sends only touchstart. The saved picture of the start screen has no touch.
+    Settled by lookup: does it collide with open work? -> no; #445 (T91) edits buildStore() in src/ui/Shell.ts, this task
+    buildStart(). It shares no file with NEONDRIFT-T99.
+    Settled by lookup: does it touch steering, the seed, scores or recorded runs? -> no; a mouse press sets the same intent as a tap.
+    Not settled by lookup: which browsers report a touch laptop this way. Web search was not available, and nothing was tried on one.
+    The planner recalls that Chrome and Edge on Windows put 'ontouchstart' in window when there is a touch screen.

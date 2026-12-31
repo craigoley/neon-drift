@@ -1,0 +1,107 @@
+- id: NEONDRIFT-T80
+  title: "A 2P race that the two phones see differently stops with a plain sentence"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one end of a race that the race, its card and the tuning table must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/MpRace.ts
+    - src/net/MpRaceUI.ts
+    - src/net/RaceHud.ts
+    - src/utils/constants.ts
+    - src/net/__tests__/mp_void.test.ts
+  design: |
+    Each phone simulates both cars, and the phones compare checksums twice a second. When these differ, a red box says something like
+    "⚠ DESYNC f1230 host.lat 1.3e+0" and the race goes on. From then on each phone shows another race, and both can say YOU WIN. The most
+    likely cause is a page that has been open since before an update. MULTIPLAYER_DECISION.md decided for this case: void the race.
+    1. src/utils/constants.ts, in NET after desyncCheckFrames, with a doc comment: `desyncVoidDelta: 0.01`, the largest difference between
+       two float values of a checksum that the players can't see.
+    2. src/net/MpRace.ts:
+       a. checkDesync() returns when the race is finished: a result stays. The exact comparison and its console lines stay as they are, once
+          for each race, and so does onPhase('desynced', v.summary), sent once and no longer on every tick. Drop desyncSummary, and
+          let onRtt and the 'stalled' and 'racing' reports no longer depend on `desynced`. A tiny difference then changes nothing on the
+          screen.
+       b. When compareWorld(local, remoteSum, NET.desyncVoidDelta) is not ok, call the new voidRace(). It is for a race that is running and
+          not finished: set finished and a new flag `voided`, leave the winner null, call emitRaceState() and then maybeStartRematch(),
+          because the friend's wish for a rematch may already be here.
+       c. Usually only one phone notices, since the phone that is behind ignores a checksum of a frame it has not reached. So the other one is
+          told: a new message { t: 'mp-void', r }. A voided race sends no inputs any more, and answers each 'mp-input' of its own
+          round with that message. A phone that gets it in the same round calls voidRace(). The channel may lose messages, but the
+          other phone repeats its inputs on every tick until it has the answer. Then both are silent.
+       d. A rematch clears `voided` with the other values.
+       e. MpRaceView gets `voided?: boolean`.
+    3. src/net/RaceHud.ts: RaceView gets `voided?: boolean`. For such a view showResult() opens the card at once (--crash-reveal 0ms, no car
+       crossed a line), with the title RACE STOPPED in the cyan of DRAW and the line "Your two phones no longer showed the same race. Try
+       REMATCH. If it stops again, reload the game on both." REMATCH and MENU are there as after any finish.
+    4. src/net/MpRaceUI.ts: remove the branch for 'desynced', so the red box and its text are gone. All else stays: the finished view fires
+       onResult once, and endRace() in src/main.ts pays what a race without a win pays today and plays no fanfare for a null result.
+    When it leaves: the card goes with REMATCH, MENU, Esc, Enter or Back, as after any race. Nothing in it moves or blinks.
+    NOT IN SCOPE: comparing the versions of the two pages before the race, bringing the two races together again, what a race pays, a race
+    that one phone finished before the other noticed (it keeps its card), src/net/Desync.ts, src/net/Lockstep.ts, src/main.ts, src/game/.
+    src/net/__tests__/mp_void.test.ts (jsdom; mount two lobbies and link them as pair() in mp_rematch.test.ts does; split the race by adding to
+    vehicle.lateral of one phone's copy of the friend's car; silence console.error), exact titles:
+    "NEONDRIFT-T80 a race that splits stops on both phones and says what to do" (add 1: both cards read RACE STOPPED and the sentence, the
+    result is null, onResult ran once on each, both distances stand still, no strip says DESYNC, and no 'mp-input' or 'mp-void' is sent
+    once both have stopped),
+    "NEONDRIFT-T80 both phones stop although messages are lost" (drop all 'mp-sum' of one phone and the first three 'mp-void'),
+    "NEONDRIFT-T80 REMATCH after a stopped race starts the same new race on both phones" (same new seed, both cars move, then a finish
+    with a win and a loss; also when one player taps before the other phone has stopped),
+    "NEONDRIFT-T80 a difference too small to see leaves the race and its strip alone" (add 1e-9: after three seconds both race on, no card,
+    and the strip still shows the delay after a pong),
+    "NEONDRIFT-T80 a race that has its result keeps it" (a differing checksum and an 'mp-void' after the finish change neither card).
+    INVARIANT same-race-on-both: two phones still finish the same race with one winner.
+    INVARIANT drop-win-kept: a friend who stays away still gives the win after the wait.
+    INVARIANT rematch-kept: when both players tap REMATCH after a finish, the same new race still starts on both phones.
+  acceptance:
+    - claim: "When the two phones see different races, both stop, and a plain sentence says what to do next."
+      proof: "unit test: NEONDRIFT-T80 a race that splits stops on both phones and says what to do"
+    - claim: "The phone that did not notice stops too, even when messages are lost."
+      proof: "unit test: NEONDRIFT-T80 both phones stop although messages are lost"
+    - claim: "REMATCH leads from the stopped race into a new one that both phones share."
+      proof: "unit test: NEONDRIFT-T80 REMATCH after a stopped race starts the same new race on both phones"
+    - claim: "A difference that nobody can see neither stops the race nor paints a red box."
+      proof: "unit test: NEONDRIFT-T80 a difference too small to see leaves the race and its strip alone"
+    - claim: "The running race calls the new ending, so it is reached in the game and not only in its tests."
+      proof: "grep: this.voidRace( in src/net/MpRace.ts"
+    - claim: "The limit is a tuning value that the race reads."
+      proof: "grep: NET.desyncVoidDelta in src/net/MpRace.ts"
+    - claim: "A race that already has its result keeps it."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T80 a race that has its result keeps it"
+    - claim: "invariant:same-race-on-both two phones still finish the same race with one winner."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T38 two phones with different screens finish the same race"
+    - claim: "invariant:drop-win-kept a friend who stays away still gives the win after the wait."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T78 a friend who stays away still gives the win after the wait"
+    - claim: "invariant:rematch-kept both players who tap REMATCH after a finish still get the same new race."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T48 both players tap REMATCH and the same new race starts on both phones"
+  rationale: |
+    Roadmap goal 2 (decided): "It always opens and always says what is wrong. A device that cannot run the game, or a mode that cannot
+    connect, gets a plain sentence and a way back." The red box is the one place left where a player reads a message for developers.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: instead of a red line of codes and two winners, both phones say RACE STOPPED, why, and what to try.
+    Settled by lookup: is this already filed or built? -> no; T37, T38 and T48 remove causes of a split or reset it, and T63 lists the text of
+    the red strip as not in scope.
+    Settled by lookup: what should happen then? -> decided in MULTIPLAYER_DECISION.md, 1.4, 4 and D: void the race, no resync. MpRace.ts
+    still has the note "PR3: graceful void".
+    Settled by lookup: can two phones run different versions? -> yes; the handshake sends only the seed and the car, a page that stays open
+    keeps its version, and src/offline/sw.js opens the stored one when the server takes over three seconds.
+    Settled by lookup: does a reload help? -> yes; openPage() in src/offline/sw.js asks the server first.
+    Settled by lookup: may the first difference stop a race? -> no; the comparison is exact to the last bit. compareWorld() already takes a
+    tolerance. The math is the same in Chrome and Safari since src/utils/detmath.ts, so such a difference should be rare.
+    Settled by lookup: does it change credits? -> no; endRace() in src/main.ts pays CREDITS.raceConsolation for every end but a win.
+    Settled by lookup: does a page with an older version understand it? -> it ignores the unknown message, as onMessage() has no default
+    case. It then waits, as it does today for a friend whose inputs stop.
+    Settled by lookup: which existing tests change? -> none; desync.test.ts tests compareWorld(), which stays, and the tests that look for
+    'desynced' or DESYNC expect neither.
+    Settled by lookup: why one task (Rule 19)? -> the race that stops and the card that says so are of no use apart.
+    Settled by lookup: does it collide with open work? -> #432 (T79) edits other lines of src/net/MpRaceUI.ts, and #433 (T75) edits ROAD_CUE in
+    src/utils/constants.ts. This task needs neither. The end that fires onResult is kept, which is where T79 lets the screen go dark.
+    Not settled by lookup: how often this happens. The game sends nothing from the device.

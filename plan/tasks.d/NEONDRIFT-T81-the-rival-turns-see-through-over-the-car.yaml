@@ -1,0 +1,94 @@
+- id: NEONDRIFT-T81
+  title: "The rival's car turns see-through while it drives through the player's car"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one look that a pure rule, the car mesh and the race picture in src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/utils/rivalFade.ts
+    - src/utils/constants.ts
+    - src/rendering/CarMesh.ts
+    - src/rendering/VehicleRenderer.ts
+    - src/main.ts
+    - src/utils/__tests__/rival_fade.test.ts
+    - src/rendering/__tests__/rival_see_through.test.ts
+  design: |
+    In a race the two cars don't touch: each drives through the other. But the rival is drawn as a solid car, so when both are on one spot
+    their hulls stick out of each other, and the player can't tell which one to steer. It then looks like a crash that did not count.
+    1. src/utils/constants.ts, after RACE_START, with doc comments: `RIVAL_FADE = { minOpacity: 0.25, clearance: 1.5 }` (the opacity of a rival
+       that is inside the player's car, and the free space in world units from which it is solid again).
+    2. src/utils/rivalFade.ts, pure: `rivalOpacity(dx: number, dz: number): number`. The free space is the larger of |dx| - CAR_VIS.width and
+       |dz| - CAR_VIS.length. The result is minOpacity at 0 or less, 1 from `clearance` on, and a straight line between.
+    3. src/rendering/CarMesh.ts: `setOpacity(share: number): void`. The opacity of the hull and of the edges is the share. The ground glow, the
+       side strips and the taillight get their own opacity times the share, so 1 gives today's look. The hull writes depth only at 1, as the
+       ghost style does for the same reason. three.js ignores the opacity of a material that is not transparent, and may need a new shader
+       when that changes. So the first call sets `transparent` and `needsUpdate` on the hull and the edges, and `transparent` stays true. Keep the share, so that a later
+       setDetail() gives the ground glow the right strength.
+    4. src/rendering/VehicleRenderer.ts: `setOpacity(share: number): void` hands it on.
+    5. src/main.ts: call rivalRenderer.setOpacity(1) where rivalRenderer is made, so no shader is built in the middle of a race. In the block that
+       draws the rival, after startGridShift() has been added:
+       `rivalRenderer.setOpacity(rivalOpacity(rivalRenderer.group.position.x - game.vehicle.lateral, rivalRenderer.group.position.z));`.
+       Both race modes share that block.
+    When it leaves: the opacity follows the distance between the cars in every frame, so the rival is solid again as soon as the cars are
+    clear of each other. No timer runs. It is a soft change with no blinking, so it is the same for players who ask for less motion.
+    NOT IN SCOPE: cars that bump into each other, the colors of the rival, its silhouette, the rival ghost of a solo run, the start grid, a
+    marker for a rival behind the player, sounds, and anything in src/game/ or src/net/.
+    src/utils/__tests__/rival_fade.test.ts, exact titles:
+    "NEONDRIFT-T81 the rival is see-through on the player's car and solid when clear of it" (minOpacity at 0,0 and at touching hulls; 1 from the
+    clearance on beside, ahead and behind; it never falls as the distance grows; the same for left and right),
+    "NEONDRIFT-T81 the rival is solid on the start grid" (dx of RACE_START.gridOffset, dz 0).
+    src/rendering/__tests__/rival_see_through.test.ts (jsdom, as carmesh.test.ts), exact titles:
+    "NEONDRIFT-T81 a see-through car keeps its colors and becomes solid again" (0.25: hull and edges at 0.25 and transparent, the hull writes
+    no depth, the glow at a quarter; 1: every opacity and the depth as on a new car; the colors never change; also after applyCar()),
+    "NEONDRIFT-T81 every car still has its own body and glow color" (each entry of CARS on a new CarMesh, no call of setOpacity()),
+    "NEONDRIFT-T81 the rival ghost of a solo run looks as before" (makeGhost: GHOST.bodyOpacity and GHOST.edgeOpacity).
+    INVARIANT start-grid-kept: the rival still starts beside the player's car and moves to its true place.
+    INVARIANT car-colors-kept: each car still has its own body and glow color.
+    INVARIANT ghost-look-kept: the rival ghost of a solo run still looks as before.
+  acceptance:
+    - claim: "The rule makes the rival see-through on the player's car and solid when it is clear of it."
+      proof: "unit test: NEONDRIFT-T81 the rival is see-through on the player's car and solid when clear of it"
+    - claim: "A car can be drawn see-through and then solid again, in its own colors."
+      proof: "unit test: NEONDRIFT-T81 a see-through car keeps its colors and becomes solid again"
+    - claim: "On the start grid the rule leaves the rival solid."
+      proof: "unit test: NEONDRIFT-T81 the rival is solid on the start grid"
+    - claim: "The game applies the rule to the rival in every frame of a race."
+      proof: "grep: rivalRenderer.setOpacity(rivalOpacity( in src/main.ts"
+    - claim: "The opacity and the clearance are tuning values."
+      proof: "grep: export const RIVAL_FADE in src/utils/constants.ts"
+    - claim: "invariant:start-grid-kept the rival still starts beside the player's car and moves to its true place."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T59 the rival starts clear of the player's car and is in its true place by the fade distance"
+    - claim: "invariant:car-colors-kept each car still has its own body and glow color."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T81 every car still has its own body and glow color"
+    - claim: "invariant:ghost-look-kept the rival ghost of a solo run still looks as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T81 the rival ghost of a solo run looks as before"
+  rationale: |
+    Roadmap goal 3 (decided): "Every mode on the start screen works." The roadmap also asks to judge a round as a player sees it: "is it
+    clear what to do, does it look good". In both race modes the picture says that two cars collide, and nothing happens.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: when the rival drives through, it turns to glass, the player's own car stays clear, and then the rival is solid
+    again. It also says without words that the rival can't be hit.
+    Settled by lookup: is this already filed or built? -> no; T59 moves the rival aside only for the first 150 units, and no task or file fades
+    the rival's car. The ghost of a solo run is see-through all the time.
+    Settled by lookup: do the cars really not touch? -> yes; "the two player cars are phantom to each other" (MULTIPLAYER_DECISION.md, E), and
+    src/main.ts says the same of both race modes.
+    Settled by lookup: how often are they on one spot? -> likely for long in a 2P race: every new player has the car Pulse, two equal cars
+    drive at the same speed, and the start shift is over after RACE_START.gridFadeDistance. Against the computer the cars differ in speed,
+    so it happens when one passes the other in the same lane.
+    Settled by lookup: does the rival stay visible? -> yes; at 0.25 it is close to the ghost (GHOST.bodyOpacity 0.3), and the place, the gap and
+    the bar at the bottom still say where it is.
+    Settled by lookup: which existing tests change? -> none; carmesh.test.ts reads colors and geometry and never calls setOpacity().
+    Settled by lookup: does it touch the race itself, seeds, scores or recorded runs? -> no; it only reads where both cars are drawn.
+    Settled by lookup: does it collide with open work? -> #433 (T75) edits ROAD_CUE in src/utils/constants.ts, and NEONDRIFT-T80 edits NET there.
+    This task adds its own block, needs neither, and shares no other file with them.
+    Not settled by lookup: whether three.js needs a new shader when `transparent` changes. The planner recalls that it does, and could not
+    read its source here (look for OPAQUE in node_modules/three/src/renderers). Setting the flag once before the first race is right either way.
+    Not settled by lookup: whether 0.25 looks right. Nothing was tried on a phone. It is one number to change.

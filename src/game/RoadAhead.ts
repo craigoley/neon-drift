@@ -25,3 +25,11 @@ export function gateAhead(traffic: TrafficState, playerDistance: number): boolea
     return gap > 0 && gap <= ROAD_CUE.gateLookahead;
   });
 }
+
+export function rampAhead(traffic: TrafficState, playerDistance: number): boolean {
+  return traffic.pool.some((obstacle) => {
+    if (!obstacle.active || obstacle.kind !== ObstacleKind.Ramp) return false;
+    const gap = obstacle.distance - playerDistance;
+    return gap >= ROAD_CUE.rampTooClose && gap <= ROAD_CUE.rampLookahead;
+  });
+}

@@ -9,6 +9,7 @@
 import type { GameState } from '../game/GameState';
 import { isSlalom, Phase } from '../game/GameState';
 import type { PowerupEffects } from '../game/Powerups';
+import { rampAhead } from '../game/RoadAhead';
 import { clamp } from '../utils/math';
 import { mph, usDistance } from '../utils/units';
 import { pickupHint } from './pickupHint';
@@ -16,7 +17,9 @@ import {
   cssHex,
   CSS_PALETTE,
   JUICE,
+  OBSTACLE_DEFS,
   OBJECTIVES,
+  ObstacleKind,
   type ObjectiveId,
   POWERUP_DEFS,
   POWERUP_ORDER,
@@ -50,8 +53,8 @@ export class HUD {
   private readonly toast: HTMLElement;
   private readonly roadCue: HTMLElement;
   private roadCueAnimation?: Animation;
-  private readonly toldPickups = new Set<PowerupKind>();
-  private activePickupHint?: PowerupKind;
+  private readonly toldHints = new Set<PowerupKind | 'ramp'>();
+  private activeHint?: PowerupKind | 'ramp';
   /** Transient near-miss and Daily Slalom callout. */
   private readonly nearMiss: HTMLElement;
   private nearMissAnimation?: Animation;
@@ -166,8 +169,8 @@ export class HUD {
   }
 
   showRoadCue(cue: 'heavy' | 'clear' | 'gate'): void {
-    this.rememberFinishedPickupHint();
-    this.activePickupHint = undefined;
+    this.rememberFinishedHint();
+    this.activeHint = undefined;
     const text = {
       heavy: 'HEAVY TRAFFIC AHEAD',
       clear: 'CLEAR ROAD',
@@ -176,7 +179,7 @@ export class HUD {
     this.showCue(text, cue === 'clear' ? '' : CSS_PALETTE.accent, cue);
   }
 
-  private showCue(text: string, color: string, cue: 'heavy' | 'clear' | 'gate' | 'pickup'): void {
+  private showCue(text: string, color: string, cue: 'heavy' | 'clear' | 'gate' | 'pickup' | 'ramp'): void {
     this.roadCue.textContent = text;
     this.roadCue.style.color = color;
     this.roadCue.dataset.cue = cue;
@@ -193,16 +196,14 @@ export class HUD {
     );
   }
 
-  private rememberFinishedPickupHint(): void {
-    if (this.activePickupHint !== undefined && this.roadCueAnimation?.playState === 'finished') {
-      this.toldPickups.add(this.activePickupHint);
-      this.activePickupHint = undefined;
+  private rememberFinishedHint(): void {
+    if (this.activeHint !== undefined && this.roadCueAnimation?.playState === 'finished') {
+      this.toldHints.add(this.activeHint);
+      this.activeHint = undefined;
     }
   }
 
   private showPickupHint(effects: PowerupEffects, slalom: boolean): void {
-    if (this.roadCueAnimation?.playState === 'running' || typeof this.roadCue.animate !== 'function') return;
-
     const active = {
       [PowerupKind.Shield]: effects.shield,
       [PowerupKind.SlowMo]: effects.slowMoCharges > 0,
@@ -210,13 +211,13 @@ export class HUD {
       [PowerupKind.Magnet]: effects.magnetTimer > 0,
     };
     for (const kind of POWERUP_ORDER) {
-      if (!active[kind] || this.toldPickups.has(kind)) continue;
+      if (!active[kind] || this.toldHints.has(kind)) continue;
 
       const text = pickupHint(kind, slalom, this.parent.querySelector('button.touch-slowmo') !== null);
       if (text === null) continue;
 
       this.showCue(text, cssHex(POWERUP_DEFS[kind].color), 'pickup');
-      this.activePickupHint = kind;
+      this.activeHint = kind;
       break;
     }
   }
@@ -232,17 +233,22 @@ export class HUD {
     this.powerups.style.display = playing ? 'flex' : 'none';
     this.objectives.style.display = playing && !game.mpRace ? 'flex' : 'none';
     this.roadCue.style.display = playing ? '' : 'none';
-    this.rememberFinishedPickupHint();
+    this.rememberFinishedHint();
     if (!playing) {
       this.nearMissAnimation?.cancel();
       this.nearMissAnimation = undefined;
     }
-    if (!playing || (game.mpRace && this.activePickupHint !== undefined)) {
+    if (!playing || (game.mpRace && this.activeHint !== undefined)) {
       this.roadCueAnimation?.cancel();
       this.roadCueAnimation = undefined;
-      this.activePickupHint = undefined;
-    } else if (!game.mpRace) {
-      this.showPickupHint(game.powerups.effects, slalom);
+      this.activeHint = undefined;
+    } else if (!game.mpRace && this.roadCueAnimation?.playState !== 'running' && typeof this.roadCue.animate === 'function') {
+      if (!slalom && !this.toldHints.has('ramp') && rampAhead(game.traffic, game.distance)) {
+        this.showCue('RAMP · DRIVE OVER IT', cssHex(OBSTACLE_DEFS[ObstacleKind.Ramp].color), 'ramp');
+        this.activeHint = 'ramp';
+      } else {
+        this.showPickupHint(game.powerups.effects, slalom);
+      }
     }
     // Lives row: slalom-only, shown while playing. Pips dim (`.lost`) as lives go.
     this.lives.style.display = playing && slalom ? 'flex' : 'none';

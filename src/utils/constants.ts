@@ -192,6 +192,10 @@ export const ROAD_CUE = {
   lookahead: 200,
   /** Distance in world units from the car at which the first gate is announced. */
   gateLookahead: 340,
+  /** Distance in world units from the car at which the first ramp is announced. */
+  rampLookahead: 340,
+  /** Minimum lead in world units to give the player time to steer onto a ramp. */
+  rampTooClose: 150,
   /** At or below this ratio of paced to unpaced interval, traffic is heavy. */
   heavyRatio: 0.8,
   /** At or above this ratio of paced to unpaced interval, the road is clear. */

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { gateAhead, roadAheadCue, stretchAt } from '../RoadAhead';
+import { gateAhead, rampAhead, roadAheadCue, stretchAt } from '../RoadAhead';
 import { createTrafficState, seedOpeningObstacle, spawnInterval, updateTraffic, type TrafficState } from '../Traffic';
 import { ObstacleKind, ROAD_CUE, TIMESTEP, TRAFFIC } from '../../utils/constants';
 import { Rng } from '../../utils/rng';
@@ -132,4 +132,50 @@ it('NEONDRIFT-T24 reading the gates ahead leaves the traffic a seed spawns uncha
   });
   expect(sawGate).toBe(true);
   expect(withGateReads).toEqual(baseline);
+});
+
+it('NEONDRIFT-T75 rampAhead finds a ramp within its warning distance', () => {
+  const traffic = createTrafficState();
+  const rng = new Rng(SEED);
+  seedOpeningObstacle(traffic, SEED);
+  let ramp;
+  for (let distance = STEP; distance <= END_DISTANCE; distance += STEP) {
+    updateTraffic(traffic, rng, SEED, distance, TIMESTEP);
+    ramp = traffic.pool.find((obstacle) => obstacle.active && obstacle.kind === ObstacleKind.Ramp);
+    if (ramp) break;
+  }
+  expect(ramp).toBeDefined();
+  const cueDistance = ramp!.distance - ROAD_CUE.rampLookahead;
+  expect(rampAhead(traffic, cueDistance - STEP)).toBe(false);
+  expect(rampAhead(traffic, cueDistance)).toBe(true);
+  expect(rampAhead(traffic, ramp!.distance - ROAD_CUE.rampTooClose)).toBe(true);
+});
+
+it('NEONDRIFT-T75 rampAhead ignores a ramp too near or behind and other obstacles', () => {
+  const traffic = createTrafficState();
+  const playerDistance = 1500;
+  const ahead = playerDistance + ROAD_CUE.rampLookahead;
+  for (const [index, kind] of [ObstacleKind.Static, ObstacleKind.Mover, ObstacleKind.Gate].entries()) {
+    Object.assign(traffic.pool[index], { active: true, kind, distance: ahead });
+  }
+  expect(rampAhead(traffic, playerDistance)).toBe(false);
+
+  const ramp = traffic.pool[3];
+  Object.assign(ramp, { active: true, kind: ObstacleKind.Ramp, distance: playerDistance + ROAD_CUE.rampTooClose - STEP });
+  expect(rampAhead(traffic, playerDistance)).toBe(false);
+  ramp.distance = playerDistance - STEP;
+  expect(rampAhead(traffic, playerDistance)).toBe(false);
+  ramp.distance = ahead;
+  ramp.active = false;
+  expect(rampAhead(traffic, playerDistance)).toBe(false);
+});
+
+it('NEONDRIFT-T75 reading the ramps ahead leaves the traffic a seed spawns unchanged', () => {
+  const baseline = spawnedTraffic();
+  let sawRamp = false;
+  const withRampReads = spawnedTraffic((traffic, distance) => {
+    if (rampAhead(traffic, distance)) sawRamp = true;
+  });
+  expect(sawRamp).toBe(true);
+  expect(withRampReads).toEqual(baseline);
 });

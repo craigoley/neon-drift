@@ -1,0 +1,98 @@
+- id: NEONDRIFT-T77
+  title: "A 2P race code stays valid when one request to the server is lost"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one retry rule that the poll in src/net and the tuning table must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/signaling.ts
+    - src/utils/constants.ts
+    - src/net/__tests__/signaling.test.ts
+    - src/net/__tests__/mp_lobby.test.ts
+  design: |
+    A host waits up to ten minutes for a friend, and asks the server about every 0.8 seconds whether the friend has answered. One
+    request that fails ends all of it: the code goes away and the lobby says "Multiplayer server unavailable". The code or link
+    that the friend has just received is then dead. On a phone a single lost request is normal, for example when the host
+    leaves for a messaging app and comes back, or walks from Wi-Fi to mobile data.
+    1. src/utils/constants.ts, in NET, with a doc comment: `signalFailLimit: 8` (failed requests in a row after which waiting ends).
+       It counts requests and not seconds, because a phone stops the page in the background while the clock goes on.
+    2. src/net/signaling.ts, pollSDP():
+       a. A request fails when fetch throws, when reading its text throws, or when the status is 500 or more. After a failure wait
+          NET.signalPollMs and ask again. The eighth failure in a row throws the ConnectError 'server' that one failure throws
+          today, with the same detail text. A failure after the deadline throws it at once.
+       b. An answer of 200 or 404 sets the count back to zero.
+       c. Every other status, such as 400 for a code that can't exist, throws 'server' at once, as today.
+       d. An attempt that was given up asks nothing more and ends as 'aborted', also when its request fails after that.
+       Bring the comment over pollSDP() up to date.
+    The lobby shows nothing new. While requests fail, the host keeps the code, SEND LINK and "Send this code to your friend", and the
+    friend keeps "Looking for CODE…". With no network at all, the friend reads that the server is unavailable after about six
+    seconds, where it is at once today.
+    When it leaves: no text or effect is added. The retries end with an answer, with BACK, at the limit or at the deadline.
+    NOT IN SCOPE: postSDP() (it fails before the friend has the code, or right after JOIN, and the player can press again), how long
+    a code lasts, a screen that stays on while the host waits, a friend who joins while the host's phone is asleep, api/signal.ts,
+    src/net/PeerConnection.ts, src/net/MpRaceUI.ts, the messages in connectionStatus.ts, and the race itself.
+    src/net/__tests__/signaling.test.ts, on fake timers, exact titles:
+    "NEONDRIFT-T77 a poll outlives lost requests and finds the friend" (a thrown error, a 503 and a body that breaks off, then 200),
+    "NEONDRIFT-T77 a server that stays away ends the wait" (NET.signalFailLimit failures give 'server' after that many requests; one
+    fewer, then a 404, then one fewer again does not),
+    "NEONDRIFT-T77 a refused code ends the wait at once" (400, one request),
+    "NEONDRIFT-T77 a poll that was given up asks nothing more" (abort while a request is open, which then fails: 'aborted'),
+    "NEONDRIFT-T77 a search for a code that is gone still ends as expired" (role offer, 404 until NET.joinFindMs is over),
+    "NEONDRIFT-T77 a host whom nobody joins still ends without a friend" (role answer, 404 until the time is over: 'no-join'),
+    "NEONDRIFT-T77 a server that is down for good still ends as a server problem" (503 each time, for both roles: 'server').
+    The two existing tests with 503 and with a network error keep their titles and their result, 'server'. They now need fake
+    timers, because the result comes after several requests.
+    src/net/__tests__/mp_lobby.test.ts: "NEONDRIFT-T77 a host keeps the code when a request is lost" (the first GET rejects: the same
+    code, HOST_MESSAGE and a disabled HOST are there after the next GET).
+    INVARIANT gone-code: a friend with a code that is gone still reads so when the search time is over.
+    INVARIANT no-one-came: a host whom nobody joins still hears it when the waiting time is over.
+    INVARIANT server-down: a server that fails for good still ends in the 'server' message.
+  acceptance:
+    - claim: "Waiting goes on after a lost request, a server error and a broken answer, and the friend is found."
+      proof: "unit test: NEONDRIFT-T77 a poll outlives lost requests and finds the friend"
+    - claim: "The host still has the same code on the screen after a lost request."
+      proof: "unit test: NEONDRIFT-T77 a host keeps the code when a request is lost"
+    - claim: "Waiting ends only after the set number of failures in a row, and an answer in between starts the count again."
+      proof: "unit test: NEONDRIFT-T77 a server that stays away ends the wait"
+    - claim: "The number of failures is a tuning value."
+      proof: "grep: signalFailLimit: in src/utils/constants.ts"
+    - claim: "A code that the server refuses still ends the wait at once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T77 a refused code ends the wait at once"
+    - claim: "An attempt that was given up still sends no more requests."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T77 a poll that was given up asks nothing more"
+    - claim: "invariant:gone-code a friend with a code that is gone still reads that it expired."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T77 a search for a code that is gone still ends as expired"
+    - claim: "invariant:no-one-came a host whom nobody joins still hears that no one joined."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T77 a host whom nobody joins still ends without a friend"
+    - claim: "invariant:server-down a server that fails for good still ends in the server message."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T77 a server that is down for good still ends as a server problem"
+  rationale: |
+    Roadmap goal 3 (decided): "Every mode on the start screen works. Classic, Daily, VS Computer, 2P Race and Zen each start, end
+    and return to the menu." A 2P race can't start when the host's code dies before the friend has typed it.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the host sends the code with another app, comes back, and the same code is still on the screen. The
+    friend joins with it. Today the host can come back to "Multiplayer server unavailable" and has to send a new code.
+    Settled by lookup: is this already filed or built? -> no; T40 gives each failure its sentence and T71 the link, and both list
+    src/net/signaling.ts as not in scope. T38 is about lost input during the race.
+    Settled by lookup: does one failure really end the wait? -> yes; pollSDP() in src/net/signaling.ts throws on the first error of
+    fetch and on every status but 200 and 404, and fail() in src/net/MpRaceUI.ts then clears the code.
+    Settled by lookup: is the code still good on the server? -> yes; api/signal.ts keeps it for 30 minutes, and the host's
+    connection stays open until the lobby closes it. Only the host stops asking.
+    Settled by lookup: would more requests cost anything? -> no; the pace stays one request every 0.8 seconds.
+    Settled by lookup: which existing tests change? -> two in signaling.test.ts, the 503 and the network error, which run on real
+    timers today. In mp_lobby.test.ts the failures are of the POST or of an attempt that was given up, so those tests stay.
+    Settled by lookup: does it touch the seed, scoring, credits or recorded runs? -> no; it ends before the race begins.
+    Settled by lookup: is goal 2 open? -> NEONDRIFT-T76 is filed in this pass. Goal 1 showed no gap in this pass.
+    Settled by lookup: does it collide with open work? -> #426 (T74) shares no file. NEONDRIFT-T75 also edits
+    src/utils/constants.ts, in ROAD_CUE, and this task edits NET. Neither depends on the other.
+    Not settled by lookup: how often phones lose such a request. The game reports nothing, and nothing was tried on a phone.

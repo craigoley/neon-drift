@@ -1,0 +1,99 @@
+- id: NEONDRIFT-T76
+  title: "The page says when the game is loading and when it could not start"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one start-up line that the page, the WebGL notice and the last step of the start in src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - index.html
+    - src/main.ts
+    - src/ui/startupNotice.ts
+    - src/ui/__tests__/startup_notice.test.ts
+    - src/ui/__tests__/start_status.test.ts
+    - e2e/start_status.spec.ts
+  design: |
+    Everything the player sees is made by the game's script. Until it has arrived the page is an empty purple screen, and when it
+    fails to arrive or stops while it starts, the page stays empty for good. The page itself must say so, because no other
+    code is there yet.
+    1. index.html, first in #app: `<p id="start-status" role="status" hidden></p>`, then a small inline script (not a module):
+       a. It writes "Loading Neon Drift…" into the line and shows it. Without JavaScript the line stays hidden, and the noscript
+          text is there as today.
+       b. It listens for `error` on window with capture, because the error of a script element does not bubble. It acts when the
+          event comes from a script element or is an uncaught error, and only while #start-status is in the page.
+       c. It then replaces the line once with "Neon Drift couldn't start. Check your connection, then reload the page. If that
+          doesn't help, update your browser." and a button RELOAD that calls location.reload(). The button is at least 48px high.
+       Give the line its look inline: centered, light text (#f2e9ff) on the page's purple, clear of the screen's edges, above the
+       canvas. Do not set `display` there, or `hidden` stops working. No animation. A comment says why this is not in src/.
+    2. src/main.ts, on the line after the plain `shell.showStart();` near the end of the start:
+       `document.getElementById('start-status')?.remove();`. From then on the menu is there and the line can't come back.
+    3. src/ui/startupNotice.ts, orStartupNotice(): when start throws, remove #start-status from parent before the notice is added.
+       The same error is thrown again after that, and the inline script then finds no line and stays silent. So a device without
+       WebGL still reads one message, the one that names WebGL.
+    When it leaves: "Loading" goes when the menu shows, or gives way to one of the two messages. A message about a failed start
+    stays until the player reloads. If an error came from elsewhere and the game starts after all, the line goes with the menu.
+    NOT IN SCOPE: a progress bar, a time limit for a script that neither arrives nor fails, a message while Zen loads, a style
+    sheet that fails, errors after the menu has shown, the service worker, and the share image and texts in the head.
+    src/ui/__tests__/start_status.test.ts (jsdom; read the page with `import html from '../../../index.html?raw'`, put its #app
+    into the document and run its inline script with new Function, as offline.test.ts does with the worker), exact titles:
+    "NEONDRIFT-T76 the page says that the game is loading" (shown, and hidden in the page as it is written),
+    "NEONDRIFT-T76 a script that fails to load leaves a sentence and RELOAD" (an error event on a script element in the page; one
+    button after a second error),
+    "NEONDRIFT-T76 an error while the game starts leaves the same sentence" (an ErrorEvent on window),
+    "NEONDRIFT-T76 an error after the start changes nothing" (line removed first; also an image that fails while loading).
+    src/ui/__tests__/startup_notice.test.ts gains "NEONDRIFT-T76 a device without WebGL reads only the WebGL message".
+    e2e/start_status.spec.ts: "NEONDRIFT-T76 a slow start says Loading and a failed one offers RELOAD". Hold '**/src/main.ts*' with
+    page.route: the loading line is visible. Let it through: .shell-start is visible and #start-status is gone. In a new page
+    abort it: the sentence is visible. Take the route away and press RELOAD: .shell-start is visible.
+    INVARIANT webgl-message-kept: a device without WebGL still gets its message, and the console still names the cause.
+    INVARIANT good-start-kept: when the scene can be made, orStartupNotice returns it and adds nothing to the page.
+  acceptance:
+    - claim: "While the script is on its way, the page says that the game is loading."
+      proof: "unit test: NEONDRIFT-T76 the page says that the game is loading"
+    - claim: "When the script can't be loaded, the page says what to do and offers RELOAD."
+      proof: "unit test: NEONDRIFT-T76 a script that fails to load leaves a sentence and RELOAD"
+    - claim: "When the game stops with an error while it starts, the page says the same instead of staying empty."
+      proof: "unit test: NEONDRIFT-T76 an error while the game starts leaves the same sentence"
+    - claim: "A device without WebGL reads the WebGL message and no loading line under it."
+      proof: "unit test: NEONDRIFT-T76 a device without WebGL reads only the WebGL message"
+    - claim: "The game takes the line away once its menu shows."
+      proof: "grep: getElementById('start-status')?.remove() in src/main.ts"
+    - claim: "A browser test holds the script back, then blocks it, and gets to the menu both times."
+      proof: "grep: NEONDRIFT-T76 a slow start says Loading and a failed one offers RELOAD in e2e/start_status.spec.ts"
+    - claim: "An error after the start, or an image that fails, brings no message about the start."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T76 an error after the start changes nothing"
+    - claim: "invariant:webgl-message-kept a device without WebGL still gets its message and the same error."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T3 a failed start shows the notice and throws the same error"
+    - claim: "invariant:good-start-kept a scene that can be made is returned and nothing is added to the page."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T3 a good start returns its value and adds nothing"
+  rationale: |
+    Roadmap goal 2 (decided): "It always opens and always says what is wrong. ... It never gets a blank screen." It is the
+    earliest goal in which this pass found a gap.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: on a slow connection the first visit says "Loading Neon Drift…" where it shows an empty screen today.
+    When the connection drops, the player reads a sentence and presses RELOAD. A friend who opens an invitation link for a
+    2P race on a phone meets this first, because nothing is stored on that phone yet.
+    Settled by lookup: is this already filed or built? -> no; T3 covers a device without WebGL, T34 a Zen that can't load after the
+    menu has shown, T46 a picture that is lost later, and T47 a second visit without a network. T47 stores the game only after a
+    first visit that worked. T34 lists a loading message for Zen as out of its scope, and nobody filed one for the page.
+    Settled by lookup: what is in the page before the script runs? -> only the noscript text (index.html). The purple is in
+    src/style.css.
+    Settled by lookup: does anything catch a script that fails? -> no; no file listens for `error` on window, and
+    orStartupNotice() wraps only the making of SceneManager in src/main.ts.
+    Settled by lookup: does a failed script send an event? -> yes, an `error` event goes to the script element
+    (https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script).
+    Settled by lookup: may the page hold an inline script? -> yes; vercel.json sets no headers and index.html has no content policy.
+    Settled by lookup: does the stored offline copy keep up? -> yes; vite.config.ts makes the version from index.html as built.
+    Settled by lookup: which existing tests change? -> none; startup_notice.test.ts only gains a test. No browser test counts the
+    children of #app, and the pictures are taken after the menu shows.
+    Settled by lookup: does it touch scoring, saved progress or recorded runs? -> no.
+    Settled by lookup: does it collide with open work? -> #426 (T74) edits src/main.ts in endRace() and onRacing. This task adds one
+    line after shell.showStart() and needs nothing from it. It shares no file with NEONDRIFT-T75 or NEONDRIFT-T77.
+    Not settled by lookup: how long the empty screen lasts on a real phone. Found by reading the code, not on a device.

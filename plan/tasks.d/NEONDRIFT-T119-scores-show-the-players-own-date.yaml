@@ -1,0 +1,61 @@
+- id: NEONDRIFT-T119
+  title: "SCORES shows each run under the player's own date"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the dates of two lists on SCORES and of the Daily must follow one rule (Rule 19)
+  band_meaning: span
+  priority: 3
+  files:
+    - src/ui/Shell.ts
+    - src/ui/__tests__/score_dates.test.ts
+  design: |
+    fmtDate() in src/ui/Shell.ts writes the date of a run with toISOString(), which is the date in London winter time. A run at 8 in the
+    evening in New York is listed under tomorrow, and one at 8 in the morning in Tokyo under yesterday. The DAILY screen uses the
+    player's own date, so the two screens can name different days for the same evening.
+    1. src/ui/Shell.ts: fmtDate(ms) returns fmtDateKey(dailyDateKey(new Date(ms))) for ms above 0, and '—' otherwise, as today. Import
+       dailyDateKey from '../utils/daily'. The form stays YYYY-MM-DD, and both lists on SCORES call fmtDate() already. Say in its comment that
+       it is the player's own date, and why.
+    The saved runs hold the moment and not the date, so runs from before this change are shown right as well.
+    NOT IN SCOPE: what is saved, the form of the date, a time of day, the DAILY screen, the order of the lists, src/utils/daily.ts,
+    src/state/ and src/style.css.
+    src/ui/__tests__/score_dates.test.ts, new (jsdom). Build a Shell as makeShell() in shell.test.ts does, with
+    `new LeaderboardStore(null, () => ms)`, submit one run, and open SCORES. For a zone that is not UTC set process.env.TZ for the test, put it
+    back after it, and check first that the local getDate() differs from getUTCDate(), or the test could pass without the change. If
+    the test runner ignores TZ, replace getFullYear, getMonth and getDate of Date.prototype with spies. Exact titles:
+    "NEONDRIFT-T119 SCORES lists an evening run under the day it was driven" (America/Los_Angeles, 2027-01-01T04:00:00Z: both the row of the
+    top runs and the row under BEST PER CAR read 2026-12-31),
+    "NEONDRIFT-T119 a run from before dates were saved still shows a dash" (a store whose only run has date 0),
+    "NEONDRIFT-T119 the Daily history still shows the day of its road" (the same zone, a history with dateKey 20261231: 2026-12-31).
+    INVARIANT undated-run-kept: a run without a saved date still shows a dash.
+    INVARIANT daily-date-kept: the Daily history still shows the day whose road was driven.
+  acceptance:
+    - claim: "A run is listed on SCORES under the date that the player's own clock showed, in both lists."
+      proof: "unit test: NEONDRIFT-T119 SCORES lists an evening run under the day it was driven"
+    - claim: "SCORES and the Daily take their date from the same rule."
+      proof: "grep: dailyDateKey(new Date(ms)) in src/ui/Shell.ts"
+    - claim: "invariant:undated-run-kept a run without a saved date still shows a dash."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T119 a run from before dates were saved still shows a dash"
+    - claim: "invariant:daily-date-kept the Daily history still shows the day whose road was driven."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T119 the Daily history still shows the day of its road"
+  rationale: |
+    The roadmap asks for a better interface under "How far to go". No numbered goal names this, so it comes after NEONDRIFT-T118, and it is
+    here because the text is wrong today: a player in the Americas who plays in the evening reads tomorrow's date beside the run.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the run they just drove is listed under today, on SCORES as on DAILY.
+    Settled by lookup: is this already filed or built? -> no; T105 settled which day a Daily run counts for, and no shard is about the dates on
+    SCORES.
+    Settled by lookup: is the date really UTC? -> yes; `new Date(ms).toISOString().slice(0, 10)` in fmtDate(), called for both lists.
+    Settled by lookup: is the player's own date the decided rule? -> yes for the Daily; src/utils/daily.ts says why: a UTC key "would feel
+    broken".
+    Settled by lookup: does saved progress change? -> no; src/state/Leaderboard.ts saves Date.now(), and only its display changes.
+    Settled by lookup: which existing tests change? -> none; no test reads a date on SCORES. The saved picture of SCORES has no runs, and the
+    date in e2e/flows.spec.ts is one of the Daily.
+    Settled by lookup: does it collide with open work? -> no; #468 (NEONDRIFT-T117) and NEONDRIFT-T118 edit neither file.
+    Not settled by lookup: whether Vitest 5 runs tests where a change of TZ works. Its page could not be read in this pass, so the design
+    names a second way.

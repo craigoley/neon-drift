@@ -76,6 +76,12 @@ export class BotRace {
     return this.botCar;
   }
 
+  /** Fraction of a step left in the drawing clock. */
+  stepShare(): number {
+    if (!this.racing || this.startMsLeft > 0 || this.finished || this.playerGame?.phase !== Phase.Playing) return 1;
+    return this.accumulator / TIMESTEP;
+  }
+
   /**
    * Bind the app's player GameState and start BOTH sims on the SAME seed with
    * mpRace=true (shared course + crash-slowdown). The bot gets its own seeded
@@ -99,7 +105,7 @@ export class BotRace {
 
   /** Advance both sims at the fixed timestep and return the player's moments.
    *  The result is reused on the next tick. */
-  tick(playerIntent: InputIntent, realDt: number): RaceMoments {
+  tick(playerIntent: InputIntent, realDt: number, beforeStep?: () => void): RaceMoments {
     const moments = Object.assign(this.moments, EMPTY_MOMENTS);
     if (!this.racing || !this.playerGame || !this.bot || !this.botState) return moments;
     if (this.playerGame.phase === Phase.Paused) return moments;
@@ -126,6 +132,7 @@ export class BotRace {
         // anti-rubber-band preserved. lead = bot ahead of player (positive).
         const lead = this.bot.distance - this.playerGame.distance;
         const intent = botIntent(this.botState, this.bot, catchUpSkill(this.skill, lead), TIMESTEP);
+        beforeStep?.();
         update(this.playerGame, playerIntent, TIMESTEP); // consumes the deploy latch (one/press)
         const playerEvents = this.playerGame.lastEvents;
         addMoments(moments, playerEvents);

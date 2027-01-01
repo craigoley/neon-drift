@@ -63,7 +63,7 @@ export class SceneManager {
    * speed, and apply any transient shake. The car sits at world z = 0; objects
    * ahead are rendered at negative z (see the renderers).
    */
-  updateCamera(game: GameState, dt: number): void {
+  updateCamera(game: Pick<GameState, 'phase' | 'vehicle'>, dt: number): void {
     // The transient shake decays; cameraJitter layers the top-speed rumble under it and
     // drops both for players who ask for less motion.
     this.shakeAmount = Math.max(0, this.shakeAmount - JUICE.shakeDecay * dt * this.shakeAmount);

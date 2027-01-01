@@ -15,6 +15,7 @@ import { normalizedSpeed } from './game/Vehicle';
 import { Controls } from './input/Controls';
 import { AudioEngine } from './audio/AudioEngine';
 import { runIntensity } from './audio/score';
+import { DrawnGame } from './rendering/DrawnGame';
 import { SceneManager } from './rendering/SceneManager';
 import { Environment } from './rendering/Environment';
 import { BiomeView } from './rendering/BiomeView';
@@ -781,6 +782,14 @@ let slowmo = 0;
 let prevSlowMoTimer = game.powerups.effects.slowMoTimer;
 let ready = false; // flips true after the first rendered frame (test hook)
 const NO_UNLOCKS: string[] = [];
+const drawn = new DrawnGame();
+const drawnRival = new DrawnGame();
+
+function beforeBotStep(): void {
+  drawn.before(game);
+  const rival = botRace?.rivalGame;
+  if (rival) drawnRival.before(rival);
+}
 
 function frame(now: number): void {
   const ms = now - last;
@@ -856,7 +865,7 @@ function frame(now: number): void {
     // vs-COMPUTER: step BOTH sims at the fixed timestep, generating the bot's intent
     // each sub-step from ITS OWN state (anti-rubber-band). Same deploy-latch handling
     // as SP (update consumes it; controls.endFrame() below clears it).
-    moments = botRace!.tick(controls.intent, realDt);
+    moments = botRace!.tick(controls.intent, realDt, beforeBotStep);
   } else if (playing) {
     // Optional micro slow-mo after a near-miss: feed the sim scaled time.
     const simScale = slowmo > 0 ? JUICE.slowmoScale : 1;
@@ -869,6 +878,9 @@ function frame(now: number): void {
       const liveStep = game.phase === Phase.Playing;
       // RECORD this sub-step's intent BEFORE update() consumes the deploy latch.
       if (liveStep) recordFrame(recBuf, controls.intent);
+      drawn.before(game);
+      // Keep sampling the ghost's pose after its recording ends.
+      if (liveStep && ghostGame) drawnRival.before(ghostGame);
       update(game, controls.intent, TIMESTEP);
       // REPLAY the rival ghost in LOCKSTEP — one ghost step per live step, same dt,
       // feeding the next recorded intent. Same seed + inputs ⇒ its exact run (#73).
@@ -1141,36 +1153,44 @@ function frame(now: number): void {
   roadCueFrom = game.distance;
   prevPhase = game.phase;
 
+  let share = 1;
+  if (!mpActive && game.phase === Phase.Playing) {
+    share = botActive ? botRace!.stepShare() : accumulator / TIMESTEP;
+  }
+  drawn.draw(game, share);
+
   // Visuals advance on real time (only the simulation slows in slow-mo).
-  scene.updateCamera(game, realDt);
-  environment.update(game.distance, scene.camera.position.x, scene.camera.position.z, realDt);
+  scene.updateCamera(drawn, realDt);
+  environment.update(drawn.distance, scene.camera.position.x, scene.camera.position.z, realDt);
   stars.update(scene.camera.position.x, scene.camera.position.z);
   // Anchor roadside scenery to the ROAD centre (not the camera/player lateral) so
   // props never slide onto the road when the player is at an edge. (Bug fix.)
-  scenery.update(game.distance, roadCenterAt(game.seed, game.distance), game.startBiome);
+  scenery.update(drawn.distance, roadCenterAt(game.seed, drawn.distance), game.startBiome);
   biomeView.apply(game.biome); // environment palette + stars + traffic tint follow the active biome (self-throttled)
   road.setBands(!scene.lessMotion.matches);
-  road.sync(game.seed, game.distance);
-  vehicle.sync(game.vehicle);
+  road.sync(game.seed, drawn.distance);
+  vehicle.sync(drawn.vehicle);
   // RIVAL GHOST: place the phantom on the SAME course offset by how far apart the
   // two runs are (ahead = -z, same mapping as traffic). Visible only while playing.
   // It non-interacting: a separate sim state, never read by the live sim.
   if (ghostGame) {
+    drawnRival.draw(ghostGame, share);
     ghostRenderer.setVisible(playing);
-    ghostRenderer.sync(ghostGame.vehicle, -(ghostGame.distance - game.distance));
+    ghostRenderer.sync(drawnRival.vehicle, -(drawnRival.distance - drawn.distance));
   }
   // RACE rival: draw the rival car (remote player OR the bot) from its own sim,
   // offset by the distance gap, same z-mapping. Phantom — no collision with the
   // local car. The 2P and vs-Computer paths share the rival renderer + finish line.
   const rivalGame = mpActive ? mpRace?.remoteGame : botActive ? botRace?.rivalGame : null;
   if (rivalGame) {
+    drawnRival.draw(rivalGame, share);
     rivalRenderer.setVisible(true);
-    rivalRenderer.sync(rivalGame.vehicle, -(rivalGame.distance - game.distance));
-    rivalRenderer.group.position.x += startGridShift(game.distance);
-    rivalRenderer.setOpacity(rivalOpacity(rivalRenderer.group.position.x - game.vehicle.lateral, rivalRenderer.group.position.z));
+    rivalRenderer.sync(drawnRival.vehicle, -(drawnRival.distance - drawn.distance));
+    rivalRenderer.group.position.x += startGridShift(drawn.distance);
+    rivalRenderer.setOpacity(rivalOpacity(rivalRenderer.group.position.x - drawn.vehicle.lateral, rivalRenderer.group.position.z));
     // Finish line at the shared finish distance (render-only; the win is decided in sim).
     finishLine.setVisible(true);
-    finishLine.sync(MP_RACE.finishDistance, game.distance);
+    finishLine.sync(MP_RACE.finishDistance, drawn.distance);
   } else if (!mpActive && !botActive) {
     rivalRenderer.setVisible(false);
     finishLine.setVisible(false);
@@ -1178,13 +1198,13 @@ function frame(now: number): void {
   // Car light-trail: lengthens with speed. Fed 0 speed when not playing so it
   // fades out on the menu / pause / WIPEOUT screens.
   trail.update(
-    game.vehicle.lateral,
-    playing ? game.vehicle.speed : 0,
-    playing ? normalizedSpeed(game.vehicle.speed) : 0,
+    drawn.vehicle.lateral,
+    playing ? drawn.vehicle.speed : 0,
+    playing ? normalizedSpeed(drawn.vehicle.speed) : 0,
     realDt,
   );
-  traffic.sync(game.traffic, game.distance);
-  powerups.sync(game.powerups, game.distance, game.vehicle.lateral, realDt);
+  traffic.sync(drawn.traffic, drawn.distance);
+  powerups.sync(drawn.powerups, drawn.distance, drawn.vehicle.lateral, realDt);
   // Speed lines only stream while actually playing — otherwise they keep
   // rushing on the frozen menu / pause / WIPEOUT screens (the cyan edge streak
   // seen on the crash screen). Feeding 0 fades them out.
@@ -1192,7 +1212,7 @@ function frame(now: number): void {
     scene.camera.position.x,
     scene.camera.position.y,
     scene.camera.position.z,
-    playing ? normalizedSpeed(game.vehicle.speed) : 0,
+    playing ? normalizedSpeed(drawn.vehicle.speed) : 0,
     realDt,
   );
   shards.update(realDt);

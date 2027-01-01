@@ -825,6 +825,15 @@ export const CAR_VIS = {
   rollReference: 30,
 } as const;
 
+export const CAR_HOP = {
+  /** Length of the hop in seconds of game time. */
+  seconds: 0.5,
+  /** Peak lift in world units, below the height of traffic. */
+  height: 0.9,
+  /** Maximum nose-up or nose-down pitch in radians. */
+  pitch: 0.12,
+} as const;
+
 /**
  * Procedural player-car geometry (rendering only — the collision box is still
  * CAR_VIS.width × .length, see VEHICLE). The car is built as a low-poly group:

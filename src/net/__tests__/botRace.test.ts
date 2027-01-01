@@ -6,9 +6,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { BotRace } from '../BotRace';
-import { createGameState } from '../../game/GameState';
+import { createGameState, pause, resume } from '../../game/GameState';
 import { createIntent, type InputIntent } from '../../game/Input';
-import { BOT_DIFFICULTY, TIMESTEP } from '../../utils/constants';
+import { BOT_DIFFICULTY, MP_RACE, RACE_START, TIMESTEP, VEHICLE } from '../../utils/constants';
 import type { RaceView } from '../RaceHud';
 
 const SEED = 99;
@@ -50,4 +50,56 @@ describe('BotRace — anti-rubber-band (the bot ignores the player)', () => {
     // …yet the bot's trajectory is byte-identical — the player is not one of its inputs.
     expect(erratic.botDist).toEqual(cruise.botDist);
   });
+});
+
+it('NEONDRIFT-T117 a computer race calls back before each step and says how far the next one is', () => {
+  const game = createGameState(SEED);
+  const race = new BotRace(BOT_DIFFICULTY.medium);
+  const intent = createIntent();
+  const picture = 1 / 144;
+  race.begin(game, SEED, 'pulse', 'vapor', RACE_START.countFrom);
+  const rival = race.rivalGame!;
+  const samples: number[][] = [];
+  const beforeStep = () => { samples.push([game.distance, rival.distance]); };
+
+  expect(race.stepShare()).toBe(1);
+  race.tick(intent, picture, beforeStep);
+  expect(race.stepShare()).toBe(1);
+  race.tick(intent, RACE_START.countFrom * RACE_START.stepMs / 1000, beforeStep);
+  expect(samples).toEqual([]);
+  expect(game.distance).toBe(0);
+  expect(rival.distance).toBe(0);
+  expect(race.stepShare()).toBe(0);
+
+  for (let frame = 1; frame <= 8; frame++) {
+    const before = [game.distance, rival.distance];
+    const count = samples.length;
+    race.tick(intent, picture, beforeStep);
+    const steps = Math.floor(frame * picture / TIMESTEP);
+    expect(samples).toHaveLength(steps);
+    if (steps > count) expect(samples[count]).toEqual(before);
+    expect(race.stepShare()).toBeCloseTo(frame * picture / TIMESTEP - steps, 10);
+  }
+
+  const count = samples.length;
+  pause(game);
+  race.tick(intent, TIMESTEP, beforeStep);
+  expect(race.stepShare()).toBe(1);
+  expect(samples).toHaveLength(count);
+  resume(game);
+  const before = [game.distance, rival.distance];
+  race.tick(intent, 2 * TIMESTEP, beforeStep);
+  expect(samples).toHaveLength(count + 2);
+  expect(samples[count]).toEqual(before);
+  expect(samples[count + 1][0]).toBeGreaterThan(before[0]);
+  expect(samples[count + 1][1]).toBeGreaterThan(before[1]);
+  expect(samples[count + 1][0]).toBeLessThan(game.distance);
+  expect(samples[count + 1][1]).toBeLessThan(rival.distance);
+
+  game.distance = MP_RACE.finishDistance - VEHICLE.startSpeed * TIMESTEP / 2;
+  race.tick(intent, TIMESTEP, beforeStep);
+  expect(game.distance).toBeGreaterThanOrEqual(MP_RACE.finishDistance);
+  expect(race.stepShare()).toBe(1);
+  race.tick(intent, TIMESTEP, beforeStep);
+  expect(samples).toHaveLength(count + 3);
 });

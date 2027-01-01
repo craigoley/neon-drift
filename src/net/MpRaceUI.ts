@@ -30,6 +30,8 @@ export interface MpRaceUIOptions {
   onStartCount?: (left: number) => void;
   /** The local player gained or lost the lead, for the passing cue. */
   onLeadChange?: (localLeads: boolean) => void;
+  /** The player drove into the next world, for its sound. */
+  onNewWorld?: () => void;
   /** The local car took an MP crash-slowdown — for a crash cue (flash/thump). */
   onLocalCrash?: () => void;
   /** Fired once per finish. The caller can display the credits it awarded. */
@@ -142,6 +144,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   // The shared in-race HUD (hidden until the first race tick renders it).
   const raceHud = new RaceHud(parent, {
     onLeave: leaveRace,
+    onNewWorld: opts.onNewWorld,
     onAskRematch: () => {
       if (!race) return;
       holdScreenAwake();

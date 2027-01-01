@@ -84,6 +84,36 @@ test('car picker: cycles all 7 cars, each populating name/taglines/stat bars/dot
   expect(errors, 'no console errors cycling cars').toEqual([]);
 });
 
+test('NEONDRIFT-T109 Enter presses the focused button of a menu screen', async ({ page }) => {
+  await boot(page);
+  await page.locator('.shell-cars').press('Enter');
+  const cars = page.locator('.shell-carpicker');
+  await expect(cars).toBeVisible();
+
+  const carName = cars.locator('.shell-car-name');
+  const firstCar = await carName.innerText();
+  await cars.locator('.shell-next').press('Enter');
+  await expect(cars).toBeVisible();
+  await expect(carName).not.toHaveText(firstCar);
+  await page.keyboard.press('Escape');
+
+  const openDaily = page.locator('.shell-daily-open');
+  const daily = page.locator('.shell-daily');
+  await openDaily.press('Enter');
+  await expect(daily).toBeVisible();
+  await daily.locator('.shell-close-daily').press('Enter');
+  await expect(page.locator('.shell-start')).toBeVisible();
+  await expect(page.locator('body.playing')).toHaveCount(0);
+
+  await openDaily.press('Enter');
+  await expect(daily).toBeVisible();
+  await openDaily.blur();
+  await expect(page.locator('button:focus')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('body.playing')).toBeVisible();
+  await expect(page.locator('.hud-lives')).toBeVisible();
+});
+
 test('settings: sound + Retro FX toggles flip their ON/OFF readout', async ({ page }) => {
   const errors = trackErrors(page);
   await boot(page);

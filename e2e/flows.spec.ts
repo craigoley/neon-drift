@@ -99,6 +99,35 @@ test('daily crash → PLAY AGAIN replays DAILY mode, not classic [slow]', async 
   expect(errors).toEqual([]);
 });
 
+test('NEONDRIFT-T105 a Daily run over midnight leaves the new day unplayed', async ({ page }) => {
+  test.slow(); // A full run can take longer with software rendering.
+  await page.setViewportSize({ width: 800, height: 600 });
+  const errors = trackErrors(page);
+  const [beforeMidnight, afterMidnight] = await page.evaluate(() => [
+    new Date(2026, 11, 31, 23, 59).getTime(),
+    new Date(2027, 0, 1, 0, 1).getTime(),
+  ]);
+  await page.clock.setFixedTime(beforeMidnight);
+  await boot(page);
+  await page.locator('.shell-daily-open').click();
+  await page.locator('.shell-play-daily').click();
+  await expect(page.locator('.hud-lives')).toBeVisible();
+  await page.clock.setFixedTime(afterMidnight);
+
+  const crash = page.locator('.shell-crash');
+  await expect(crash).toBeVisible({ timeout: 90_000 });
+  await expect(crash.locator('.shell-crash-target')).toHaveText('Play today to make it 2 days in a row');
+  await expect(crash.locator('.shell-crash-best')).toHaveText(/^that day /);
+
+  await crash.getByRole('button', { name: 'MENU', exact: true }).click();
+  await page.locator('.shell-daily-open').click();
+  await expect(page.locator('.shell-daily-today')).toHaveText('TODAY: not played yet');
+  const rows = page.locator('.shell-daily-history .shell-daily-row');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator('.shell-lb-date')).toHaveText('2026-12-31');
+  expect(errors).toEqual([]);
+});
+
 test('car selection persists to localStorage (and survives reopening the picker)', async ({ page }) => {
   const errors = trackErrors(page);
   // Unlock every car so a non-starter is selectable (fresh profile = starter only).

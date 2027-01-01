@@ -44,6 +44,7 @@ function makeShell() {
     shell,
     store,
     target: parent.querySelector<HTMLElement>('.shell-crash-target')!,
+    best: parent.querySelector<HTMLElement>('.shell-crash-best')!,
     openDaily(date = TODAY) {
       dateKey = date;
       shell.showStart();
@@ -51,8 +52,9 @@ function makeShell() {
       expect(parent.querySelector<HTMLElement>('.shell-daily')!.style.display).toBe('flex');
       return parent.querySelector<HTMLElement>('.shell-daily-streak')!;
     },
-    finishDaily() {
-      const result = store.submitDaily(TODAY, RUN.score, RUN.distance, 'pulse');
+    finishDaily(startKey = TODAY, endKey = startKey) {
+      dateKey = endKey;
+      const result = store.submitDaily(startKey, RUN.score, RUN.distance, 'pulse', endKey);
       shell.showCrash(RUN.score, RUN.distance, RUN, 1, [], [], null, result);
       return result;
     },
@@ -100,6 +102,23 @@ it('NEONDRIFT-T72 WIPEOUT after a Daily run shows the streak and what tomorrow a
   expect(finishDaily().firstOfDay).toBe(false);
   expect(target.textContent).toBe('Play tomorrow to make it 2 days in a row');
   expect(target.style.display).toBe('');
+});
+
+it('NEONDRIFT-T105 WIPEOUT after midnight says to play today', () => {
+  const { finishDaily, target, best } = makeShell();
+  finishDaily(TODAY, 20261231);
+  expect(target.textContent).toBe('Play today to make it 2 days in a row');
+  expect(target.style.display).toBe('');
+  expect(best.textContent).toMatch(/^that day 700 · /);
+
+  finishDaily(TODAY, 20270102);
+  expect(target.textContent).toBe('');
+  expect(target.style.display).toBe('none');
+
+  finishDaily(20270102);
+  expect(target.textContent).toBe('Play tomorrow to make it 2 days in a row');
+  expect(target.style.display).toBe('');
+  expect(best.textContent).toMatch(/^today 700 · /);
 });
 
 it('NEONDRIFT-T72 WIPEOUT after a Classic run shows the gap to the next rank and no streak', () => {

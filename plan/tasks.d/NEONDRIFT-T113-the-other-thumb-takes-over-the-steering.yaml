@@ -1,0 +1,82 @@
+- id: NEONDRIFT-T113
+  title: "On a phone the other thumb steers on when the first one lets go"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the touch controls in src/input and their tests, which live in src/ui (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/input/Controls.ts
+    - src/ui/__tests__/controls_release.test.ts
+  design: |
+    A player who steers with two thumbs puts the right one down just before the left one lifts. Controls keeps one finger only: while
+    steerTouchId is set, onTouchStart() ignores every other finger. When the left thumb lifts, the steering goes to 0. The right thumb
+    is on the glass and moves, and the car drives straight on until that thumb is lifted and put down again.
+    1. src/input/Controls.ts:
+       a. In place of touchActive, touchSteer, steerTouchId and steerOriginX keep one list of the fingers on the road, in the order in
+          which they came down. Each entry has the touch's identifier, the clientX where it came down and its clientX now.
+       b. onTouchStart() still calls preventDefault() and adds every touch of changedTouches. A finger whose identifier is in the list
+          already replaces that entry.
+       c. onTouchMove() updates the clientX of each changed touch that is in the list, and calls preventDefault() for it as today. Keep
+          the index loop, and allocate nothing in a move.
+       d. onTouchEnd(), which also handles touchcancel, takes each changed touch out of the list.
+       e. resolveSteer(): with a finger in the list, the first one steers, by the same formula as today (TOUCH.deadzonePx,
+          TOUCH.maxDragPx, clamp). With none, the keys steer as today.
+       f. Say in the comment at the top of the file that the finger that came first steers, and the next one takes over when it lifts.
+    So the second thumb takes over from the place where it came down. If it has moved 60 px to the right by then, the car steers right at
+    once. If it has not moved, the car goes straight.
+    Why the first finger keeps the steering, and not the newest: a tap that misses SLOW-MO lands on the road, and it must not straighten a
+    car in the middle of a turn. That tap has no effect today either.
+    Zen and both kinds of race use the same Controls and gain the same. SLOW-MO, GAS, BRAKE and the pause button are elements of their
+    own, so a finger on them never gets into the list.
+    NOT IN SCOPE: how far a drag must go, the dead zone, how any car handles, steering with the mouse, a picture of the finger on the
+    screen, the hints, TOUCH in src/utils/constants.ts, src/main.ts, src/zen/ and anything in src/game/.
+    src/ui/__tests__/controls_release.test.ts, a new describe beside the T5 tests, which stay as they are. Call attachTouch() with a canvas
+    and send it cancelable Events of the types touchstart, touchmove, touchend and touchcancel, each with a changedTouches array of
+    { identifier, clientX } put on it, as jsdom has no touches of its own. Exact titles:
+    "NEONDRIFT-T113 the second thumb steers on when the first lets go" (finger 1 goes TOUCH.maxDragPx to the left: -1. Finger 2 comes down
+    and goes as far to the right: still -1. Finger 1 lifts: 1 at once. Finger 2 moves back to where it came down: 0. The same with a
+    touchcancel for finger 1, and with both fingers in one touchstart),
+    "NEONDRIFT-T113 a second finger changes nothing while the first one steers" (finger 1 holds half a turn. Finger 2 comes down, moves and
+    lifts: the steer value never changes, and finger 1 can still steer after it),
+    "NEONDRIFT-T113 the car goes straight when the last finger lifts" (after two fingers, by touchend and by touchcancel: 0. A key that is
+    held then steers, and a new finger steers from its own place).
+    INVARIANT first-finger-steers: a second finger on the road changes nothing while the first one is down.
+    INVARIANT lift-goes-straight: with no finger on the road and no key held, the car is not steered.
+    INVARIANT keys-still-steer: a held key steers until its own keyup.
+  acceptance:
+    - claim: "When the steering finger lifts, a finger that is already on the road steers on from where it came down."
+      proof: "unit test: NEONDRIFT-T113 the second thumb steers on when the first lets go"
+    - claim: "invariant:first-finger-steers a second finger on the road changes nothing while the first one is down."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T113 a second finger changes nothing while the first one steers"
+    - claim: "invariant:lift-goes-straight with no finger on the road and no key held, the car is not steered."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T113 the car goes straight when the last finger lifts"
+    - claim: "invariant:keys-still-steer a held key steers until its own keyup."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T5 a held key steers until its keyup"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path." On a keyboard the right key
+    works the moment the left one is up, also when it was pressed first. On a phone the same change of hands is lost.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they swap thumbs in a dense stretch and the car follows the new one. Today the car stops steering, and in
+    Classic that can end the run with a thumb on the glass that did the right thing.
+    Settled by lookup: is this already filed or built? -> no; no shard names a second finger or steerTouchId. T5 is about held keys, T61
+    and T98 about buttons.
+    Settled by lookup: does it really happen? -> yes; onTouchStart() in src/input/Controls.ts acts only when steerTouchId is null, and
+    onTouchEnd() sets it to null and touchSteer to 0. A move of the other finger then returns at the first line of onTouchMove().
+    Settled by lookup: is this "how the car handles", which stays with the owner? -> no; the same drag gives the same steering, and no
+    number changes. Only the finger that was ignored is heard.
+    Settled by lookup: do recorded runs, the Daily or a 2P race change? -> no; they read InputIntent.steer, and Controls still only
+    writes that.
+    Settled by lookup: which existing tests change? -> none; no test reads the private fields, and slow_mo_button.test.ts and
+    control_hints.test.ts send touches only to buttons. `npm run play` steers with one finger.
+    Settled by lookup: does it collide with open work? -> no; #459 (NEONDRIFT-T111), #460 (NEONDRIFT-T110) and NEONDRIFT-T114 edit
+    neither file.
+    Not settled by lookup: how many players steer with two thumbs. The game sends nothing from the device, and nothing was played on a
+    phone in this pass.

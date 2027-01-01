@@ -1,84 +1,128 @@
-/**
- * Neon-shard particle burst on crash. A fixed-size THREE.Points cloud with a
- * reused position buffer and parallel velocity/life arrays — nothing is
- * allocated when the burst fires. Reads nothing from game state.
- */
-
 import * as THREE from 'three';
-import { JUICE, PALETTE } from '../utils/constants';
+import { CAR_VIS, JUICE } from '../utils/constants';
 
-const GRAVITY = JUICE.shardGravity;
-const DRAG = JUICE.shardDrag;
-const LIFETIME = JUICE.shardLifetime;
-const SPEED = JUICE.shardSpeed;
+const HALF_EDGE = JUICE.shardSize / 2;
+const THIRD_HEIGHT = HALF_EDGE / Math.sqrt(3);
 
 export class CrashShards {
-  private readonly points: THREE.Points;
-  private readonly positions: Float32Array;
-  private readonly vx: Float32Array;
-  private readonly vy: Float32Array;
-  private readonly vz: Float32Array;
+  private readonly pieces = Array.from({ length: JUICE.shardCount }, () => ({
+    position: new THREE.Vector3(),
+    velocity: new THREE.Vector3(),
+    axis: new THREE.Vector3(),
+    spin: 0,
+    landed: false,
+  }));
+  private readonly matrix = new THREE.Matrix4();
+  private readonly rotation = new THREE.Quaternion();
+  private readonly scale = new THREE.Vector3(1, 1, 1);
+  private readonly color = new THREE.Color();
+  private readonly instanceColors = new THREE.InstancedBufferAttribute(
+    new Float32Array(JUICE.shardCount * 3).fill(1), 3,
+  ).setUsage(THREE.DynamicDrawUsage);
+  private readonly mesh: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private life = 0;
-  private readonly material: THREE.PointsMaterial;
 
   constructor(scene: THREE.Scene) {
-    const n = JUICE.shardCount;
-    this.positions = new Float32Array(n * 3);
-    this.vx = new Float32Array(n);
-    this.vy = new Float32Array(n);
-    this.vz = new Float32Array(n);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.positions, 3));
-    this.material = new THREE.PointsMaterial({
-      color: PALETTE.magenta,
-      size: JUICE.shardSize,
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute([
+      -HALF_EDGE, 0, -THIRD_HEIGHT,
+      HALF_EDGE, 0, -THIRD_HEIGHT,
+      0, 0, 2 * THIRD_HEIGHT,
+    ], 3));
+    const material = new THREE.MeshBasicMaterial({
+      side: THREE.DoubleSide,
       transparent: true,
       opacity: 0,
       fog: false,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: JUICE.shardRoadDepthBias,
+      polygonOffsetUnits: JUICE.shardRoadDepthBias,
     });
-    this.points = new THREE.Points(geo, this.material);
-    this.points.frustumCulled = false;
-    this.points.visible = false;
-    scene.add(this.points);
+    this.mesh = new THREE.InstancedMesh(geometry, material, JUICE.shardCount);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    // Enable instance colors before the material is first drawn.
+    this.mesh.instanceColor = this.instanceColors;
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
   }
 
-  /** Fire a burst at a world position. */
-  burst(x: number, y: number, z: number): void {
-    for (let i = 0; i < this.vx.length; i++) {
-      const o = i * 3;
-      this.positions[o] = x;
-      this.positions[o + 1] = y;
-      this.positions[o + 2] = z;
+  burst(x: number, colors: readonly number[], lessMotion: boolean): void {
+    const speed = JUICE.shardSpeed * (lessMotion ? JUICE.shardLessMotion : 1);
+    for (let i = 0; i < this.pieces.length; i++) {
+      const piece = this.pieces[i];
+      // Spawn flat and keep all three vertices inside the car's box.
+      piece.position.set(
+        x - CAR_VIS.width / 2 + HALF_EDGE + Math.random() * (CAR_VIS.width - 2 * HALF_EDGE),
+        Math.random() * CAR_VIS.height,
+        -CAR_VIS.length / 2 + THIRD_HEIGHT + Math.random() * (CAR_VIS.length - 3 * THIRD_HEIGHT),
+      );
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.random() * Math.PI;
-      const s = SPEED * (JUICE.spreadMinFraction + (1 - JUICE.spreadMinFraction) * Math.random());
-      this.vx[i] = Math.sin(phi) * Math.cos(theta) * s;
-      this.vy[i] = Math.abs(Math.cos(phi)) * s;
-      this.vz[i] = Math.sin(phi) * Math.sin(theta) * s;
+      const s = speed * (JUICE.spreadMinFraction + (1 - JUICE.spreadMinFraction) * Math.random());
+      piece.velocity.set(
+        Math.sin(phi) * Math.cos(theta) * s,
+        Math.abs(Math.cos(phi)) * s,
+        Math.sin(phi) * Math.sin(theta) * s,
+      );
+      const axisTheta = Math.random() * Math.PI * 2;
+      const axisY = 2 * Math.random() - 1;
+      const axisRadius = Math.sqrt(1 - axisY * axisY);
+      piece.axis.set(axisRadius * Math.cos(axisTheta), axisY, axisRadius * Math.sin(axisTheta));
+      const spin = (2 * Math.random() - 1) * JUICE.shardSpin;
+      piece.spin = lessMotion ? 0 : spin;
+      piece.landed = false;
+
+      this.matrix.makeTranslation(piece.position.x, piece.position.y, piece.position.z);
+      this.mesh.setMatrixAt(i, this.matrix);
+      this.mesh.setColorAt(i, this.color.setHex(colors[i % colors.length]));
     }
-    this.life = LIFETIME;
-    this.points.visible = true;
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.instanceColors.needsUpdate = true;
+    this.life = JUICE.shardLifetime;
+    this.mesh.material.opacity = 1;
+    this.mesh.visible = true;
+  }
+
+  clear(): void {
+    this.life = 0;
+    this.mesh.material.opacity = 0;
+    this.mesh.visible = false;
   }
 
   update(dt: number): void {
     if (this.life <= 0) return;
     this.life -= dt;
     if (this.life <= 0) {
-      this.points.visible = false;
-      this.material.opacity = 0;
+      this.clear();
       return;
     }
-    const drag = Math.pow(DRAG, dt);
-    for (let i = 0; i < this.vx.length; i++) {
-      this.vy[i] -= GRAVITY * dt;
-      this.vx[i] *= drag;
-      this.vz[i] *= drag;
-      const o = i * 3;
-      this.positions[o] += this.vx[i] * dt;
-      this.positions[o + 1] += this.vy[i] * dt;
-      this.positions[o + 2] += this.vz[i] * dt;
+    const elapsed = JUICE.shardLifetime - this.life;
+    const drag = Math.pow(JUICE.shardDrag, dt);
+    for (let i = 0; i < this.pieces.length; i++) {
+      const piece = this.pieces[i];
+      if (piece.landed) continue;
+      const { position, velocity } = piece;
+      velocity.y -= JUICE.shardGravity * dt;
+      velocity.x *= drag;
+      velocity.z *= drag;
+      position.addScaledVector(velocity, dt);
+      this.rotation.setFromAxisAngle(piece.axis, piece.spin * elapsed);
+      this.matrix.compose(position, this.rotation, this.scale);
+
+      // The matrix's Y row gives each vertex's height relative to the shard center.
+      const edgeY = this.matrix.elements[1] * HALF_EDGE;
+      const tipY = this.matrix.elements[9] * THIRD_HEIGHT;
+      const lowestY = Math.min(-edgeY - tipY, edgeY - tipY, 2 * tipY);
+      if (position.y + lowestY <= 0) {
+        position.y = -lowestY;
+        this.matrix.setPosition(position);
+        piece.landed = true;
+      }
+      this.mesh.setMatrixAt(i, this.matrix);
     }
-    this.material.opacity = this.life / LIFETIME;
-    (this.points.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+    this.mesh.material.opacity = this.life / JUICE.shardLifetime;
+    this.mesh.instanceMatrix.needsUpdate = true;
   }
 }

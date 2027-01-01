@@ -1,0 +1,90 @@
+- id: NEONDRIFT-T112
+  title: "After a win against the computer, the card offers the next level"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one offer that the shared result card, the VS COMPUTER race and a browser check must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/RaceHud.ts
+    - src/net/BotRaceUI.ts
+    - src/net/__tests__/bot_rematch.test.ts
+    - e2e/race_finish.spec.ts
+  design: |
+    VS COMPUTER has three levels: EASY, MEDIUM and HARD. After a win on EASY the card says YOU WIN and offers REMATCH, which is EASY again,
+    and MENU. Nothing says that there is more to beat. For MEDIUM the player goes through MENU, VS COMPUTER and the list of levels.
+    1. src/net/RaceHud.ts:
+       a. RaceHudOptions gets `nextLevel?: () => { label: string; start: () => void } | null`, with a doc comment: the race to offer
+          after a win, or null when there is none.
+       b. Only when it is given, the card has one more button in the same BTN style, hidden at first. It shares a row with REMATCH: a div
+          with `display:flex;flex-wrap:wrap;justify-content:center;gap:14px;`, the new button first. On most phones the card then
+          stays as tall as it is today.
+       c. showResult() hides the button, and in the branch for a win asks nextLevel(). With an answer it writes the label on the button and
+          shows it. A defeat, a draw, a stopped race and a friend who left never show it.
+       d. A click does what a click on REMATCH does, with start() in place of onRematch(): it hides the card, sets raceOver to false and
+          calls start() of the answer on the card.
+       Enter still presses REMATCH and the line about the keys stays as it is. Tab reaches the new button, and Enter on it presses it.
+    2. src/net/BotRaceUI.ts:
+       a. One function that takes a tier does what onRematch does today: race?.close(), resultFired to false, startRace(tier). onRematch
+          calls it with `raced`.
+       b. nextLevel finds the entry of TIERS after `raced`. Its label is `RACE ${tier.label}`, so RACE MEDIUM or RACE HARD, and start()
+          calls that function with it. After HARD there is none, and nextLevel gives null.
+       startRace() already sets `raced`, so the strip, the next REMATCH and "you beat the MEDIUM bot" follow the new level.
+    When it leaves: the button goes with the card, on a click, on REMATCH, MENU, Esc or Back. The next card decides anew.
+    NOT IN SCOPE: remembering which levels were beaten, marks in the list of levels, what a win pays, a fourth level, an easier level after
+    a defeat, how the bots drive, which car they drive, the card of a 2P race, MpRaceUI.ts, src/main.ts, src/style.css, src/state/ and
+    anything in src/game/.
+    src/net/__tests__/bot_rematch.test.ts, added to the existing tests, which stay as they are. Let finish() take who wins, as in
+    race_credits.test.ts: for a defeat the rivalGame of the race gets the distance. Exact titles:
+    "NEONDRIFT-T112 a win offers the next level and one tap starts it" (EASY, a win: RACE MEDIUM shows. Click it: the first race is no
+    longer on, a second one runs on a new seed, the card is hidden and the strip says MEDIUM. Win again: the card says that the MEDIUM
+    bot was beaten, RACE HARD shows, and onResult ran once for each race),
+    "NEONDRIFT-T112 REMATCH and Enter after a win keep the level" (EASY, a win, REMATCH: the strip says EASY. Again with Enter),
+    "NEONDRIFT-T112 a defeat and a win on HARD offer no next level" (also when the card before had offered one).
+    e2e/race_finish.spec.ts: let mountResultCard take a flag that adds a nextLevel with the label RACE MEDIUM, whose start() sets
+    data-next on #app. In the describe of the phone add "NEONDRIFT-T112 the next level fits the card on a phone", at 390 by 844 and at
+    667 by 375: YOU WIN, RACE MEDIUM, REMATCH and MENU lie whole inside the window, and no two buttons overlap. A tap on RACE MEDIUM sets
+    data-next and hides the card.
+    INVARIANT rematch-same-level: REMATCH and Enter still race the same level again, also after a win.
+    INVARIANT no-offer-kept: a defeat, and a win on HARD, still show only REMATCH and MENU.
+    INVARIANT plain-card-kept: a card made without these options still has only MENU.
+  acceptance:
+    - claim: "A win on EASY or MEDIUM shows a button for the next level, and one tap starts that race."
+      proof: "unit test: NEONDRIFT-T112 a win offers the next level and one tap starts it"
+    - claim: "The race against the computer tells the card which level comes next."
+      proof: "grep: nextLevel: in src/net/BotRaceUI.ts"
+    - claim: "A browser test finds all buttons inside the window of a phone, upright and on its side, and starts the next level with a tap."
+      proof: "grep: NEONDRIFT-T112 the next level fits the card on a phone in e2e/race_finish.spec.ts"
+    - claim: "invariant:rematch-same-level REMATCH and Enter still race the same level again, also after a win."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T112 REMATCH and Enter after a win keep the level"
+    - claim: "invariant:no-offer-kept a defeat, and a win on HARD, still show only REMATCH and MENU."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T112 a defeat and a win on HARD offer no next level"
+    - claim: "invariant:plain-card-kept a card made without these options still has only MENU."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T8 a result card without a rematch shows only MENU"
+  rationale: |
+    Roadmap goal 6 (decided): "A clear next goal." WIPEOUT names one, and the card after a race names none. It also serves goal 7
+    (decided), "Another race is one tap away": that holds for the same level and not for a harder one.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they beat EASY, and next to REMATCH a button says RACE MEDIUM. One tap later the count starts. Today they find
+    the harder level only through MENU and VS COMPUTER, and nothing on the card says that it exists.
+    Settled by lookup: is this already filed or built? -> no; T8 gave the card its REMATCH at the same level, T57 the credits, T92 the
+    margin and T108 the keys. No shard offers another level.
+    Settled by lookup: is it a ruling that REMATCH keeps the level? -> yes, T8 says "the same tier", and it stays so.
+    Settled by lookup: can a race start at another level without src/main.ts? -> yes; startRace(tier) in BotRaceUI.ts takes any level, and
+    onRacing in src/main.ts takes each new race as it does after REMATCH. BotRace begins both cars anew on a new seed.
+    Settled by lookup: does the card have room? -> yes; T44 found that it fits in 390 px of height, the new button shares the row of
+    REMATCH, and since T108 a card that is too tall scrolls. The browser test measures it at 375 px.
+    Settled by lookup: does it touch credits or saved progress, which stay with the owner? -> no; a win pays CREDITS.raceWin at every
+    level, and nothing new is saved.
+    Settled by lookup: which existing tests change? -> none in what they expect; they find buttons by their exact words, and the cards
+    whose buttons are listed or counted are made without this option.
+    Settled by lookup: does it collide with open work? -> no; #456 (NEONDRIFT-T109), NEONDRIFT-T110 and NEONDRIFT-T111 edit none of these
+    files.
+    Not settled by lookup: how often players win on EASY and stop there. The game sends nothing from the device.

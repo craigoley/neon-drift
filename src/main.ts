@@ -553,6 +553,8 @@ const shell = new Shell(app, settings, leaderboard, audio, {
         parent: app,
         isTouch,
         lowFx: settings.get('lowFx'),
+        soundOn: settings.get('soundEnabled'),
+        onToggleSound: () => shell.toggleSound(),
         onMoment: (moment) => audio.playZenMoment(moment),
         onNote: (note) => audio.playZenNote(note),
         onExit: exitZen,

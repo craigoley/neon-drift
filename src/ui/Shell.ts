@@ -885,11 +885,13 @@ export class Shell {
     toggle.setAttribute('aria-checked', String(on));
   }
 
-  private toggleSound(): void {
+  /** Toggle the shared sound setting used by Settings, pause and Zen. */
+  toggleSound(): boolean {
     const next = !this.settings.get('soundEnabled');
     this.settings.set('soundEnabled', next);
     this.audio.setEnabled(next); // immediate, no restart
     this.renderSound();
+    return next;
   }
 
   private renderSound(): void {

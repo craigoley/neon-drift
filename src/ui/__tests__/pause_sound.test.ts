@@ -128,3 +128,21 @@ it('NEONDRIFT-T87 the switches in SETTINGS still turn the sound and the music on
     expect(setMusicEnabled).toHaveBeenLastCalledWith(on);
   }
 });
+
+it('NEONDRIFT-T115 the sound switched off in Zen is off in SETTINGS and on the pause screen', () => {
+  const { shell, parent, setEnabled } = makeShell();
+  const settingsSound = parent.querySelector<HTMLButtonElement>('.shell-toggle-sound')!;
+  const pauseSound = parent.querySelector<HTMLButtonElement>('.shell-pause-sound')!;
+
+  expect(shell.toggleSound()).toBe(false);
+  expect(new SettingsStore().get('soundEnabled')).toBe(false);
+  expect(setEnabled).toHaveBeenCalledExactlyOnceWith(false);
+  expectSwitch(settingsSound, 'OFF', false);
+  expectSwitch(pauseSound, 'SOUND OFF', false);
+
+  expect(shell.toggleSound()).toBe(true);
+  expect(new SettingsStore().get('soundEnabled')).toBe(true);
+  expect(setEnabled.mock.calls).toEqual([[false], [true]]);
+  expectSwitch(settingsSound, 'ON', true);
+  expectSwitch(pauseSound, 'SOUND ON', true);
+});

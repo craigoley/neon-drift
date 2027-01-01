@@ -2,7 +2,7 @@
  * ZEN FREE-ROAM session (PR1) — the controller that ties the pure movement model
  * (ZenVehicle) to the parallel renderer (ZenRenderer) and owns the Zen-only input
  * (a THROTTLE; steering is reused from the shared Controls) + a minimal overlay
- * (EXIT, and on touch a GAS/BRAKE pair). Lazy-loaded from the composition root so
+ * (EXIT, sound, and on touch a GAS/BRAKE pair). Lazy-loaded from the composition root so
  * none of the Zen code ships in the racing bundle.
  *
  * The composition root drives `tick(steer, dt)` each frame INSTEAD of the forward sim
@@ -39,6 +39,7 @@ import { voidHeart } from './ZenVoid';
 import { ZenHint } from './ZenHint';
 import { ZEN_SAFE_AREA, zenEdge, zenInset } from './ZenEdges';
 import { ZenMinimap } from './ZenMinimap';
+import { zenSoundButton } from './ZenSoundButton';
 import { biomeAt, createZenBiomeState } from './ZenBiome';
 import { playerHands, zenHint } from '../ui/controlHints';
 import { holdWhilePressed } from '../input/holdButton';
@@ -93,11 +94,15 @@ export interface ZenSessionOptions {
   car: CarDef;
   /** Equipped GLOW cosmetic colour (or null) — purely visual. */
   glow: number | null;
-  /** Where to mount the EXIT / touch-throttle overlay. */
+  /** Where to mount the Zen overlay. */
   parent: HTMLElement;
   isTouch: boolean;
   /** Persisted LOW-quality (retro FX off) setting — swaps scenery to plain pillars. */
   lowFx: boolean;
+  /** The saved sound setting when the player enters Zen. */
+  soundOn: boolean;
+  /** Toggle the shared sound setting and return its new value. */
+  onToggleSound: () => boolean;
   /** Something happened that deserves a sound. */
   onMoment: (moment: ZenMoment) => void;
   /** The car went through a light: play this step of the scale. */
@@ -240,7 +245,6 @@ export class ZenSession {
     this.renderer.setGlow(opts.glow);
     this.renderer.setQuality(!opts.lowFx); // honour the persisted quality setting
 
-    // --- overlay: EXIT + (touch) GAS/BRAKE + a one-line hint ---
     this.overlay = document.createElement('div');
     this.overlay.className = 'zen-overlay';
     this.overlay.style.cssText = OVERLAY + ZEN_SAFE_AREA;
@@ -251,6 +255,11 @@ export class ZenSession {
     exit.style.cssText = `${BTN}position:absolute;${zenEdge('top', 12)}${zenEdge('left', 12)}padding:8px 16px;`;
     exit.addEventListener('click', () => this.opts.onExit());
     this.overlay.appendChild(exit);
+    this.overlay.appendChild(zenSoundButton(
+      `${BTN}position:absolute;top:calc(48px + ${zenInset('top', 12)});${zenEdge('left', 12)}padding:8px 12px;font-size:13px;`,
+      opts.soundOn,
+      opts.onToggleSound,
+    ));
 
     // The two hint lines share one flow-stacked container so they can WRAP without
     // colliding (audit #191): absolutely-positioned lines 18px apart used to overlap

@@ -1,0 +1,99 @@
+- id: NEONDRIFT-T122
+  title: "Traffic that drives looks like vans and cars with wheels, windows and tail lights"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the drawn shapes and the tuning table must agree with the box that the game collides with (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/TrafficRenderer.ts
+    - src/utils/constants.ts
+    - src/rendering/__tests__/traffic_look.test.ts
+  design: |
+    The start screen says "weave through traffic". But most of the traffic is ObstacleKind.Static, which the renderer draws as a road barrier,
+    while the game rolls it along at 25 to 60 units a second. So the player overtakes barriers that drive. The other kind, the mover, is one
+    block on another, without wheels, windows or lights. Only the drawing changes. What an obstacle does, and its box, stay as they are.
+    1. src/rendering/TrafficRenderer.ts, shapes. Each stays in the unit cube and is baked once, like the others.
+       a. buildVan(), new, for static traffic that rolls (speed > 0): a tall body nearly to the top of the cube, four dark wheels, a dark window
+          across the upper back, a line between the two back doors, and a dark band low on the back with a bright lamp at each end.
+       b. buildVehicle(), the mover: the low body and the cabin of today, raised onto four dark wheels. The cabin has dark glass at the front, the
+          back and the sides under a bright roof. The back of the body has the same dark band with a bright lamp at each end.
+       c. Both reach exactly -0.5 and 0.5 in x and in z, so the edge that the player sees is still the edge that they hit. Lamps, bands and
+          windows lie a hair outside the face that they are on, and the face is set back by as much, so nothing flickers or leaves the cube.
+       d. Shades only multiply the color of the obstacle, and a lamp has shade 1, not more. Traffic gets no glow (see the comment at the top).
+          addBox() takes an optional shade for a part that is dark on all sides.
+    2. sync(): an obstacle of kind Static with speed > 0 goes to a new vanMesh of TRAFFIC.poolSize, and one that stands still to staticMesh as
+       today. That is the first obstacle of a Classic run, and all of them in a race. Both keep the orange of OBSTACLE_DEFS.static and
+       the scale they have today. The two meshes are only visible while they hold an obstacle, so an empty one costs no draw call.
+       vanMesh joins the list in the constructor, so that LOW quality and the tint of the world reach it.
+    3. src/utils/constants.ts, in TRAFFIC_VIS: the sizes and the new shades (glass, tire, band, lamp), each with a comment. Nothing else moves.
+    A van holds its lane and a low car sways, so the two can be told apart by their outline as well as by orange and red.
+    When it leaves: an obstacle goes as it does today, once it is behind the car. Nothing is added to the screen, nothing blinks or moves on its
+    own, and less motion changes nothing.
+    NOT IN SCOPE: gates and ramps, the colors, lights that glow or blink, wheels that turn, the player's car and the rival, LOW quality (plain
+    boxes, as today), the mix and the speed of traffic, src/main.ts, DrawnGame.ts, BiomeView.ts and anything in src/game/, which is only read.
+    src/rendering/__tests__/traffic_look.test.ts, new (a THREE.Scene needs no browser), exact titles:
+    "NEONDRIFT-T122 rolling traffic is a van or a car and a standing obstacle is a barrier" (createTrafficState() with a static obstacle at speed 30,
+    one at speed 0, and movers at speed 30 and 0. After sync() read the instances that aren't scaled to zero: one van, one barrier, two cars,
+    each in the color of its kind, at the lateral and distance of its slot. Switch the first two off: both meshes are invisible),
+    "NEONDRIFT-T122 a van and a car have wheels, windows and two tail lights" (read position and color of both geometries: dark parts at all four
+    corners down to y -0.5, a dark part in the upper half of the back, and at the back two separate parts of shade 1, one on each side.
+    The van is taller than the car, and the two geometries differ),
+    "NEONDRIFT-T122 traffic is as wide and as long as the box it collides with" (the bounding box of both is -0.5 to 0.5 in x and z and inside it in y.
+    Placed by sync(), the width is TRAFFIC.halfWidth * 2 and the length is TRAFFIC.halfLength * 2),
+    "NEONDRIFT-T122 traffic stays loud against the road" (of the faces that point up or back, scaled to the size on the road, less than a third of
+    the area has a shade under 0.5, for both),
+    "NEONDRIFT-T122 gates, ramps and plain boxes are drawn as before" (a gate gives two bars and a ramp one wedge, at the places and sizes of today.
+    After setDetail(false) every mesh shares one plain box, and after setDetail(true) each has its own shape again).
+    INVARIANT hitbox-outline-kept: the drawn outline is as wide and as long as the box that the game collides with.
+    INVARIANT other-obstacles-kept: gates, ramps and the plain boxes of LOW quality look as they do today.
+    INVARIANT same-run-kept: the same seed and the same steering give the same run.
+  acceptance:
+    - claim: "Traffic that rolls is drawn as a van or a low car, and only an obstacle that stands still is drawn as a road barrier."
+      proof: "unit test: NEONDRIFT-T122 rolling traffic is a van or a car and a standing obstacle is a barrier"
+    - claim: "From behind, a van and a car each show wheels, a dark window and two tail lights."
+      proof: "unit test: NEONDRIFT-T122 a van and a car have wheels, windows and two tail lights"
+    - claim: "The dark parts leave most of a van and of a car in the color of danger."
+      proof: "unit test: NEONDRIFT-T122 traffic stays loud against the road"
+    - claim: "The game draws the van."
+      proof: "grep: InstancedMesh(buildVan(), this.material, TRAFFIC.poolSize) in src/rendering/TrafficRenderer.ts"
+    - claim: "invariant:hitbox-outline-kept the drawn outline is as wide and as long as the box that the game collides with."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T122 traffic is as wide and as long as the box it collides with"
+    - claim: "invariant:other-obstacles-kept gates, ramps and the plain boxes of LOW quality look as they do today."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T122 gates, ramps and plain boxes are drawn as before"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something", above all the close pass, which is a pass of this traffic. The roadmap also asks
+    for "better graphics, look, feel" and says to judge from the round as a player sees it. This pass found no gap in goals 1 to 7.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they come up behind vans and low cars with tail lights and dark windows, and weave between them. Today they overtake
+    orange road barriers that drive, and red blocks.
+    Settled by lookup: is this already filed or built? -> no; no shard is about the look of traffic. T21 and T22 did the horizon and the
+    roadside, T120 the trail, and T118 leaves TrafficRenderer.ts out.
+    Settled by lookup: do the barriers really drive? -> yes; configureForKind() in src/game/Traffic.ts gives ObstacleKind.Static a speed from
+    TRAFFIC.minSpeed (25) to maxSpeed (60), and TrafficRenderer.ts calls its shape "a flared road BARRIER (static)". "Static" means that it holds
+    its lane.
+    Settled by lookup: how much of the traffic is that? -> most of it early on; the weights in OBSTACLE_DEFS start at 6 for static and 2 for movers.
+    Settled by lookup: what stands still? -> the opening obstacle (OPENING_SEED.speed is 0), gates, ramps, and everything in a race, because both
+    players must meet the same road (MP_SPAWN). A barrier is right there. A mover in a race is a parked car, as today.
+    Settled by lookup: does an earlier ruling forbid lights on traffic? -> it forbids glow: TRAFFIC_VIS says "detail comes from FORM, not luminance".
+    A lamp is at most as bright as the top of an obstacle is today. The ban on beams is about the player's headlights.
+    Settled by lookup: does it break the color rule? -> no; threats stay orange and red, and the darker parts are a small share.
+    Settled by lookup: does the renderer know the speed? -> yes; DrawnGame copies every slot with its kind and speed.
+    Settled by lookup: does a recorded run, a score or a collision change? -> no; the renderer only reads, and nothing in src/game/ changes (goal 4).
+    Settled by lookup: does the frame rate suffer? -> the number of draw calls in a run is at most one higher in the seconds around the opening
+    obstacle and the same after that. The new shapes add some hundred triangles at the most to each obstacle.
+    Settled by lookup: which existing tests change? -> none; no test builds TrafficRenderer. car_hop.test.ts reads TRAFFIC_VIS.meshHeight, which
+    stays. The saved pictures show menus.
+    Settled by lookup: does it collide with open work? -> #474 (NEONDRIFT-T121) edits none of these files. NEONDRIFT-T123 also edits
+    src/utils/constants.ts, in JUICE, far below TRAFFIC_VIS. Neither needs the other.
+    Not settled by lookup: how the shapes read at top speed on a phone. Nothing was played in this pass. `npm run play` takes pictures of a run,
+    and CLAUDE.md asks the builder to look at them.

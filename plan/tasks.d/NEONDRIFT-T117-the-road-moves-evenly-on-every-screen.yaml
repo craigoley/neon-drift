@@ -1,0 +1,117 @@
+- id: NEONDRIFT-T117
+  title: "The road moves evenly on every screen, also during a close pass"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one way to draw between two steps that the solo loop, the computer race and the camera must share (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/DrawnGame.ts
+    - src/rendering/SceneManager.ts
+    - src/net/BotRace.ts
+    - src/main.ts
+    - src/rendering/__tests__/drawn_game.test.ts
+    - src/net/__tests__/botRace.test.ts
+  design: |
+    The game moves in steps of 1/60 s, and frame() in src/main.ts draws the last finished step. A screen that doesn't show exactly one
+    step per picture gets an uneven road: on 90 Hz every third picture is a repeat, and on 60 Hz a picture now and then has no step and
+    the next one has two. In the short slow-down after a close pass (JUICE.slowmoScale 0.45) more than half of the pictures are repeats.
+    The steps stay as they are. The picture shows the place between the last two steps that fits the time left in the accumulator.
+    1. src/rendering/DrawnGame.ts, new, no three: `class DrawnGame` with phase, distance, vehicle, traffic and powerups of the same types as in
+       GameState, so the renderers take them as they are. It makes its own pools once, with createTrafficState() and
+       createPowerupState(0), and allocates nothing later.
+       a. `before(game)`: remember the state before the next step: distance, lateral, lateralVel, and for each slot of both pools active,
+          id, distance and lateral. Remember the game's vehicle object too.
+       b. `draw(game, share)`: fill the fields, and never write to `game`. With share clamped to 0..1, distance, lateral and lateralVel are
+          lerp(before, now, share). A slot that was active before with the same id gets the same for its distance and lateral. Everything
+          else, such as speed, kind, laneOffset and powerups.effects, is the value of now.
+       c. When game.vehicle is another object than the remembered one, everything is drawn as it is now. startRun() and returnToMenu()
+          make a new one, so a new run never slides in from the place of the last crash. A slot that is new, or that holds another id,
+          is drawn where it is now.
+       d. draw() with share 1 also remembers the state of now. So after a pause or a count nothing moves back.
+    2. src/net/BotRace.ts: tick() takes a third, optional `beforeStep?: () => void` and calls it right before each pair of update() calls.
+       A method `stepShare()` gives accumulator / TIMESTEP while the race runs, and 1 before the release, when it is paused or finished.
+    3. src/rendering/SceneManager.ts: updateCamera() takes `Pick<GameState, 'phase' | 'vehicle'>`. Nothing else changes there.
+    4. src/main.ts: `const drawn = new DrawnGame();` and `const drawnRival = new DrawnGame();`, the second for the ghost and for the rival.
+       a. In the solo loop call drawn.before(game) before update(game, ...). Call drawnRival.before(ghostGame) on every live step with a
+          ghost, also when its recording has ended, or the frozen ghost would shake.
+       b. The computer race gets a function made once as beforeStep, which does the same for game and botRace.rivalGame.
+       c. After the steps: the share is 1 for a 2P race and whenever game.phase is not Playing, botRace.stepShare() for a computer race, and
+          accumulator / TIMESTEP for a solo run. Then drawn.draw(game, share), and drawnRival.draw() with the ghost or the rival.
+       d. The camera, environment, scenery, road, car, ghost, rival, finish line, trail, traffic and pickups are drawn from drawn and
+          drawnRival, all of them, or they shake against each other. That includes roadCenterAt(), startGridShift() and rivalOpacity().
+       e. The HUD, sounds, cues, shards, biomeView and __neonDebug still read `game`.
+    The picture is at most one step (1/60 s) behind the simulation, half a step on average. Steering, collisions and scores don't change.
+    NOT IN SCOPE: the 2P race, whose steps wait for the other phone and not for the accumulator; Zen, which has no fixed steps; TIMESTEP,
+    JUICE.slowmoScale, the sharpness rule, how any car handles and anything in src/game/, which is only read.
+    src/rendering/__tests__/drawn_game.test.ts, exact titles:
+    "NEONDRIFT-T117 the drawn road advances by the same amount in every picture" (a Daily run, which has one speed, driven by the loop of
+    main.ts for a second at pictures of 90 and 144 Hz, at 60 Hz with pictures of 16 and 17.3 ms in turn, and at 60 Hz with the time
+    scaled by JUICE.slowmoScale: from the first step on, each picture is the speed times its scaled time further than the last one),
+    "NEONDRIFT-T117 the car, the traffic and the pickups are drawn between two steps" (a Classic run that steers, with share 0, 0.5 and 1),
+    "NEONDRIFT-T117 a new run and a new obstacle are drawn where they are" (startRun() after a crash far down the road, with share 0.3: no
+    value of the old run. The same for a slot that is filled again with another id),
+    "NEONDRIFT-T117 nothing moves back after a pause" (share 1, then share 0.3 without a step: the same picture),
+    "NEONDRIFT-T117 drawing never changes the game" (the whole state is equal before and after draw()).
+    src/net/__tests__/botRace.test.ts, added to the existing tests, which stay as they are:
+    "NEONDRIFT-T117 a computer race calls back before each step and says how far the next one is" (with the count: 1 and no call until the
+    release. Then one call per step, before the distance changes, and the share after ticks of 1/144 s. 1 in a pause and after the
+    finish).
+    INVARIANT same-run-kept: the same seed and the same steering give the same run.
+    INVARIANT computer-race-kept: a computer race after the count is the same race as one without it.
+    INVARIANT game-untouched: drawing never changes the game.
+  acceptance:
+    - claim: "In a run the road moves on by an even amount in every picture, at 60, 90 and 144 Hz and in the slow-down after a close pass."
+      proof: "unit test: NEONDRIFT-T117 the drawn road advances by the same amount in every picture"
+    - claim: "The car, the traffic and the pickups are drawn between the last two steps, together with the road."
+      proof: "unit test: NEONDRIFT-T117 the car, the traffic and the pickups are drawn between two steps"
+    - claim: "A new run and a new obstacle show at once where they are."
+      proof: "unit test: NEONDRIFT-T117 a new run and a new obstacle are drawn where they are"
+    - claim: "The picture doesn't move back when a run goes on after a pause."
+      proof: "unit test: NEONDRIFT-T117 nothing moves back after a pause"
+    - claim: "A race against the computer tells the drawing when it steps and how far the next step is."
+      proof: "unit test: NEONDRIFT-T117 a computer race calls back before each step and says how far the next one is"
+    - claim: "The game draws the road from the place between two steps."
+      proof: "grep: road.sync(game.seed, drawn.distance) in src/main.ts"
+    - claim: "The game draws the traffic from the place between two steps."
+      proof: "grep: traffic.sync(drawn.traffic, drawn.distance) in src/main.ts"
+    - claim: "The camera follows the car from the same place."
+      proof: "grep: scene.updateCamera(drawn, realDt) in src/main.ts"
+    - claim: "A computer race uses the same drawing."
+      proof: "grep: stepShare( in src/main.ts"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+    - claim: "invariant:computer-race-kept a computer race after the count is the same race as one without it."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T59 the race after the count is the same as one without it"
+    - claim: "invariant:game-untouched drawing never changes the game."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T117 drawing never changes the game"
+  rationale: |
+    Roadmap goal 1 (decided): "the frame rate holds on a mid-range phone". Many such phones have a 90 or 120 Hz screen, and there the game
+    draws more pictures than the road has steps. The roadmap also asks for "better graphics, look, feel".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the road, the cars and the palms glide. Today they hitch now and then at speed, all the time on a 90 or
+    144 Hz screen, and most of all in the slow-down after a close pass, which is the moment that should look best.
+    Settled by lookup: is this already filed or built? -> no; no shard and no document speaks of drawing between two steps. T38 gave the 2P
+    race its real-time clock, and T27 and the sharpness rule are about how many pixels are drawn.
+    Settled by lookup: does the game really draw only whole steps? -> yes; the solo loop in src/main.ts and tick() in src/net/BotRace.ts
+    keep the rest of the time in an accumulator, and every renderer then reads game.distance and the pools as they are.
+    Settled by lookup: is it big enough to see? -> by the numbers, yes; VEHICLE.maxSpeedCap is 235 units a second, so one step is up to 3.9
+    units, and the car is 4 units long. In the slow-down the 60 steps a second become 27.
+    Settled by lookup: is it "how the car handles", which stays with the owner? -> no; update() gets the same intents and the same steps.
+    Settled by lookup: do recorded runs, the Daily, the ghost or a race result change? -> no; nothing in src/game/ changes and DrawnGame
+    only reads the game (goal 4).
+    Settled by lookup: why not the 2P race? -> its steps wait for the friend's input. While it waits, the accumulator goes on, and the cars
+    would shake between two places. It is drawn as today, and a later task can give it a share of its own.
+    Settled by lookup: does less motion matter here? -> no new effect is added, and shake, streaks and flashes keep their rules (goal 5).
+    Settled by lookup: which existing tests change? -> none; tick() has one more optional argument, and the browser tests read __neonDebug,
+    the page or a still picture, not the place of a car in a moving one.
+    Settled by lookup: does it collide with open work? -> #466 (NEONDRIFT-T115) also edits src/main.ts, in the options of ZenSession. This
+    task edits the frame loop. Neither needs the other.
+    Not settled by lookup: how the hitch looks on a real phone. Nothing was played in this pass. The numbers come from the code.

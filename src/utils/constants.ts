@@ -2858,19 +2858,17 @@ export const JUICE = {
   rumbleThreshold: 0.55,
   rumbleMagnitude: 0.16,
   /**
-   * CAR TRAIL — a light ribbon of the car's recent path that lengthens with
-   * speed and burns brighter/hotter while DRIFTING (a drift leaves a visible
-   * streak). A fixed ring buffer of points (bounded by construction — never
-   * grows, no per-frame allocation); rendered additively so it reads as glow and
-   * sits low behind the car, never over incoming obstacles.
+   * CAR TRAIL — a band of light that lengthens and brightens with speed.
+   * A fixed ring buffer holds the path. The band fades toward its sides and tail
+   * and sits low behind the car.
    */
   trailPoints: 40,
   /** Trail point budget on touch devices (mobile GPU headroom). */
   trailPointsTouch: 20,
   /** Trail height above the road surface. */
   trailY: 0.3,
-  /** Normalised speed below which the trail is invisible (parked/slow = none). */
-  trailSpeedFloor: 0.12,
+  /** Trail opacity at driving speeds up to the base speed cap. */
+  trailCruiseOpacity: 0.25,
   /** Peak trail opacity at top speed. */
   trailMaxOpacity: 0.5,
   /** Per-second ease rate for trail opacity (smooth fade in/out). */

@@ -2,7 +2,8 @@
 import { expect, it, vi } from 'vitest';
 import { createGameState, GameMode, type GameState, pause, Phase, resume, returnToMenu, startRun } from '../../game/GameState';
 import { grantPowerup } from '../../game/Powerups';
-import { cssHex, OBSTACLE_DEFS, ObstacleKind, PowerupKind, ROAD_CUE } from '../../utils/constants';
+import { integrateScore, registerNearMiss } from '../../game/Scoring';
+import { cssHex, CSS_PALETTE, OBSTACLE_DEFS, ObstacleKind, PowerupKind, ROAD_CUE } from '../../utils/constants';
 import { HUD } from '../HUD';
 
 const best = { distance: 0, score: 0 };
@@ -128,6 +129,112 @@ it('NEONDRIFT-T75 a ramp says nothing in a race or in a Daily run', () => {
   for (const [mode, mpRace] of [[GameMode.Classic, true], [GameMode.DailySlalom, false]] as const) {
     const game = startRun(createGameState(42), undefined, undefined, undefined, undefined, mode, undefined, mpRace);
     placeRamp(game);
+    hud.sync(game, best);
+    expect(cue.textContent).toBe('');
+    expect(animate).not.toHaveBeenCalled();
+  }
+});
+
+it('NEONDRIFT-T116 the first close pass says what it earns and the line fades out', () => {
+  const { hud, cue, animate } = setup();
+  const game = startRun(createGameState(42));
+  hud.sync(game, best);
+  expect(cue.textContent).toBe('');
+  expect(animate).not.toHaveBeenCalled();
+
+  registerNearMiss(game.score);
+  hud.sync(game, best);
+  hud.sync(game, best);
+
+  expect(cue.textContent).toBe('CLOSE PASS · MORE POINTS');
+  expect(cue.dataset.cue).toBe('closePass');
+  const swatch = document.createElement('span');
+  swatch.style.color = CSS_PALETTE.cyan;
+  expect(cue.style.color).toBe(swatch.style.color);
+  expect(animate).toHaveBeenCalledOnce();
+  const [frames, options] = animate.mock.calls[0];
+  expect(frames.at(-1)).toEqual({ opacity: 0 });
+  expect(frames.every((frame) => Object.keys(frame).every((key) => key === 'opacity' || key === 'offset'))).toBe(true);
+  expect(options.duration).toBe(ROAD_CUE.showMs);
+
+  animate.mock.results[0].value.playState = 'finished';
+  hud.sync(game, best);
+  expect(animate).toHaveBeenCalledOnce();
+  registerNearMiss(game.score);
+  hud.sync(game, best);
+  expect(animate).toHaveBeenCalledOnce();
+
+  hud.sync(returnToMenu(game), best);
+  startRun(game);
+  registerNearMiss(game.score);
+  hud.sync(game, best);
+  expect(animate).toHaveBeenCalledOnce();
+});
+
+it('NEONDRIFT-T116 a close-pass line cut short by a road warning comes back', () => {
+  const { hud, cue, animate } = setup();
+  const game = startRun(createGameState(42));
+  registerNearMiss(game.score);
+  hud.sync(game, best);
+  expect(cue.dataset.cue).toBe('closePass');
+
+  hud.showRoadCue('heavy');
+  expect(animate.mock.results[0].value.cancel).toHaveBeenCalledOnce();
+  expect(cue.textContent).toBe('HEAVY TRAFFIC AHEAD');
+  hud.sync(game, best);
+  expect(animate).toHaveBeenCalledTimes(2);
+
+  animate.mock.results[1].value.playState = 'finished';
+  hud.sync(game, best);
+  expect(cue.dataset.cue).toBe('closePass');
+  expect(animate).toHaveBeenCalledTimes(3);
+
+  hud.showRoadCue('clear');
+  integrateScore(game.score, game.vehicle.speed, game.score.comboTimer);
+  animate.mock.results[3].value.playState = 'finished';
+  hud.sync(game, best);
+  expect(animate).toHaveBeenCalledTimes(4);
+
+  registerNearMiss(game.score);
+  hud.sync(game, best);
+  expect(cue.dataset.cue).toBe('closePass');
+  expect(animate).toHaveBeenCalledTimes(5);
+
+  hud.sync(pause(game), best);
+  expect(animate.mock.results[4].value.cancel).toHaveBeenCalledOnce();
+  expect(cue.style.display).toBe('none');
+  hud.sync(resume(game), best);
+  expect(cue.dataset.cue).toBe('closePass');
+  expect(animate).toHaveBeenCalledTimes(6);
+});
+
+it('NEONDRIFT-T116 a close pass is told after a ramp and before a pickup', () => {
+  const { hud, cue, animate } = setup();
+  const game = startRun(createGameState(42));
+  placeRamp(game);
+  registerNearMiss(game.score);
+  grantPowerup(game.powerups.effects, PowerupKind.Shield);
+  hud.sync(game, best);
+  expect(cue.dataset.cue).toBe('ramp');
+  expect(animate).toHaveBeenCalledOnce();
+
+  animate.mock.results[0].value.playState = 'finished';
+  hud.sync(game, best);
+  expect(cue.dataset.cue).toBe('closePass');
+  expect(animate).toHaveBeenCalledTimes(2);
+
+  animate.mock.results[1].value.playState = 'finished';
+  hud.sync(game, best);
+  expect(cue.dataset.cue).toBe('pickup');
+  expect(cue.textContent).toBe('SHIELD · SURVIVES ONE HIT');
+  expect(animate).toHaveBeenCalledTimes(3);
+});
+
+it('NEONDRIFT-T116 a close pass says nothing in a race or in a Daily run', () => {
+  for (const [mode, mpRace] of [[GameMode.Classic, true], [GameMode.DailySlalom, false]] as const) {
+    const { hud, cue, animate } = setup();
+    const game = startRun(createGameState(42), undefined, undefined, undefined, undefined, mode, undefined, mpRace);
+    registerNearMiss(game.score);
     hud.sync(game, best);
     expect(cue.textContent).toBe('');
     expect(animate).not.toHaveBeenCalled();

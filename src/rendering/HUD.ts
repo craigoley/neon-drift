@@ -38,6 +38,8 @@ export interface BestDisplay {
   score: number;
 }
 
+type Hint = PowerupKind | 'ramp' | 'closePass';
+
 export class HUD {
   private readonly parent: HTMLElement;
   private readonly stats: HTMLElement;
@@ -56,8 +58,8 @@ export class HUD {
   private readonly toast: HTMLElement;
   private readonly roadCue: HTMLElement;
   private roadCueAnimation?: Animation;
-  private readonly toldHints = new Set<PowerupKind | 'ramp'>();
-  private activeHint?: PowerupKind | 'ramp';
+  private readonly toldHints = new Set<Hint>();
+  private activeHint?: Hint;
   /** Transient near-miss and Daily Slalom callout. */
   private readonly nearMiss: HTMLElement;
   private nearMissAnimation?: Animation;
@@ -182,7 +184,7 @@ export class HUD {
     this.showCue(text, cue === 'clear' ? '' : CSS_PALETTE.accent, cue);
   }
 
-  private showCue(text: string, color: string, cue: 'heavy' | 'clear' | 'gate' | 'pickup' | 'ramp'): void {
+  private showCue(text: string, color: string, cue: 'heavy' | 'clear' | 'gate' | 'pickup' | 'ramp' | 'closePass'): void {
     this.roadCue.textContent = text;
     this.roadCue.style.color = color;
     this.roadCue.dataset.cue = cue;
@@ -249,6 +251,9 @@ export class HUD {
       if (!slalom && !this.toldHints.has('ramp') && rampAhead(game.traffic, game.distance)) {
         this.showCue('RAMP · DRIVE OVER IT', cssHex(OBSTACLE_DEFS[ObstacleKind.Ramp].color), 'ramp');
         this.activeHint = 'ramp';
+      } else if (!slalom && !this.toldHints.has('closePass') && game.score.combo > SCORING.baseCombo) {
+        this.showCue('CLOSE PASS · MORE POINTS', CSS_PALETTE.cyan, 'closePass');
+        this.activeHint = 'closePass';
       } else {
         this.showPickupHint(game.powerups.effects, slalom);
       }

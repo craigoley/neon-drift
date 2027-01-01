@@ -108,6 +108,14 @@ export class Controls {
       },
       { passive: false },
     );
+    // A mouse on a touch laptop. A finger sends no mouse events after its touchstart (that
+    // called preventDefault), so a tap never counts twice. preventDefault keeps focus off the
+    // button, or the next SPACE would press it as well.
+    btn.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      this.intent.deploySlowMo = true;
+    });
     uiParent.appendChild(btn);
     this.slowMoButton = btn;
   }

@@ -40,6 +40,8 @@ import { ZenHint } from './ZenHint';
 import { ZEN_SAFE_AREA, zenEdge, zenInset } from './ZenEdges';
 import { ZenMinimap } from './ZenMinimap';
 import { biomeAt, createZenBiomeState } from './ZenBiome';
+import { playerHands, zenHint } from '../ui/controlHints';
+import { holdWhilePressed } from '../input/holdButton';
 
 /** Read-only Zen state snapshot for the validation sweep (no setters, no behaviour). */
 export interface ZenDebugSnapshot {
@@ -281,9 +283,7 @@ export class ZenSession {
 
     const hint = document.createElement('p');
     hint.style.cssText = 'color:#e9d5ff;opacity:0.7;font-size:13px;';
-    hint.textContent = opts.isTouch
-      ? 'drag to steer · hold GAS to cruise'
-      : '← → / A D to steer · ↑ ↓ to accelerate · Esc to leave';
+    hint.textContent = zenHint(playerHands(opts.isTouch));
     hintBox.appendChild(hint);
 
     // DISCOVERY nudge (FTUE, audit #174): controls alone don't tell a new player there's anything OUT
@@ -766,18 +766,12 @@ export class ZenSession {
     this.renderer.dispose();
   }
 
-  /** A hold-to-act touch button (GAS / BRAKE): held while pressed, released on lift. */
+  /** A hold-to-act button (GAS / BRAKE): held while a finger or the mouse presses it, released on lift. */
   private makeHoldButton(label: string, side: 'left' | 'right', set: (held: boolean) => void): HTMLButtonElement {
     const b = document.createElement('button');
     b.textContent = label;
     b.style.cssText = `${BTN}position:absolute;${zenEdge('bottom', 24)}${zenEdge(side, 14)}padding:16px 22px;font-size:15px;`;
-    const press = (held: boolean) => (e: Event) => {
-      e.preventDefault();
-      set(held);
-    };
-    b.addEventListener('touchstart', press(true), { passive: false });
-    b.addEventListener('touchend', press(false));
-    b.addEventListener('touchcancel', press(false));
+    holdWhilePressed(b, set);
     return b;
   }
 }

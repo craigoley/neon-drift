@@ -1,0 +1,70 @@
+- id: NEONDRIFT-T106
+  title: "The Daily has a rival ghost again on every new day"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule that the ghost store and its design page must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/state/GhostStore.ts
+    - src/state/__tests__/ghoststore.test.ts
+    - RIVAL_GHOST.md
+  design: |
+    With Rival Ghost on in SETTINGS, a player races a see-through copy of their best run. The Daily keeps one such run, and a new run
+    replaces it only with a higher score, also when the old one is from another day. An old run is never raced, because its road is
+    gone. So after one very good day the Daily shows no ghost on any later day until that score is beaten.
+    1. src/state/GhostStore.ts, submit(): a Daily recording whose seed is not the seed of the stored one replaces it, whatever the
+       scores are. With the same seed a Daily recording needs a higher score, as today. A Classic recording always needs a higher
+       score, whatever its seed. Each Classic run has a new road, and the best one is the one to race.
+       Bring the comment at the top of the file and the one over submit() up to date.
+    2. RIVAL_GHOST.md, under "Storage": change the sentence that says a run replaces the stored ghost only when it scores higher.
+       Say that this holds for Classic and within one day, and add "A Daily ghost belongs to its own day", so that the first
+       finished run of a new day replaces it.
+    src/main.ts needs no change. setupRunGhost() already races a stored Daily run only on its own seed.
+    When it leaves: nothing new is drawn. The ghost shows while a run is played and goes with it, as today.
+    NOT IN SCOPE: a ghost for each of the last days, the look of the ghost, GHOST BEATEN! and the lines on WIPEOUT, the switch and its
+    place in SETTINGS, the form of a recording, which day a run over midnight counts for (NEONDRIFT-T105), src/main.ts and anything
+    in src/game/.
+    Add the tests to the existing src/state/__tests__/ghoststore.test.ts, whose other tests stay as they are. Exact titles:
+    "NEONDRIFT-T106 the first Daily run of a new day becomes the ghost" (a score of 9000 on one seed, then 400 on another: submit gives
+    true, get() gives the seed and the score of the second, and a new store on the same storage gives it too),
+    "NEONDRIFT-T106 on the same day only a better Daily run becomes the ghost" (the same seed: a lower and an equal score give false and
+    a higher one true),
+    "NEONDRIFT-T106 a weaker Classic run on another road leaves the ghost alone" (two seeds, the lower score second: false, and the
+    stored run stays).
+    INVARIANT same-day-best-kept: within one day only a better Daily run replaces the ghost.
+    INVARIANT classic-best-kept: a Classic run on any road still has to beat the stored ghost to replace it.
+  acceptance:
+    - claim: "The first finished Daily run of a new day becomes the ghost, also when it scores less than the ghost of an earlier day."
+      proof: "unit test: NEONDRIFT-T106 the first Daily run of a new day becomes the ghost"
+    - claim: "The design page says that a Daily ghost belongs to its own day."
+      proof: "grep: A Daily ghost belongs to its own day in RIVAL_GHOST.md"
+    - claim: "invariant:same-day-best-kept within one day only a better Daily run replaces the ghost."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T106 on the same day only a better Daily run becomes the ghost"
+    - claim: "invariant:classic-best-kept a Classic run on any road still has to beat the stored ghost to replace it."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T106 a weaker Classic run on another road leaves the ghost alone"
+  rationale: |
+    Roadmap goal 4 (decided): "The same seed gives the same run. The daily course, the rival ghost and the two-player race depend on
+    it." The game rightly skips a ghost from another day's road, but it also keeps that ghost in the only place today's could go.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with Rival Ghost on, the second Daily run of any day has a rival on the road again, their own run from a
+    few minutes before. Today the rival is missing on most days after a good one, and nothing says why.
+    Settled by lookup: is this already filed or built? -> no; the shards that name the ghost keep it as it is or leave it out of scope.
+    Settled by lookup: does it really stay away? -> yes; submit() in src/state/GhostStore.ts compares only the scores, and
+    setupRunGhost() in src/main.ts races no Daily recording whose seed is not today's.
+    Settled by lookup: is it meant that way? -> no; RIVAL_GHOST.md promises "Beat your earlier run on today's daily" and only says that
+    a ghost of another day is skipped.
+    Settled by lookup: is anything lost? -> only a recording that can't be raced again, because each date has its own seed. The scores
+    of earlier days are in the Daily's own store, which this task doesn't touch.
+    Settled by lookup: does it touch scoring, credits or the validity of recorded runs? -> no; a recording keeps its form and its
+    checks, and nothing in src/game/ changes.
+    Settled by lookup: which existing tests change? -> none; the tests of GhostStore that compare scores use Classic runs, and the one
+    Daily run there goes into an empty place.
+    Settled by lookup: does it collide with open work? -> no; it shares no file with #448 (T98) or with NEONDRIFT-T105.
+    Not settled by lookup: how many players have Rival Ghost on. It is off until the player turns it on.

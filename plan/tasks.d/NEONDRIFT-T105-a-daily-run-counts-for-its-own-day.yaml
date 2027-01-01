@@ -1,0 +1,104 @@
+- id: NEONDRIFT-T105
+  title: "A Daily run that ends after midnight counts for the day it started"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one day that the store, src/main.ts and WIPEOUT must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/state/DailyStore.ts
+    - src/main.ts
+    - src/ui/Shell.ts
+    - src/state/__tests__/daily_store.test.ts
+    - src/ui/__tests__/daily_streak.test.ts
+    - e2e/flows.spec.ts
+  design: |
+    Each day has its own Daily road. The road is chosen when the run starts, but the result is saved under the day on which the run
+    ends. A player who pauses a Daily run in the evening and resumes it the next morning drives yesterday's road, and the score is
+    saved as today's. Today then counts as played, and its best score comes from another road.
+    1. src/state/DailyStore.ts:
+       a. submitDaily() gets a last parameter `endKey: number = dateKey`, the day on which the run ended. dateKey is the day on which
+          it started, and the entry, the run count and the saved streak use dateKey alone, as today.
+       b. DailyResult gets `dayOver?: boolean`, true when endKey is not dateKey. submitDaily() always sets it. Bring the doc comments
+          up to date, also the one at the top that says the caller passes today's key.
+    2. src/main.ts:
+       a. Beside `let dailyBest = 0;` add `let dailyKey = 0; // the day whose Daily road this run drives`.
+       b. onPlayDaily sets `dailyKey = dailyDateKey(today);` and reads dailyBest with it.
+       c. On the crash: `daily.submitDaily(dailyKey, game.slalomScore.score, game.distance, carIdNow, currentDailyDateKey())`.
+    3. src/ui/Shell.ts, for a Daily result with dayOver:
+       a. renderPlacement(): `target = streakLine(this.opts.daily?.streak?.() ?? 0, false)`. That is the streak that stands now, and the
+          words say "play today", because the new day has not been played. Without dayOver the line stays as it is.
+       b. showCrash(): the label before the best score is "that day" in place of "today".
+    PLAY AGAIN starts the road of the new day, as it does now.
+    When it leaves: the words belong to WIPEOUT and go with it. The next result writes its own. Nothing is drawn during a run.
+    NOT IN SCOPE: ending or warning about a run at midnight, the number beside the stats bar after midnight, what a day or a streak
+    pays, a game that is open in two tabs, the rival ghost (NEONDRIFT-T106), buildStart() and the imports of src/ui/Shell.ts (#448
+    edits them), and anything in src/game/.
+    src/state/__tests__/daily_store.test.ts, added to the existing tests, exact titles:
+    "NEONDRIFT-T105 a run that ends after midnight is saved under the day it started" (submitDaily with 20261231 and the end
+    20270101: the entry is there for 20261231 and null for 20270101, and dayOver is true. A run without an end day and one with the
+    same end day give dayOver false),
+    "NEONDRIFT-T105 the new day can still be played first and adds to the streak" (after that run, submitDaily for 20270101 gives
+    firstOfDay true, runs 1 and a streak of 2).
+    src/ui/__tests__/daily_streak.test.ts, in its makeShell with a date that the test can move on, exact title:
+    "NEONDRIFT-T105 WIPEOUT after midnight says to play today" (the target line reads "Play today to make it 2 days in a row" and the
+    best line starts with "that day". Two days later the target line is hidden. The next Daily result of the same day says
+    "tomorrow" and "today" again).
+    e2e/flows.spec.ts, "NEONDRIFT-T105 a Daily run over midnight leaves the new day unplayed": before boot call
+    page.clock.setFixedTime for 23:59 on one day, in the page's own time zone. Start the Daily, and set the clock to 00:01 on the next
+    day. A straight run ends by itself after about 12 seconds. WIPEOUT says "Play today". MENU, then DAILY: "TODAY: not played yet",
+    and one row in LAST 7 DAYS with the first date. Only the date may stand still. If the run stands still too, replace Date in an init
+    script instead.
+    INVARIANT same-day-words-kept: after a run that ends on its own day WIPEOUT still says what tomorrow adds.
+    INVARIANT streak-count-kept: the streak still grows on days in a row and starts again after a gap.
+    INVARIANT daily-new-best-kept: NEW BEST! in a Daily run is still measured against the best of the day it started.
+  acceptance:
+    - claim: "A Daily run that ends after midnight is saved under the day on which it started."
+      proof: "unit test: NEONDRIFT-T105 a run that ends after midnight is saved under the day it started"
+    - claim: "The first run on the new day's road is that day's first run and adds to the streak."
+      proof: "unit test: NEONDRIFT-T105 the new day can still be played first and adds to the streak"
+    - claim: "WIPEOUT after midnight says to play today and calls the best score that day's."
+      proof: "unit test: NEONDRIFT-T105 WIPEOUT after midnight says to play today"
+    - claim: "The game saves a Daily run with the day whose road it drove."
+      proof: "grep: submitDaily(dailyKey, in src/main.ts"
+    - claim: "The game notes that day when the run starts."
+      proof: "grep: dailyKey = dailyDateKey(today) in src/main.ts"
+    - claim: "A browser test drives a Daily run over midnight and finds the new day unplayed."
+      proof: "grep: NEONDRIFT-T105 a Daily run over midnight leaves the new day unplayed in e2e/flows.spec.ts"
+    - claim: "invariant:same-day-words-kept after a run that ends on its own day WIPEOUT still says what tomorrow adds."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T72 WIPEOUT after a Daily run shows the streak and what tomorrow adds"
+    - claim: "invariant:streak-count-kept the streak still grows on days in a row and starts again after a gap."
+      kind: guard
+      proof: "unit test: the streak grows on consecutive days and resets after a gap"
+    - claim: "invariant:daily-new-best-kept NEW BEST! in a Daily run is still measured against the best of the day it started."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T32 a Daily run is measured against today's Daily best"
+  rationale: |
+    Roadmap goal 4 (decided): "The same seed gives the same run. The daily course, the rival ghost and the two-player race depend on
+    it." A day's best score only means something when every run behind it drove that day's road.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they pause a Daily run at night and finish it in the morning. The score goes to yesterday, and the DAILY
+    screen still says "not played yet" for today. Today the new day is used up by a road that isn't its own, and the best to chase
+    all day comes from the wrong road.
+    Settled by lookup: is this already filed or built? -> no; T72 and T99 touch the Daily's days, and T99 lists "a Daily run that goes
+    on past midnight" as not in scope. No other shard names it.
+    Settled by lookup: does it really happen? -> yes; onPlayDaily in src/main.ts takes the seed from the date at the start, and the
+    crash block calls submitDaily(currentDailyDateKey(), ...), which reads the date again.
+    Settled by lookup: can a run stay open that long? -> yes; the game pauses by itself when the page goes into the background, and a
+    paused run has no time limit.
+    Settled by lookup: why does WIPEOUT need a change? -> renderPlacement() in src/ui/Shell.ts always says "play tomorrow". Once the run
+    counts for yesterday, that would tell the player to skip today and lose the streak.
+    Settled by lookup: does it touch scoring, prices or the form of what is saved? -> no; points, credits for a day and the saved
+    fields stay. A run is filed under the day it belongs to, and each day still pays once.
+    Settled by lookup: which existing tests change? -> none; the new parameter has a default, dayOver is optional, and no test compares
+    a whole DailyResult. The fixture wipeout-daily in src/main.ts has no dayOver and reads as before.
+    Settled by lookup: is an earlier goal open? -> goal 1 has NEONDRIFT-T98 (#448). Goals 2 and 3 showed no gap in this pass.
+    Settled by lookup: does it collide with open work? -> #448 also edits src/ui/Shell.ts, in buildStart() and the imports. This task
+    edits showCrash() and renderPlacement(), and needs nothing from it. It shares no file with NEONDRIFT-T106.
+    Not settled by lookup: how often players do this. The game sends nothing from the device. Playwright's page could not be read in
+    this pass. The planner recalls that setFixedTime holds the date and lets timers run.

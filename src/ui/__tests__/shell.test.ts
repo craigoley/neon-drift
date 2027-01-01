@@ -9,7 +9,7 @@ import { DailyStore } from '../../state/DailyStore';
 import { SettingsStore } from '../../state/Settings';
 import { LeaderboardStore } from '../../state/Leaderboard';
 import type { AudioEngine } from '../../audio/AudioEngine';
-import { SLALOM, UI } from '../../utils/constants';
+import { CARS, SLALOM, UI } from '../../utils/constants';
 
 interface Spy {
   shell: Shell;
@@ -337,6 +337,53 @@ describe('Shell — locked cars cannot be selected', () => {
     expect(lockText).toContain('Drive 2,500m total');
     expect(lockText).toContain('0/2500');
     expect((parent.querySelector('.shell-carpicker') as HTMLElement).classList.contains('locked')).toBe(true);
+  });
+
+  it('NEONDRIFT-T110 CARS opens on the chosen car and knows what was bought', () => {
+    const parent = document.createElement('div');
+    const audio = { setEnabled() {}, setMuted() {} } as unknown as AudioEngine;
+    const settings = new SettingsStore(null);
+    const onCarPickerEnter = vi.fn();
+    const unlocked = new Set(['pulse']);
+    const shell = new Shell(parent, settings, new LeaderboardStore(null), audio, {
+      isTouch: false,
+      shareUrl: 'https://neon.example/',
+      onPlay: () => {},
+      onPause: () => {},
+      onResume: () => {},
+      onMenu: () => {},
+      applyCar: () => {},
+      onCarPickerEnter,
+      onCarPickerCar: () => {},
+      onCarPickerExit: () => {},
+      carLock: (id) => unlocked.has(id) ? null : { label: 'Hit an ×10 combo', have: 0, need: 10 },
+    });
+    shell.showStart();
+
+    const open = parent.querySelector<HTMLButtonElement>('.shell-cars')!;
+    const picker = parent.querySelector('.shell-carpicker')!;
+    const name = picker.querySelector('.shell-car-name')!;
+    const lock = picker.querySelector('.shell-car-lock')!;
+    const next = picker.querySelector<HTMLButtonElement>('.shell-next')!;
+    const browseToNova = () => {
+      const novaIndex = CARS.findIndex((car) => car.id === 'nova');
+      for (let i = 0; i < novaIndex; i++) next.click();
+    };
+
+    open.click();
+    browseToNova();
+    expect(name.textContent).toBe('Nova');
+    expect(lock.textContent).toContain('Hit an ×10 combo');
+    picker.querySelector<HTMLButtonElement>('.shell-close')!.click();
+    unlocked.add('nova');
+
+    open.click();
+    expect(name.textContent).toBe('Pulse');
+    expect(onCarPickerEnter).toHaveBeenLastCalledWith(picker.querySelector('.shell-car-canvas'), 'pulse');
+    browseToNova();
+    expect(name.textContent).toBe('Nova');
+    expect(lock.textContent).toBe('');
+    expect(settings.get('selectedCarId')).toBe('nova');
   });
 });
 

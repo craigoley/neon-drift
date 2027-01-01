@@ -616,7 +616,10 @@ const shell = new Shell(app, settings, leaderboard, audio, {
       else if (slot === 'glow') storePreview?.setGlow(color);
     },
   },
-  applyCar: (carId) => vehicle.applyCar(carById(carId)),
+  applyCar: (carId) => {
+    vehicle.applyCar(carById(carId));
+    storePreview?.setCar(carById(carId));
+  },
   // 3D car-picker preview (own light renderer; created on enter, disposed on
   // exit — never runs behind the game).
   onCarPickerEnter: (container, carId) => {

@@ -299,10 +299,7 @@ export class Shell {
     this.leaderboard = leaderboard;
     this.audio = audio;
     this.opts = opts;
-    this.carIndex = Math.max(
-      0,
-      CARS.findIndex((c) => c.id === settings.get('selectedCarId')),
-    );
+    this.carIndex = this.selectedCarIndex();
 
     this.root = document.createElement('div');
     this.root.className = 'shell';
@@ -598,6 +595,8 @@ export class Shell {
     // Spin up / tear down the 3D car preview with the picker (the rendering
     // layer owns the mesh; it must never run behind the game).
     if (screen === 'carpicker' && prev !== 'carpicker') {
+      this.carIndex = this.selectedCarIndex();
+      this.renderCar();
       this.opts.onCarPickerEnter(this.carCanvasEl, CARS[this.carIndex].id);
     } else if (prev === 'carpicker' && screen !== 'carpicker') {
       this.opts.onCarPickerExit();
@@ -973,17 +972,22 @@ export class Shell {
     );
   }
 
+  private selectedCarIndex(): number {
+    const selectedCarId = this.settings.get('selectedCarId');
+    return Math.max(0, CARS.findIndex((car) => car.id === selectedCarId));
+  }
+
+  private selectCar(carId: string): void {
+    if (this.opts.carLock?.(carId)) return;
+    this.settings.set('selectedCarId', carId);
+    this.opts.applyCar(carId);
+  }
+
   private cycleCar(dir: number): void {
     this.carIndex = (this.carIndex + dir + CARS.length) % CARS.length;
-    const car = CARS[this.carIndex];
-    // Always preview the browsed car (so the player can see what they're working
-    // toward), but only SELECT it — persist + apply the cosmetic behind the menu
-    // — when it's unlocked. A locked car can't become the chosen car.
-    if (!this.opts.carLock?.(car.id)) {
-      this.settings.set('selectedCarId', car.id);
-      this.opts.applyCar(car.id);
-    }
-    this.opts.onCarPickerCar(car.id); // update the 3D preview either way
+    const carId = CARS[this.carIndex].id;
+    this.selectCar(carId);
+    this.opts.onCarPickerCar(carId); // preview locked cars too
     this.renderCar();
   }
 
@@ -1082,12 +1086,13 @@ export class Shell {
     s.querySelector('.shell-back-store')!.addEventListener('click', () => this.showStart());
     s.querySelector('.shell-close-store')!.addEventListener('click', () => this.showStart());
     this.wireScrollCue(s);
-    // Delegated buy/equip: the row button carries data-action / data-id / data-slot.
+    // Store row buttons share a delegated click listener.
     const onClick = (e: Event) => {
       const btn = (e.target as HTMLElement).closest('button[data-action]') as HTMLButtonElement | null;
       if (!btn || btn.disabled || !this.opts.store) return;
       const id = btn.dataset.id ?? '';
       if (btn.dataset.action === 'buy-car') this.opts.store.buyCar(id);
+      else if (btn.dataset.action === 'drive-car') this.selectCar(id);
       else if (btn.dataset.action === 'buy-cosmetic') this.opts.store.buyCosmetic(id);
       else if (btn.dataset.action === 'equip') this.opts.store.equip(btn.dataset.slot ?? '', id);
       this.renderStore(); // reflect the new balance / owned / equipped state
@@ -1122,12 +1127,18 @@ export class Shell {
     const bal = Math.round(store.balance());
     this.storeBalanceEl.textContent = `★ ${bal} ${creditWord(bal)}`;
 
+    const selectedCarId = this.settings.get('selectedCarId');
     this.storeCarsEl.innerHTML = store
       .cars()
       .map((c) => {
-        const right = c.owned
-          ? `<span class="shell-store-owned">OWNED</span>`
-          : `<button class="shell-btn shell-store-buy" type="button" data-action="buy-car" data-id="${c.id}"${c.affordable ? '' : ' disabled'}>${c.affordable ? '' : '🔒 '}${c.price} ★</button>`;
+        let right: string;
+        if (!c.owned) {
+          right = `<button class="shell-btn shell-store-buy" type="button" data-action="buy-car" data-id="${c.id}"${c.affordable ? '' : ' disabled'}>${c.affordable ? '' : '🔒 '}${c.price} ★</button>`;
+        } else if (c.id === selectedCarId) {
+          right = `<span class="shell-store-owned">DRIVING</span>`;
+        } else {
+          right = `<button class="shell-btn shell-store-equip" type="button" data-action="drive-car" data-id="${c.id}">DRIVE</button>`;
+        }
         return `<div class="shell-store-row"><span class="shell-store-name">${c.name}</span>${right}</div>`;
       })
       .join('');

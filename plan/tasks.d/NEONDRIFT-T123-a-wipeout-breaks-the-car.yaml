@@ -1,0 +1,95 @@
+- id: NEONDRIFT-T123
+  title: "In a wipeout the car breaks into pieces in its own colors"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the pieces, the tuning table and the car that the main loop hides must show one and the same crash (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/CrashShards.ts
+    - src/utils/constants.ts
+    - src/main.ts
+    - src/rendering/__tests__/crash_pieces.test.ts
+  design: |
+    Since NEONDRIFT-T55 the player sees the road for half a second before WIPEOUT. What they see is 36 small magenta squares that come out of one
+    point and fall through the road, and in the middle of them their car, whole and standing still. It looks as if the car had only stopped.
+    1. src/rendering/CrashShards.ts: draw pieces of the car instead of points.
+       a. One THREE.InstancedMesh of JUICE.shardCount flat triangles, made once, with a MeshBasicMaterial (DoubleSide, transparent, no fog, no
+          depthWrite) and a color for each piece. The colors are set once in the constructor too, so that the shader doesn't change at a crash.
+       b. `burst(x: number, colors: readonly number[], lessMotion: boolean): void`. Each piece starts at a random place inside the box of the car
+          (CAR_VIS.width, height and length around x, on the road, at z 0), takes the colors in turn, and flies off with the velocities of today.
+       c. update() moves the pieces with the gravity and the drag of today and turns each around an axis of its own. A piece that reaches the
+          road stays on it. It never goes below. All of them fade over JUICE.shardLifetime and are then invisible, as today.
+       d. With less motion the pieces don't turn and fly with JUICE.shardLessMotion of the speed, so they sink apart close to where the car was.
+       Nothing is allocated per frame. The random numbers are for the picture only, as now.
+    2. src/utils/constants.ts, in JUICE: `shardSize` becomes the edge of a piece in world units (0.9). New are `shardSpin` (most turns a second in
+       radians, 9) and `shardLessMotion` (0.25). `shardBurstY` goes, since the pieces start inside the car. Nothing else reads it.
+    3. src/main.ts:
+       a. In the crash block of frame(), where shards.burst() is called: take the car by carById(settings.get('selectedCarId')) and its glow as onZen
+          does, with the bought glow first. `const pieces = [car.cosmetic.body, glow, car.cosmetic.accent];` and then
+          `shards.burst(game.vehicle.lateral, pieces, scene.lessMotion.matches);`.
+       b. Right before shards.update(realDt): `vehicle.setVisible(game.phase !== Phase.Crashed);`. The light under the car goes with it.
+    When it leaves: the pieces are gone after 0.9 seconds, behind WIPEOUT. The car is back with the first picture of the next run or of the menu,
+    because neither is Phase.Crashed. Esc or PLAY AGAIN in the middle of it works as today, and a new crash starts the pieces again.
+    The fatal miss of a Daily is the same crash and looks the same. A miss that only costs a life and a crash in a race leave the car whole, because
+    the drive goes on.
+    NOT IN SCOPE: the flash, the shake and the sound, the time until WIPEOUT, the screen itself, a slow-motion replay, the thing that was hit
+    (it stays whole), a crash in a race, Zen, VehicleRenderer.ts, CarMesh.ts and anything in src/game/ or src/ui/.
+    src/rendering/__tests__/crash_pieces.test.ts, new (a THREE.Scene needs no browser), exact titles:
+    "NEONDRIFT-T123 the car breaks into pieces in its own colors" (for every car in CARS, and once with a glow of COSMETICS in place of its own: after
+    burst() the mesh is visible, the colors of the pieces are the three that were given and each of them occurs, and every piece
+    starts inside the box of the car around x. After 0.2 seconds they span more width and more length than that box),
+    "NEONDRIFT-T123 the pieces land on the road and are gone when their time is over" (steps of 1/60: no piece is ever below the road, the opacity only
+    falls, and after JUICE.shardLifetime the mesh is invisible. A second burst() at another x starts inside the box there, at full opacity),
+    "NEONDRIFT-T123 with less motion the pieces do not turn and stay close" (the rotation of each piece stays the same, and with the same stubbed
+    Math.random the farthest piece gets less than half as far sideways as without the setting. The colors are the same).
+    INVARIANT race-crash-kept: a crash in a race doesn't end the drive.
+    INVARIANT wipeout-time-kept: WIPEOUT comes as long after the crash as today.
+    INVARIANT same-run-kept: the same seed and the same steering give the same run.
+  acceptance:
+    - claim: "A wipeout throws out pieces that start where the car was and have the car's own colors, also with a bought glow."
+      proof: "unit test: NEONDRIFT-T123 the car breaks into pieces in its own colors"
+    - claim: "The pieces land on the road, fade, and are gone in time for the next run."
+      proof: "unit test: NEONDRIFT-T123 the pieces land on the road and are gone when their time is over"
+    - claim: "Players who ask for less motion see the car come apart calmly, without tumbling pieces."
+      proof: "unit test: NEONDRIFT-T123 with less motion the pieces do not turn and stay close"
+    - claim: "The game throws the pieces at the crash and tells them about the setting for less motion."
+      proof: "grep: shards.burst(game.vehicle.lateral, pieces, scene.lessMotion.matches) in src/main.ts"
+    - claim: "The whole car is gone while the wipeout lasts, and is drawn again in every other phase."
+      proof: "grep: vehicle.setVisible(game.phase !== Phase.Crashed) in src/main.ts"
+    - claim: "invariant:race-crash-kept a crash in a race doesn't end the drive."
+      kind: guard
+      proof: "unit test: a scripted run through crashes replays to a byte-identical state"
+    - claim: "invariant:wipeout-time-kept WIPEOUT comes as long after the crash as today."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T55 the wait before WIPEOUT is one value that the screen hands to the stylesheet"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+  rationale: |
+    Roadmap goal 8 (decided): "a wipeout" has its "own look and sound, and a rare one feels bigger than a common one". Every Classic and Daily run
+    ends with this picture. This pass found no gap in goals 1 to 7.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the car hits something and comes apart. Pieces in its colors tumble over the road, and then WIPEOUT comes. Today
+    the car stands there without a scratch.
+    Settled by lookup: is this already filed or built? -> no; T55 opened the half second in which the crash is seen and lists "a change of the car or
+    the sparks" as not in scope. No other shard is about them.
+    Settled by lookup: does the car really stay whole? -> yes; main.ts calls vehicle.sync() in every phase and hides only the ghost and the rival.
+    Settled by lookup: are the sparks really squares from one point? -> yes; CrashShards.ts makes THREE.Points with a PointsMaterial without a
+    picture, puts all of them on one place, colors them PALETTE.magenta, and has no floor. The trail of T120 is a band and not points.
+    Settled by lookup: does a race crash open this? -> no; with mpRace the game slows the car and never enters Phase.Crashed (src/game/GameState.ts),
+    so the player's car is never hidden there.
+    Settled by lookup: what does less motion ask for? -> goal 5: "a new effect must follow the same setting", and goal 8: these players "still see
+    everything that happened". The sparks of today don't read the setting.
+    Settled by lookup: does it touch the rule about colors? -> no; the pieces belong to the player's car and have its colors.
+    Settled by lookup: does a recorded run, a score or a saved result change? -> no; all of it is drawing, after the run has ended (goal 4).
+    Settled by lookup: which existing tests change? -> none; no test imports CrashShards or reads the shard values of JUICE. crash.spec.ts reads the
+    screen and __neonDebug. The saved picture of WIPEOUT hides the canvas.
+    Settled by lookup: does it collide with open work? -> #474 (NEONDRIFT-T121) also edits src/main.ts, after drawn.draw() and at
+    scenery.update(). This task edits the crash block above and the line before shards.update() below. NEONDRIFT-T122 edits TRAFFIC_VIS in
+    src/utils/constants.ts, and this one JUICE. None needs another.
+    Not settled by lookup: whether 36 pieces of 0.9 units look right on a phone. Nothing was played in this pass. They are two numbers to change.

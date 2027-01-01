@@ -1504,6 +1504,7 @@ export class Shell {
         this.replay();
         break;
       case 'carpicker':
+        if (e.key === 'Enter' && this.buttonFocusedIn(this.carScreen)) return;
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
           this.cycleCar(-1);
@@ -1516,6 +1517,7 @@ export class Shell {
         }
         break;
       case 'missions':
+        if (e.key === 'Enter' && this.buttonFocusedIn(this.missionsScreen)) return;
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
           this.cycleStartBiome(-1);
@@ -1546,7 +1548,7 @@ export class Shell {
         }
         break;
       case 'daily':
-        // Esc closes; Enter launches today's challenge (the screen's primary action).
+        if (e.key === 'Enter' && this.buttonFocusedIn(this.dailyScreen)) return;
         if (e.key === 'Escape') {
           e.preventDefault();
           this.showStart();
@@ -1565,6 +1567,12 @@ export class Shell {
     const el = document.activeElement;
     if (!(el instanceof HTMLButtonElement)) return false;
     return !el.classList.contains('shell-play') && !el.classList.contains('shell-play-again');
+  }
+
+  private buttonFocusedIn(screen: HTMLElement): boolean {
+    // Focus can linger on the hidden menu tile that opened this screen.
+    const el = document.activeElement;
+    return el instanceof HTMLButtonElement && screen.contains(el);
   }
 }
 

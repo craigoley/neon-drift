@@ -4,10 +4,10 @@ import type { AudioEngine } from '../../audio/AudioEngine';
 import { LeaderboardStore } from '../../state/Leaderboard';
 import { SettingsStore } from '../../state/Settings';
 import { UI } from '../../utils/constants';
-import { Shell } from '../Shell';
+import { Shell, type ShellOptions } from '../Shell';
 import { startsRun } from '../startKey';
 
-function makeShell() {
+function makeShell(options?: Pick<ShellOptions, 'onPlayDaily' | 'daily' | 'missions'>) {
   const parent = document.createElement('div');
   document.body.appendChild(parent);
   const audio = { setEnabled() {}, setMuted() {} } as unknown as AudioEngine;
@@ -24,6 +24,7 @@ function makeShell() {
     onCarPickerEnter: () => {},
     onCarPickerCar: () => {},
     onCarPickerExit: () => {},
+    ...options,
   });
   const keydownListener = addListener.mock.calls.find(([type]) => type === 'keydown')?.[1];
   addListener.mockRestore();
@@ -34,6 +35,30 @@ function makeShell() {
   });
   return { shell, parent, onPlay };
 }
+
+function makeMenuShell() {
+  const onPlayDaily = vi.fn();
+  const fixture = makeShell({
+    onPlayDaily,
+    daily: { today: () => null, history: () => [] },
+    missions: {
+      active: () => [],
+      rank: () => ({ name: 'Cruiser', completed: 3, nextName: 'Time Bender', toNext: 3, nextUnlock: null }),
+      startBiomes: () => [
+        { index: 0, name: 'Neon', unlocked: true, requirement: null, selected: true },
+        { index: 1, name: 'Midnight', unlocked: true, requirement: null, selected: false },
+      ],
+      selectStartBiome: () => {},
+    },
+  });
+  return { ...fixture, onPlayDaily };
+}
+
+const menus = [
+  { open: '.shell-cars', screen: '.shell-carpicker', button: '.shell-next' },
+  { open: '.shell-missions-open', screen: '.shell-missions', button: '.shell-sb-next' },
+  { open: '.shell-daily-open', screen: '.shell-daily', button: '.shell-close-daily' },
+];
 
 function keydown(init: KeyboardEventInit): KeyboardEvent {
   return new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
@@ -107,4 +132,77 @@ it('NEONDRIFT-T89 Enter on a focused menu button starts no run', () => {
 
   expect(onPlay).not.toHaveBeenCalled();
   expect(event.defaultPrevented).toBe(false);
+});
+
+it('NEONDRIFT-T109 Enter on a focused button of DAILY, CARS or MISSIONS is left to that button', () => {
+  const { shell, parent, onPlay, onPlayDaily } = makeMenuShell();
+  for (const menu of menus) {
+    shell.showStart();
+    parent.querySelector<HTMLButtonElement>(menu.open)!.click();
+    const screen = parent.querySelector<HTMLElement>(menu.screen)!;
+    const button = screen.querySelector<HTMLButtonElement>(menu.button)!;
+    button.focus();
+    expect(document.activeElement).toBe(button);
+
+    const event = keydown({ key: 'Enter' });
+    button.dispatchEvent(event);
+
+    expect(event.defaultPrevented, menu.screen).toBe(false);
+    expect(screen.style.display, menu.screen).toBe('flex');
+  }
+  expect(onPlay).not.toHaveBeenCalled();
+  expect(onPlayDaily).not.toHaveBeenCalled();
+});
+
+it('NEONDRIFT-T109 Enter with no focused button still starts the Daily and closes CARS and MISSIONS', () => {
+  const { shell, parent, onPlay, onPlayDaily } = makeMenuShell();
+  const start = parent.querySelector<HTMLElement>('.shell-start')!;
+  for (const focusOpener of [false, true]) {
+    for (const menu of menus) {
+      shell.showStart();
+      const opener = start.querySelector<HTMLButtonElement>(menu.open)!;
+      if (focusOpener) opener.focus();
+      opener.click();
+      const target = focusOpener ? opener : document.body;
+      expect(document.activeElement).toBe(target);
+      expect(start.style.display).toBe('none');
+
+      const event = keydown({ key: 'Enter' });
+      target.dispatchEvent(event);
+
+      expect(event.defaultPrevented, menu.screen).toBe(true);
+      expect(parent.querySelector<HTMLElement>(menu.screen)!.style.display).toBe('none');
+      if (menu.screen === '.shell-daily') {
+        expect(onPlayDaily).toHaveBeenCalledTimes(1);
+        expect(document.body.classList.contains('playing')).toBe(true);
+        onPlayDaily.mockClear();
+      } else {
+        expect(onPlayDaily).not.toHaveBeenCalled();
+        expect(start.style.display).toBe('flex');
+      }
+      opener.blur();
+    }
+  }
+  expect(onPlay).not.toHaveBeenCalled();
+});
+
+it('NEONDRIFT-T109 Esc still closes the screen from a focused button', () => {
+  const { shell, parent, onPlay, onPlayDaily } = makeMenuShell();
+  for (const menu of menus) {
+    shell.showStart();
+    parent.querySelector<HTMLButtonElement>(menu.open)!.click();
+    const screen = parent.querySelector<HTMLElement>(menu.screen)!;
+    const button = screen.querySelector<HTMLButtonElement>(menu.button)!;
+    button.focus();
+    expect(document.activeElement).toBe(button);
+
+    const event = keydown({ key: 'Escape' });
+    button.dispatchEvent(event);
+
+    expect(event.defaultPrevented, menu.screen).toBe(true);
+    expect(screen.style.display, menu.screen).toBe('none');
+    expect(parent.querySelector<HTMLElement>('.shell-start')!.style.display).toBe('flex');
+  }
+  expect(onPlay).not.toHaveBeenCalled();
+  expect(onPlayDaily).not.toHaveBeenCalled();
 });

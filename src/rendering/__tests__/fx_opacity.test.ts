@@ -1,9 +1,10 @@
-import { InstancedMesh, Mesh, MeshBasicMaterial, Scene, type BufferGeometry } from 'three';
+import { InstancedMesh, LineSegments, Mesh, MeshBasicMaterial, Scene, type BufferGeometry, type LineBasicMaterial } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPowerupState } from '../../game/Powerups';
 import { JUICE, POWERUP_VIS, POWERUPS, SLALOM_FX } from '../../utils/constants';
 import { fxOpacity } from '../fxOpacity';
 import { PowerupRenderer } from '../PowerupRenderer';
+import { SpeedLines } from '../SpeedLines';
 
 const crashDuration = JUICE.freezeFrame * JUICE.crashFlashMultiplier;
 const edgePeaks = [...JUICE.nearMissEdge, SLALOM_FX.gatePulseMin, SLALOM_FX.gatePulseMax, SLALOM_FX.milestonePulse];
@@ -120,5 +121,70 @@ describe('shield ring opacity', () => {
       const elapsed = (frame + 1) * frameTime;
       expect(ring.material.opacity).toBeCloseTo(peak * (0.5 + 0.5 * Math.abs(Math.sin(elapsed * rate))), 12);
     }
+  });
+});
+
+describe('race speed lines', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const frameTime = 1 / 60;
+
+  function createSpeedLines(lessMotion: boolean) {
+    const preference = { matches: lessMotion };
+    const matchMedia = vi.fn(() => preference);
+    vi.stubGlobal('window', { matchMedia });
+    const scene = new Scene();
+    const speedLines = new SpeedLines(scene);
+    const lines = scene.children.find(
+      (child): child is LineSegments<BufferGeometry, LineBasicMaterial> => child instanceof LineSegments,
+    );
+    if (!lines) throw new Error('Speed lines missing from the scene');
+    return { preference, matchMedia, speedLines, lines };
+  }
+
+  it('NEONDRIFT-T111 with less motion no streak rushes past the car', () => {
+    const { preference, matchMedia, speedLines, lines } = createSpeedLines(true);
+    speedLines.burst();
+    for (let frame = 0; frame < 60; frame++) {
+      speedLines.update(0, 0, 0, 1, frameTime);
+      expect(lines.visible).toBe(false);
+    }
+
+    preference.matches = false;
+    speedLines.update(0, 0, 0, 1, frameTime);
+    expect(lines.visible).toBe(true);
+    expect(lines.material.opacity).toBeCloseTo(JUICE.speedLineOpacityRate * frameTime);
+
+    speedLines.burst();
+    preference.matches = true;
+    speedLines.update(0, 0, 0, 1, frameTime);
+    expect(lines.visible).toBe(false);
+
+    preference.matches = false;
+    speedLines.update(0, 0, 0, 0, frameTime);
+    expect(lines.material.opacity).toBe(0);
+    expect(matchMedia).toHaveBeenCalledExactlyOnceWith('(prefers-reduced-motion: reduce)');
+  });
+
+  it('NEONDRIFT-T111 without the setting the streaks are as before', () => {
+    const { speedLines, lines } = createSpeedLines(false);
+    const burstFadePerFrame = JUICE.speedLineBurstFade * frameTime;
+    speedLines.burst();
+    const fadeFrames = Math.ceil(JUICE.speedLineBurst / burstFadePerFrame);
+    for (let frame = 1; frame <= fadeFrames; frame++) {
+      speedLines.update(0, 0, 0, 0, frameTime);
+      expect(lines.visible).toBe(true);
+      expect(lines.material.opacity).toBeCloseTo(Math.max(0, JUICE.speedLineBurst - frame * burstFadePerFrame), 12);
+    }
+    expect(lines.material.opacity).toBe(0);
+
+    speedLines.update(0, 0, 0, 1, frameTime);
+    expect(lines.material.opacity).toBeCloseTo(JUICE.speedLineOpacityRate * frameTime);
+    for (let frame = 1; frame < 60; frame++) {
+      const previousOpacity = lines.material.opacity;
+      speedLines.update(0, 0, 0, 1, frameTime);
+      expect(lines.material.opacity).toBeGreaterThan(previousOpacity);
+    }
+    expect(lines.material.opacity).toBeCloseTo(1);
   });
 });

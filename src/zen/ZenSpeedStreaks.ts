@@ -15,12 +15,14 @@ export class ZenSpeedStreaks {
   private readonly mat: THREE.LineBasicMaterial;
   private readonly mesh: THREE.LineSegments;
   private readonly pos: Float32Array;
+  private readonly lessMotion: MediaQueryList;
   /** Per-streak fixed angle around the forward axis + radius; animated phase along the span. */
   private readonly ang: number[] = [];
   private readonly rad: number[] = [];
   private readonly phase: number[] = [];
 
   constructor(scene: THREE.Scene) {
+    this.lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const n = ZEN_ARCH.streakCount;
     this.pos = new Float32Array(n * 2 * 3); // 2 endpoints × xyz per streak
     for (let i = 0; i < n; i++) {
@@ -46,7 +48,7 @@ export class ZenSpeedStreaks {
 
   /** Place + flow the streaks around the car. `intensity` ∈ [0,1] (0 = off → hidden). */
   update(carX: number, carY: number, carZ: number, heading: number, intensity: number, dt: number): void {
-    if (intensity < ZEN_ARCH.streakMinIntensity) {
+    if (this.lessMotion.matches || intensity < ZEN_ARCH.streakMinIntensity) {
       this.mesh.visible = false;
       return;
     }

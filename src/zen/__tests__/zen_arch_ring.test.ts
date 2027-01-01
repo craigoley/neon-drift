@@ -4,11 +4,13 @@
  * destination is a real random hop in the distance band; and the generic drive-through trigger fires
  * for the right type only.
  */
-import { describe, expect, it } from 'vitest';
+import { LineSegments, Scene, type BufferGeometry, type LineBasicMaterial } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { boostIntensity, boostedMaxSpeed } from '../ZenArchBoost';
 import { createZenVehicle, updateZen } from '../ZenVehicle';
 import { randomWarpDestination } from '../ZenRingWarp';
 import { crossedAnyOfType, landmarksInRadius, LANDMARK_ARCH, LANDMARK_RING } from '../ZenLandmarkModel';
+import { ZenSpeedStreaks } from '../ZenSpeedStreaks';
 import { ZEN, ZEN_ARCH, ZEN_RING } from '../../utils/constants';
 
 /** A deterministic rng that replays a fixed sequence (wraps) — for the random-warp tests. */
@@ -139,5 +141,51 @@ describe('Zen drive-through trigger — crossedAnyOfType (arch boost + ring warp
     const tz = Math.cos(arch.rotationY);
     // Both points 6u in FRONT of the opening — same side, no crossing.
     expect(crossedAnyOfType(seed, LANDMARK_ARCH, arch.x + tx * 6, arch.z + tz * 6, arch.x + tx * 10, arch.z + tz * 10)).toBe(false);
+  });
+});
+
+describe('Zen arch speed streaks', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const frameTime = 1 / 60;
+
+  function createStreaks(lessMotion: boolean) {
+    const preference = { matches: lessMotion };
+    const matchMedia = vi.fn(() => preference);
+    vi.stubGlobal('window', { matchMedia });
+    const scene = new Scene();
+    const streaks = new ZenSpeedStreaks(scene);
+    const lines = scene.children.find(
+      (child): child is LineSegments<BufferGeometry, LineBasicMaterial> => child instanceof LineSegments,
+    );
+    if (!lines) throw new Error('Zen speed streaks missing from the scene');
+    return { preference, matchMedia, streaks, lines };
+  }
+
+  it('NEONDRIFT-T111 with less motion an arch draws no streaks', () => {
+    const { preference, matchMedia, streaks, lines } = createStreaks(true);
+    for (let frame = 0; frame < 60; frame++) {
+      streaks.update(0, 0, 0, 0, 1, frameTime);
+      expect(lines.visible).toBe(false);
+    }
+
+    preference.matches = false;
+    streaks.update(0, 0, 0, 0, 1, frameTime);
+    expect(lines.visible).toBe(true);
+
+    preference.matches = true;
+    streaks.update(0, 0, 0, 0, 1, frameTime);
+    expect(lines.visible).toBe(false);
+    expect(matchMedia).toHaveBeenCalledExactlyOnceWith('(prefers-reduced-motion: reduce)');
+  });
+
+  it('NEONDRIFT-T111 without the setting an arch draws its streaks as before', () => {
+    const { streaks, lines } = createStreaks(false);
+    streaks.update(0, 0, 0, 0, 1, frameTime);
+    expect(lines.visible).toBe(true);
+    expect(lines.material.opacity).toBe(ZEN_ARCH.streakOpacity);
+
+    streaks.update(0, 0, 0, 0, ZEN_ARCH.streakMinIntensity / 2, frameTime);
+    expect(lines.visible).toBe(false);
   });
 });

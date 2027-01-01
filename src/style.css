@@ -946,6 +946,12 @@ body,
   animation: wipeout-in var(--crash-reveal, 0ms) linear;
 }
 
+@media (pointer: coarse) {
+  .race-keys {
+    display: none;
+  }
+}
+
 @keyframes wipeout-in {
   0%, 80% {
     visibility: hidden;

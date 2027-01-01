@@ -117,9 +117,17 @@ it('NEONDRIFT-T122 a van and a car have wheels, windows and two tail lights', ()
 });
 
 it('NEONDRIFT-T122 traffic stays loud against the road', () => {
-  const { van, car } = setup();
-  const size = new THREE.Vector3(TRAFFIC.halfWidth * 2, S.meshHeight, TRAFFIC.halfLength * 2);
-  for (const { geometry } of [van, car]) {
+  const { renderer, meshes, traffic } = setup();
+  for (const [kind, vehicle] of [[ObstacleKind.Static, 'van'], [ObstacleKind.Mover, 'car']] as const) {
+    Object.assign(traffic.pool[0], { active: true, kind, speed: 30, distance: 150 });
+    renderer.sync(traffic, 100);
+    const drawn = meshes.filter(mesh => mesh.visible).flatMap(mesh =>
+      instances(mesh).map(({ size, color }) => ({ geometry: mesh.geometry, size, color })),
+    );
+    expect(drawn).toHaveLength(1);
+    const [{ geometry, size, color }] = drawn;
+    expect(color.getHex(), `${vehicle} danger color`).toBe(OBSTACLE_DEFS[kind].color);
+
     let visibleArea = 0;
     let darkArea = 0;
     for (const { triangle, vertices, shade } of triangles(geometry)) {
@@ -130,7 +138,10 @@ it('NEONDRIFT-T122 traffic stays loud against the road', () => {
       visibleArea += area;
       if (shade < 0.5) darkArea += area;
     }
-    expect(darkArea / visibleArea).toBeLessThan(1 / 3);
+    const darkShare = darkArea / visibleArea;
+    // A shape with no dark details would pass the upper bound alone.
+    expect.soft(darkShare, `${vehicle} dark area share`).toBeGreaterThan(0);
+    expect.soft(darkShare, `${vehicle} dark area share`).toBeLessThan(1 / 3);
   }
 });
 

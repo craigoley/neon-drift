@@ -44,7 +44,7 @@ const markerStyle = (color: string) =>
   `background:${color};box-shadow:0 0 10px ${color};transition:left 0.08s linear,transform 0.15s;`;
 
 const PANEL =
-  'position:fixed;inset:0;z-index:9998;background:rgba(26,0,51,0.96);color:#e9d5ff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;';
+  'position:fixed;inset:0;z-index:9998;background:rgba(26,0,51,0.96);color:#e9d5ff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow-y:auto;gap:14px;padding:24px;text-align:center;';
 const BTN = 'font:inherit;font-weight:700;padding:12px 20px;border:2px solid #00ffff;background:transparent;color:#00ffff;border-radius:8px;cursor:pointer;';
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, style: string, text?: string): HTMLElementTagNameMap[K] {
@@ -88,6 +88,7 @@ export class RaceHud {
   private readonly cardTitle: HTMLElement;
   private readonly cardSub: HTMLElement;
   private readonly cardCredits: HTMLElement;
+  private readonly cardKeys: HTMLElement;
   private readonly rematchButton?: HTMLButtonElement;
   private readonly rematchStatus?: HTMLElement;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -156,6 +157,7 @@ export class RaceHud {
     const { onRematch, onAskRematch } = opts;
     if (onRematch) {
       const rematchBtn = el('button', BTN, 'REMATCH');
+      this.rematchButton = rematchBtn;
       rematchBtn.addEventListener('click', () => {
         this.card.style.display = 'none';
         this.raceOver = false;
@@ -171,21 +173,31 @@ export class RaceHud {
         button.setAttribute('aria-disabled', 'true');
         button.style.opacity = '0.5';
         status.textContent = 'Waiting for your friend to tap REMATCH.';
+        this.updateCardKeys();
         onAskRematch();
       });
       this.rematchButton = button;
       this.rematchStatus = status;
       this.card.append(status, button);
     }
-    this.card.append(menuBtn);
+    this.cardKeys = el('p', 'margin:0;');
+    this.cardKeys.className = 'shell-hint race-keys';
+    this.card.append(menuBtn, this.cardKeys);
     parent.append(this.card);
     menuBtn.addEventListener('click', () => this.opts.onLeave());
 
     this.onKey = (e: KeyboardEvent) => {
       if (!this.raceOver) return;
-      // Enter on a focused button presses that button, so REMATCH works from the keyboard.
-      const onButton = e.target instanceof Node && this.card.contains(e.target);
-      if (e.key === 'Escape' || (e.key === 'Enter' && !onButton)) this.opts.onLeave();
+      if (e.key === 'Escape') {
+        this.opts.onLeave();
+        return;
+      }
+      if (e.key !== 'Enter' || e.repeat) return;
+      if (e.target instanceof Element && this.card.contains(e.target.closest('button'))) return;
+
+      e.preventDefault();
+      if (this.rematchButton && !this.rematchButton.hidden) this.rematchButton.click();
+      else this.opts.onLeave();
     };
     window.addEventListener('keydown', this.onKey);
   }
@@ -208,6 +220,7 @@ export class RaceHud {
   friendLeft(): void {
     if (this.rematchButton) this.rematchButton.hidden = true;
     if (this.rematchStatus) this.rematchStatus.textContent = 'Your friend left.';
+    this.updateCardKeys();
   }
 
   raceAgain(): void {
@@ -221,6 +234,7 @@ export class RaceHud {
       this.rematchButton.style.opacity = '';
     }
     if (this.rematchStatus) this.rematchStatus.textContent = '';
+    this.updateCardKeys();
   }
 
   private renderLive(v: RaceView): void {
@@ -275,6 +289,14 @@ export class RaceHud {
       this.cardTitle.style.color = YOU;
       this.cardSub.textContent = 'a dead heat';
     }
+    this.updateCardKeys();
+  }
+
+  private updateCardKeys(): void {
+    const button = this.rematchButton;
+    this.cardKeys.textContent = button && !button.hidden && !button.hasAttribute('aria-disabled')
+      ? 'Enter to race again · Esc for menu'
+      : 'Esc for menu';
   }
 
   showStartCount(left: number): void {

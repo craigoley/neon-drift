@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /** Racing the computer again from the result card. */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import type { BotRace } from '../BotRace';
 import { mountBotRaceUI } from '../BotRaceUI';
 import { RaceHud, type RaceView } from '../RaceHud';
@@ -17,7 +17,7 @@ function mount(onLeaveRace?: () => void) {
   const races: BotRace[] = [];
   const results: RaceView[] = [];
   let seed = 100;
-  mountBotRaceUI(document.body, {
+  const remove = mountBotRaceUI(document.body, {
     game,
     localCarId: 'pulse',
     botCarId: 'vapor',
@@ -27,6 +27,7 @@ function mount(onLeaveRace?: () => void) {
     onExit: () => {},
     onLeaveRace,
   });
+  onTestFinished(remove);
   const finish = () => {
     const race = races.at(-1)!;
     race.tick(createIntent(), RACE_START.countFrom * RACE_START.stepMs / 1000);
@@ -68,19 +69,24 @@ describe('VS Computer rematch', () => {
   });
 
   it('NEONDRIFT-T8 a result card without a rematch shows only MENU', () => {
-    new RaceHud(document.body, { onLeave: () => {} });
+    const hud = new RaceHud(document.body, { onLeave: () => {} });
+    onTestFinished(() => hud.remove());
     expect(buttons(card()).map((b) => b.textContent)).toEqual(['MENU']);
   });
 
   it('Enter on the focused REMATCH button does not leave for the menu', () => {
     let left = 0;
-    const { finish } = mount(() => left++);
+    const { finish, races } = mount(() => left++);
     press('HARD');
     finish();
     const enter = () => new KeyboardEvent('keydown', { key: 'Enter', bubbles: true });
-    buttons(card()).find((b) => b.textContent === 'REMATCH')!.dispatchEvent(enter());
+    const rematch = buttons(card()).find((b) => b.textContent === 'REMATCH')!;
+    rematch.focus();
+    rematch.dispatchEvent(enter());
     expect(left).toBe(0);
+    expect(races).toHaveLength(1);
     window.dispatchEvent(enter());
-    expect(left).toBe(1);
+    expect(races).toHaveLength(2);
+    expect(left).toBe(0);
   });
 });

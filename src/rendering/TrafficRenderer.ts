@@ -2,13 +2,10 @@
  * Renders typed traffic obstacles. Three.js layer: READS the pure pool and never
  * mutates it. No per-frame allocation (reused scratch Object3D + cursors).
  *
- * DETAIL VIA SHAPE, not glow (course-correction from #99): each obstacle KIND has
- * its own SHARED, instanced geometry whose silhouette reads as a believable object
- * — a flared road BARRIER (static), a low VEHICLE with a cabin (mover), a capped
- * GATE post (gate bars), and a rising boost WEDGE (ramp). One InstancedMesh per
- * family, so the draw-call count stays tiny; the richer geometry is baked once and
- * costs only vertices (cheap at scale), with per-face vertex shading standing in
- * for form. The #99 bloom-catching neon edge wireframe is GONE — no glow fill.
+ * Detail comes from silhouette and vertex shading. The shapes are baked once:
+ * a barrier for standing statics, a van for rolling statics, a low car for
+ * movers, a capped gate post and a rising ramp. Each shape uses one InstancedMesh
+ * and shades multiply the obstacle colour without glow.
  *
  * Every geometry is authored in a normalized [-0.5,0.5]^3 cube and instance-scaled
  * to the obstacle's collision footprint, so a more-detailed shape NEVER exceeds the
@@ -65,14 +62,14 @@ const S = TRAFFIC_VIS;
 /** Per-face shades reused across the shapes. Sides reuse `bodyShade`. */
 const SH = { top: S.shadeTop, front: S.shadeFront, back: S.shadeBack, bottom: S.shadeBottom, side: S.bodyShade };
 
-/** Append an axis-aligned box [x0,x1]×[y0,y1]×[z0,z1] with per-face shading. */
-function addBox(s: Shaper, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): void {
-  s.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], SH.top); // +y
-  s.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], SH.bottom); // -y
-  s.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], SH.front); // +z
-  s.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], SH.back); // -z
-  s.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], SH.side); // +x
-  s.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], SH.side); // -x
+/** Append an axis-aligned box, optionally using the same shade on all faces. */
+function addBox(s: Shaper, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, shade?: number): void {
+  s.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], shade ?? SH.top); // +y
+  s.quad([x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], shade ?? SH.bottom); // -y
+  s.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], shade ?? SH.front); // +z
+  s.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], shade ?? SH.back); // -z
+  s.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], shade ?? SH.side); // +x
+  s.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], shade ?? SH.side); // -x
 }
 
 /** LOW / fallback: a plain shaded unit box (the pre-detail look). */
@@ -82,7 +79,7 @@ function buildSimpleBox(): THREE.BufferGeometry {
   return s.geometry();
 }
 
-/** STATIC: a flared road barrier — full-width base tapering to an inset top. */
+/** Standing Static: a flared road barrier tapering to an inset top. */
 function buildBarrier(): THREE.BufferGeometry {
   const s = new Shaper();
   const tx = S.barrierTopHalfX;
@@ -99,11 +96,64 @@ function buildBarrier(): THREE.BufferGeometry {
   return s.geometry();
 }
 
-/** MOVER: a low vehicle — a body slab with a set-back cabin (greenhouse). */
+/** Four octagonal tires with flat contact patches on the bottom of the cube. */
+function addWheels(s: Shaper): void {
+  const ry = S.tireRadiusY;
+  const rz = S.tireRadiusZ;
+  const fy = ry * (Math.SQRT2 - 1);
+  const fz = rz * (Math.SQRT2 - 1);
+  const profile = [[-ry, -fz], [-fy, -rz], [fy, -rz], [ry, -fz], [ry, fz], [fy, rz], [-fy, rz], [-ry, fz]];
+  const y = -0.5 + ry;
+
+  for (const [x0, x1] of [[-0.5, -S.tireInnerX], [S.tireInnerX, 0.5]]) {
+    for (const z of [-S.tireCenterZ, S.tireCenterZ]) {
+      const a = profile.map(([dy, dz]): Vec3 => [x0, y + dy, z + dz]);
+      const b = profile.map(([dy, dz]): Vec3 => [x1, y + dy, z + dz]);
+      for (let i = 0; i < profile.length; i++) {
+        const next = (i + 1) % profile.length;
+        s.quad(a[i], a[next], b[next], b[i], S.tireShade);
+      }
+      for (let i = 1; i < profile.length - 1; i += 2) {
+        s.quad(a[0], a[i + 2], a[i + 1], a[i], S.tireShade);
+        s.quad(b[0], b[i], b[i + 1], b[i + 2], S.tireShade);
+      }
+    }
+  }
+}
+
+function rearPanel(s: Shaper, x0: number, x1: number, y0: number, y1: number, z: number, shade: number): void {
+  s.quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], shade);
+}
+
+function addVehicleBody(s: Shaper, topY: number): void {
+  const bandZ = 0.5 - S.vehiclePanelOffset;
+  const bodyZ = bandZ - S.vehiclePanelOffset;
+  addBox(s, -S.vehicleBodyHalfX, S.vehicleBodyHalfX, S.vehicleBodyBottomY, topY, -0.5, bodyZ);
+  addWheels(s);
+  rearPanel(s, -S.rearBandHalfX, S.rearBandHalfX, S.rearBandBottomY, S.rearBandTopY, bandZ, S.bandShade);
+  rearPanel(s, -S.tailLampOuterX, -S.tailLampInnerX, S.tailLampBottomY, S.tailLampTopY, 0.5, S.lampShade);
+  rearPanel(s, S.tailLampInnerX, S.tailLampOuterX, S.tailLampBottomY, S.tailLampTopY, 0.5, S.lampShade);
+}
+
+/** Mover: a low car with wraparound glass under the roof. */
 function buildVehicle(): THREE.BufferGeometry {
   const s = new Shaper();
-  addBox(s, -0.5, 0.5, -0.5, S.vehicleBodyTopY, -0.5, 0.5); // body
-  addBox(s, -S.vehicleCabinHalfX, S.vehicleCabinHalfX, S.vehicleBodyTopY, S.vehicleCabinTopY, S.vehicleCabinZ0, S.vehicleCabinZ1); // cabin
+  addVehicleBody(s, S.vehicleBodyTopY);
+  const x = S.vehicleCabinHalfX;
+  const offset = S.vehiclePanelOffset;
+  addBox(s, -x, x, S.vehicleBodyTopY - offset, S.vehicleCabinTopY, S.vehicleCabinZ0, S.vehicleCabinZ1);
+  addBox(s, -x - offset, x + offset, S.vehicleGlassBottomY, S.vehicleGlassTopY,
+    S.vehicleCabinZ0 - offset, S.vehicleCabinZ1 + offset, S.glassShade);
+  return s.geometry();
+}
+
+/** Rolling Static: a tall van with glazed rear doors. */
+function buildVan(): THREE.BufferGeometry {
+  const s = new Shaper();
+  addVehicleBody(s, S.vanTopY);
+  const panelZ = 0.5 - S.vehiclePanelOffset;
+  rearPanel(s, -S.vanWindowHalfX, S.vanWindowHalfX, S.vanWindowBottomY, S.vanWindowTopY, panelZ, S.glassShade);
+  rearPanel(s, -S.vanDoorSeamHalfX, S.vanDoorSeamHalfX, S.rearBandTopY, S.vanWindowTopY, 0.5, S.bandShade);
   return s.geometry();
 }
 
@@ -140,6 +190,7 @@ function buildRamp(): THREE.BufferGeometry {
 
 export class TrafficRenderer {
   private readonly staticMesh: THREE.InstancedMesh;
+  private readonly vanMesh: THREE.InstancedMesh;
   private readonly moverMesh: THREE.InstancedMesh;
   private readonly gateMesh: THREE.InstancedMesh;
   private readonly rampMesh: THREE.InstancedMesh;
@@ -165,13 +216,14 @@ export class TrafficRenderer {
     this.material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.simpleBox = buildSimpleBox();
 
-    // STATIC and MOVER are now separate families (barrier vs vehicle silhouettes);
-    // gates emit up to two bars per slot. Each family is one InstancedMesh.
     this.staticMesh = new THREE.InstancedMesh(buildBarrier(), this.material, TRAFFIC.poolSize);
+    this.vanMesh = new THREE.InstancedMesh(buildVan(), this.material, TRAFFIC.poolSize);
     this.moverMesh = new THREE.InstancedMesh(buildVehicle(), this.material, TRAFFIC.poolSize);
     this.gateMesh = new THREE.InstancedMesh(buildPost(), this.material, TRAFFIC.poolSize * 2);
     this.rampMesh = new THREE.InstancedMesh(buildRamp(), this.material, TRAFFIC.poolSize);
-    for (const m of [this.staticMesh, this.moverMesh, this.gateMesh, this.rampMesh]) {
+    this.staticMesh.visible = false;
+    this.vanMesh.visible = false;
+    for (const m of [this.staticMesh, this.vanMesh, this.moverMesh, this.gateMesh, this.rampMesh]) {
       this.detail.set(m, m.geometry);
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       m.frustumCulled = false;
@@ -196,6 +248,7 @@ export class TrafficRenderer {
    *  ahead is -z (same mapping as everything else). */
   sync(traffic: TrafficState, playerDistance: number): void {
     let staticN = 0;
+    let vanN = 0;
     let moverN = 0;
     let gateN = 0;
     let rampN = 0;
@@ -205,11 +258,14 @@ export class TrafficRenderer {
       const z = -(o.distance - playerDistance);
 
       switch (o.kind) {
-        case ObstacleKind.Static:
-          this.place(this.staticMesh, staticN, o.lateral, TRAFFIC_VIS.meshY, z, TRAFFIC.halfWidth * 2, TRAFFIC_VIS.meshHeight, TRAFFIC.halfLength * 2);
-          this.staticMesh.setColorAt(staticN, this.cStatic);
-          staticN++;
+        case ObstacleKind.Static: {
+          const rolling = o.speed > 0;
+          const mesh = rolling ? this.vanMesh : this.staticMesh;
+          const index = rolling ? vanN++ : staticN++;
+          this.place(mesh, index, o.lateral, S.meshY, z, TRAFFIC.halfWidth * 2, S.meshHeight, TRAFFIC.halfLength * 2);
+          mesh.setColorAt(index, this.cStatic);
           break;
+        }
         case ObstacleKind.Mover:
           this.place(this.moverMesh, moverN, o.lateral, TRAFFIC_VIS.meshY, z, TRAFFIC.halfWidth * 2, TRAFFIC_VIS.meshHeight, TRAFFIC.halfLength * 2);
           this.moverMesh.setColorAt(moverN, this.cMover);
@@ -226,7 +282,10 @@ export class TrafficRenderer {
       }
     }
 
+    this.staticMesh.visible = staticN > 0;
+    this.vanMesh.visible = vanN > 0;
     this.collapseTail(this.staticMesh, staticN);
+    this.collapseTail(this.vanMesh, vanN);
     this.collapseTail(this.moverMesh, moverN);
     this.collapseTail(this.gateMesh, gateN);
     this.collapseTail(this.rampMesh, rampN);

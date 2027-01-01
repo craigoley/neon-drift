@@ -12,10 +12,19 @@ export function holdWhilePressed(button: HTMLElement, set: (held: boolean) => vo
   button.addEventListener('touchend', press(false));
   button.addEventListener('touchcancel', press(false));
   // A finger's touchstart already called preventDefault, so the browser sends no mouse events after it.
+  // mouseup and mouseleave let go only a hold this mouse began: a cursor that merely crosses the
+  // button must not clear a flag a key (or a finger) holds.
+  let mouseHeld = false;
+  const mouseRelease = () => {
+    if (!mouseHeld) return;
+    mouseHeld = false;
+    set(false);
+  };
   button.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
+    mouseHeld = true;
     press(true)(e);
   });
-  button.addEventListener('mouseup', () => set(false));
-  button.addEventListener('mouseleave', () => set(false));
+  button.addEventListener('mouseup', mouseRelease);
+  button.addEventListener('mouseleave', mouseRelease);
 }

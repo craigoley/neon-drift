@@ -116,6 +116,15 @@ describe('mouse on the buttons', () => {
     c.button.dispatchEvent(right);
     expect(c.calls).toEqual([]);
     expect(right.defaultPrevented).toBe(false);
+
+    // A cursor that only crosses the button, or a right press, must not let go of a hold it never began
+    // (a held arrow key sets the same flag).
+    const d = held();
+    d.button.dispatchEvent(new MouseEvent('mouseleave'));
+    d.button.dispatchEvent(new MouseEvent('mouseup', { button: 0 }));
+    d.button.dispatchEvent(new MouseEvent('mousedown', { button: 2, cancelable: true }));
+    d.button.dispatchEvent(new MouseEvent('mouseleave'));
+    expect(d.calls).toEqual([]);
   });
 
   it('NEONDRIFT-T98 a button held with a finger is let go again', () => {

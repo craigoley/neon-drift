@@ -4,8 +4,9 @@
  * keys, pointers or touches — the game layer stays device-agnostic.
  *
  * Touch reaches the full steering range (parity with keyboard): a horizontal
- * drag from the touch origin maps linearly to [-1, 1] over `maxDragPx`. An
- * on-screen SLOW-MO button (deploy a banked charge) and tap-to-(re)start
+ * drag from the touch origin maps linearly to [-1, 1] over `maxDragPx`. The
+ * first finger down steers, and the next finger takes over when it lifts.
+ * An on-screen SLOW-MO button (deploy a banked charge) and tap-to-(re)start
  * complete parity.
  *
  * Lives outside src/game/ deliberately (it touches the DOM). No three imports.
@@ -26,11 +27,8 @@ export class Controls {
   // one-shot deploy intent ONCE per press (the rising edge).
   private deployHeld = false;
 
-  // Touch steering (continuous).
-  private touchActive = false;
-  private touchSteer = 0;
-  private steerTouchId: number | null = null;
-  private steerOriginX = 0;
+  // Canvas touches in the order they came down.
+  private readonly steerTouches: { identifier: number; originX: number; clientX: number }[] = [];
   private slowMoButton: HTMLButtonElement | null = null;
 
   attachKeyboard(target: Window): void {
@@ -128,48 +126,54 @@ export class Controls {
   private onTouchStart(e: TouchEvent): void {
     e.preventDefault();
     // start/restart is shell-driven (see onKey note); a canvas tap only steers.
-    if (this.steerTouchId === null) {
-      const t = e.changedTouches[0];
-      this.steerTouchId = t.identifier;
-      this.steerOriginX = t.clientX;
-      this.touchActive = true;
-      this.touchSteer = 0;
-      this.resolveSteer();
+    for (let i = 0; i < e.changedTouches.length; i++) {
+      const { identifier, clientX } = e.changedTouches[i];
+      const index = this.steerTouchIndex(identifier);
+      const touch = { identifier, originX: clientX, clientX };
+      if (index === -1) this.steerTouches.push(touch);
+      else this.steerTouches[index] = touch;
     }
+    this.resolveSteer();
   }
 
   private onTouchMove(e: TouchEvent): void {
-    if (this.steerTouchId === null) return;
+    if (this.steerTouches.length === 0) return;
     // Index loop over the indexable TouchList — avoids Array.from allocating on
     // every touch-move (~60 Hz during drag steering on mobile).
     for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      if (t.identifier !== this.steerTouchId) continue;
+      const { identifier, clientX } = e.changedTouches[i];
+      const index = this.steerTouchIndex(identifier);
+      if (index === -1) continue;
       e.preventDefault();
-      const dx = t.clientX - this.steerOriginX;
-      // Subtract the deadzone and rescale so steer ramps continuously from 0 at
-      // the deadzone edge to full lock at maxDragPx (no jump at the boundary).
-      const sign = dx < 0 ? -1 : 1;
-      const adjusted = Math.max(0, Math.abs(dx) - TOUCH.deadzonePx);
-      this.touchSteer = clamp((sign * adjusted) / (TOUCH.maxDragPx - TOUCH.deadzonePx), -1, 1);
-      this.resolveSteer();
+      this.steerTouches[index].clientX = clientX;
     }
+    this.resolveSteer();
   }
 
   private onTouchEnd(e: TouchEvent): void {
     for (let i = 0; i < e.changedTouches.length; i++) {
-      const t = e.changedTouches[i];
-      if (t.identifier !== this.steerTouchId) continue;
-      this.steerTouchId = null;
-      this.touchActive = false;
-      this.touchSteer = 0;
-      this.resolveSteer();
+      const index = this.steerTouchIndex(e.changedTouches[i].identifier);
+      if (index !== -1) this.steerTouches.splice(index, 1);
     }
+    this.resolveSteer();
+  }
+
+  private steerTouchIndex(identifier: number): number {
+    for (let i = 0; i < this.steerTouches.length; i++) {
+      if (this.steerTouches[i].identifier === identifier) return i;
+    }
+    return -1;
   }
 
   private resolveSteer(): void {
-    if (this.touchActive) {
-      this.intent.steer = this.touchSteer;
+    const touch = this.steerTouches[0];
+    if (touch) {
+      const dx = touch.clientX - touch.originX;
+      // Subtract the deadzone and rescale so steer ramps continuously from 0 at
+      // the deadzone edge to full lock at maxDragPx (no jump at the boundary).
+      const sign = dx < 0 ? -1 : 1;
+      const adjusted = Math.max(0, Math.abs(dx) - TOUCH.deadzonePx);
+      this.intent.steer = clamp((sign * adjusted) / (TOUCH.maxDragPx - TOUCH.deadzonePx), -1, 1);
     } else {
       this.intent.steer = (this.rightHeld ? 1 : 0) - (this.leftHeld ? 1 : 0);
     }

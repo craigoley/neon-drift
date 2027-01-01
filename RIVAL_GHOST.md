@@ -74,8 +74,10 @@ A ghost is never replayed on a mismatched seed (it would desync meaninglessly).
 
 Mirrors LeaderboardStore/DailyStore: resilient localStorage with an in-memory
 fallback, defensive parse that rejects malformed/old-schema blobs. **One ghost per
-mode** (classic + daily are independent slots). The **win metric is SCORE** — a run
-replaces the stored ghost only if it out-scores it.
+mode** (classic + daily are independent slots). A Classic run replaces its ghost
+only with a higher score, and the same rule applies to Daily runs on the same day.
+A Daily ghost belongs to its own day. The first finished Daily run on a new day's
+seed replaces the previous ghost regardless of score.
 
 ## UX
 

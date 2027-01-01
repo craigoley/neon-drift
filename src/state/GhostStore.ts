@@ -1,10 +1,10 @@
 /**
- * Persists the RIVAL GHOST recordings — one best run per mode (a classic ghost and
- * a daily/slalom ghost are independent). Mirrors LeaderboardStore/DailyStore:
+ * Persists one RIVAL GHOST per mode. Classic keeps its highest-scoring run across
+ * all seeds. Daily keeps its highest-scoring run on the most recently played seed.
+ * Mirrors LeaderboardStore/DailyStore:
  * resilient localStorage with an in-memory fallback when storage is blocked
  * (private mode / quota), and defensive parsing that rejects malformed or old-schema
- * blobs rather than throwing. The "win" metric is SCORE — a run replaces the stored
- * ghost only if it out-scores it.
+ * blobs rather than throwing.
  *
  * Plain TS — no three, no DOM beyond localStorage. The recording shape lives in
  * game/Replay.ts (the pure replay core); this is just storage.
@@ -55,15 +55,18 @@ export class GhostStore {
   }
 
   /**
-   * Submit a finished run's recording. Stores it as the mode's ghost ONLY if it
-   * out-scores the existing one (or there is none). Returns true if it became the
-   * new ghost. Never throws.
+   * Submit a finished run's recording. A valid run fills an empty slot or replaces
+   * a Daily ghost from another seed. Classic and same-seed Daily runs must beat
+   * the stored score. Returns true if the run became the new ghost. Never throws.
    */
   submit(rec: GhostRecording): boolean {
     if (!this.valid(rec)) return false;
     const key = MODE_KEYS[rec.mode];
     const current = this.data[key];
-    if (current && rec.score <= current.score) return false; // didn't beat the ghost
+    if (
+      current && rec.score <= current.score &&
+      (rec.mode !== GameMode.DailySlalom || rec.seed === current.seed)
+    ) return false;
     this.data[key] = rec;
     this.persist();
     return true;

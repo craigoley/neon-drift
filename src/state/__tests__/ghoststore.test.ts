@@ -8,6 +8,7 @@ import { GhostStore } from '../GhostStore';
 import { GameMode } from '../../game/GameState';
 import type { GhostRecording } from '../../game/Replay';
 import { GHOST_STORAGE_KEY, SIM_MATH_VERSION } from '../../utils/constants';
+import { dailySeed } from '../../utils/daily';
 
 /** Minimal in-memory StorageLike (mirrors the leaderboard tests). */
 function memStorage() {
@@ -58,6 +59,41 @@ describe('GhostStore — submit / get by mode', () => {
     const store = memStorage();
     new GhostStore(store).submit(rec({ score: 777 }));
     expect(new GhostStore(store).get(GameMode.Classic)?.score).toBe(777);
+  });
+
+  it('NEONDRIFT-T106 the first Daily run of a new day becomes the ghost', () => {
+    const store = memStorage();
+    const gs = new GhostStore(store);
+    const mode = GameMode.DailySlalom;
+    const yesterday = dailySeed(new Date(2026, 11, 31));
+    const today = dailySeed(new Date(2027, 0, 1));
+
+    expect(gs.submit(rec({ mode, seed: yesterday, score: 9000 }))).toBe(true);
+    expect(gs.submit(rec({ mode, seed: today, score: 400 }))).toBe(true);
+    expect(gs.get(mode)).toMatchObject({ seed: today, score: 400 });
+    expect(new GhostStore(store).get(mode)).toMatchObject({ seed: today, score: 400 });
+  });
+
+  it('NEONDRIFT-T106 on the same day only a better Daily run becomes the ghost', () => {
+    const gs = new GhostStore(memStorage());
+    const mode = GameMode.DailySlalom;
+    const seed = dailySeed(new Date(2027, 0, 1));
+
+    expect(gs.submit(rec({ mode, seed, score: 1000 }))).toBe(true);
+    expect(gs.submit(rec({ mode, seed, score: 900 }))).toBe(false);
+    expect(gs.submit(rec({ mode, seed, score: 1000 }))).toBe(false);
+    expect(gs.get(mode)).toMatchObject({ seed, score: 1000 });
+    expect(gs.submit(rec({ mode, seed, score: 1500 }))).toBe(true);
+    expect(gs.get(mode)).toMatchObject({ seed, score: 1500 });
+  });
+
+  it('NEONDRIFT-T106 a weaker Classic run on another road leaves the ghost alone', () => {
+    const gs = new GhostStore(memStorage());
+    const best = rec({ seed: 123, score: 1000 });
+
+    expect(gs.submit(best)).toBe(true);
+    expect(gs.submit(rec({ seed: 456, score: 900 }))).toBe(false);
+    expect(gs.get(GameMode.Classic)).toEqual(best);
   });
 });
 

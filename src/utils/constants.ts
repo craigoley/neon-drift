@@ -950,9 +950,9 @@ export const TRAFFIC_VIS = {
   meshY: 0.6,
   /**
    * Per-instance colouring (moving + typed obstacles) is done by tinting a
-   * GREYSCALE box via instanceColor: body faces sit at `bodyShade`, the top +
-   * leading edge at 1.0, so the hot-rim readability survives while each kind
-   * gets its own colour (static orange, mover red, gate orange, ramp green).
+   * GREYSCALE geometry via instanceColor: sides sit at `bodyShade` and the top
+   * is brightest. Each kind keeps its colour (static orange, mover red, gate
+   * orange, ramp green).
    */
   bodyShade: 0.62,
   /** GATE barrier bars: full height + y-centre (taller than cars → reads as a
@@ -964,7 +964,7 @@ export const TRAFFIC_VIS = {
   rampHeight: 0.5,
   rampY: 0.25,
   /**
-   * DETAILED obstacle silhouettes (HIGH quality). Each kind gets its own SHARED
+   * DETAILED obstacle silhouettes (HIGH quality). Each shape gets its own SHARED
    * instanced geometry, authored in a normalized [-0.5,0.5]^3 cube and instance-
    * scaled to the collision footprint — so a richer SHAPE reads as a believable
    * object WITHOUT ever exceeding the hitbox. Detail is geometry (vertex cost,
@@ -977,17 +977,47 @@ export const TRAFFIC_VIS = {
   shadeFront: 0.92,
   shadeBack: 0.5,
   shadeBottom: 0.32,
-  /** STATIC = flared road barrier (jersey-ish): full-width base tapering to a
+  /** Standing Static = flared road barrier: full-width base tapering to a
    *  narrower top (inset half-extents in the normalized cube). */
   barrierTopHalfX: 0.34,
   barrierTopHalfZ: 0.42,
-  /** MOVER = low vehicle: a body slab up to bodyTopY with a set-back cabin
-   *  (greenhouse) above it — reads as moving traffic, not a block. */
+  /** Van and car body extent between the wheels, in the normalized cube. */
+  vehicleBodyHalfX: 0.47,
+  vehicleBodyBottomY: -0.27,
+  /** Panel spacing above the body and one layer above the tail-light band. */
+  vehiclePanelOffset: 0.006,
+  /** Tire inner sidewall, axle positions and radii in the normalized cube. */
+  tireInnerX: 0.33,
+  tireCenterZ: 0.31,
+  tireRadiusY: 0.15,
+  tireRadiusZ: 0.085,
+  /** Mover = low car with a set-back cabin and a bright roof above the glass. */
   vehicleBodyTopY: 0.0,
   vehicleCabinHalfX: 0.34,
   vehicleCabinZ0: -0.34,
   vehicleCabinZ1: 0.16,
   vehicleCabinTopY: 0.42,
+  vehicleGlassBottomY: 0.065,
+  vehicleGlassTopY: 0.33,
+  /** Rolling Static = tall van with a wide rear window and a door seam. */
+  vanTopY: 0.49,
+  vanWindowHalfX: 0.35,
+  vanWindowBottomY: 0.14,
+  vanWindowTopY: 0.37,
+  vanDoorSeamHalfX: 0.013,
+  /** Dark rear band and the two lamps inset at its ends. */
+  rearBandHalfX: 0.44,
+  rearBandBottomY: -0.21,
+  rearBandTopY: -0.055,
+  tailLampInnerX: 0.24,
+  tailLampOuterX: 0.415,
+  tailLampBottomY: -0.185,
+  tailLampTopY: -0.08,
+  /** Neutral shade multipliers for the glass, rubber, rear trim and lamps. */
+  glassShade: 0.2,
+  tireShade: 0.16,
+  bandShade: 0.12,
+  lampShade: 1,
   /** GATE bar = capped barrier post: a vertical body up to shoulderY, then a
    *  chamfered cap tapering to capHalf — reads as a built gate structure. */
   postShoulderY: 0.36,

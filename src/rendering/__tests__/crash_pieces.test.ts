@@ -31,14 +31,18 @@ function vertices(mesh: ShardMesh, matrix: THREE.Matrix4): THREE.Vector3[] {
 }
 
 function expectInsideCar(mesh: ShardMesh, lateral: number): void {
+  const bounds = new THREE.Box3();
   for (const matrix of matrices(mesh)) {
     for (const vertex of vertices(mesh, matrix)) {
-      expect(Math.abs(vertex.x - lateral)).toBeLessThanOrEqual(CAR_VIS.width / 2);
-      expect(vertex.y).toBeGreaterThanOrEqual(0);
-      expect(vertex.y).toBeLessThanOrEqual(CAR_VIS.height);
-      expect(Math.abs(vertex.z)).toBeLessThanOrEqual(CAR_VIS.length / 2);
+      bounds.expandByPoint(vertex);
     }
   }
+  expect(bounds.min.x).toBeGreaterThanOrEqual(lateral - CAR_VIS.width / 2);
+  expect(bounds.max.x).toBeLessThanOrEqual(lateral + CAR_VIS.width / 2);
+  expect(bounds.min.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.max.y).toBeLessThanOrEqual(CAR_VIS.height);
+  expect(bounds.min.z).toBeGreaterThanOrEqual(-CAR_VIS.length / 2);
+  expect(bounds.max.z).toBeLessThanOrEqual(CAR_VIS.length / 2);
 }
 
 function colorsIn(mesh: ShardMesh): number[] {
@@ -100,6 +104,8 @@ it('NEONDRIFT-T123 the pieces land on the road and are gone when their time is o
   shards.burst(2, stockColors, false);
 
   const landed = new Map<number, THREE.Matrix4>();
+  const movedAfterLanding = new Set<number>();
+  let lowestVertex = Infinity;
   const frames = Math.ceil(JUICE.shardLifetime / TIMESTEP);
   const tolerance = 1e-6; // instance matrices and geometry vertices use Float32
   for (let frame = 1; frame <= frames; frame++) {
@@ -109,12 +115,18 @@ it('NEONDRIFT-T123 the pieces land on the road and are gone when their time is o
     expect(mesh.visible).toBe(frame < frames);
     matrices(mesh).forEach((matrix, i) => {
       const lowest = Math.min(...vertices(mesh, matrix).map(({ y }) => y));
-      expect(lowest).toBeGreaterThanOrEqual(-tolerance);
-      if (landed.has(i)) expect(matrix).toEqual(landed.get(i));
-      else if (lowest < tolerance && frame < frames - 1) landed.set(i, matrix);
+      lowestVertex = Math.min(lowestVertex, lowest);
+      const landing = landed.get(i);
+      if (landing) {
+        if (!matrix.equals(landing)) movedAfterLanding.add(i);
+      } else if (lowest < tolerance && frame < frames - 1) {
+        landed.set(i, matrix);
+      }
     });
   }
+  expect(lowestVertex).toBeGreaterThanOrEqual(-tolerance);
   expect(landed.size).toBeGreaterThan(0);
+  expect(movedAfterLanding.size).toBe(0);
   expect(mesh.material.opacity).toBe(0);
 
   const nextLateral = -5;

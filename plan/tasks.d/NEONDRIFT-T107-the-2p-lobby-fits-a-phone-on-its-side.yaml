@@ -1,0 +1,74 @@
+- id: NEONDRIFT-T107
+  title: "The 2P lobby can be read and left on a phone held sideways"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one layout rule in the lobby and the browser check that measures it (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/MpRaceUI.ts
+    - e2e/mp_race.spec.ts
+  design: |
+    The 2P lobby centers its column and does not scroll. After HOST the column holds the title, two lines of text, the row with HOST
+    and JOIN, the large code, the status line, SEND LINK and BACK. On a phone held sideways that is taller than the screen. The title
+    runs off the top and BACK off the bottom, and no swipe brings them back. The other menu screens were cured in NEONDRIFT-T44.
+    Everything is in src/net/MpRaceUI.ts:
+    1. PANEL: `justify-content:safe center;overflow-y:auto;` in place of `justify-content:center;`, as PANEL in BotRaceUI.ts has it.
+       A column that fits stays centered. One that does not starts at its top and scrolls.
+    2. PANEL: `gap:min(14px,2vh);padding:min(24px,4vh) 24px;` in place of `gap:14px;padding:24px;`. A low screen gets tighter rows.
+    3. codeLine: `font-size:clamp(28px,min(9vw,12vh),52px)` in place of `clamp(28px,9vw,52px)`.
+    Points 2 and 3 are needed beside point 1. With scrolling alone the column starts at its top, and SEND LINK, the button that the
+    host needs next, would sit below the edge on a low screen. With them only BACK may need a swipe.
+    On a screen 700 px or taller nothing changes, so an upright phone and the pictures of the start menu stay as they are.
+    When it leaves: nothing is added. The lobby goes on BACK, or when the race starts, as today.
+    NOT IN SCOPE: the words of the lobby, its buttons and what they do, the result card (NEONDRIFT-T108), the on-screen keyboard, the
+    ?mp=1 test page, src/style.css, src/main.ts (#451 edits it) and anything in src/game/.
+    e2e/mp_race.spec.ts, "NEONDRIFT-T107 the 2P lobby can be read and left on a phone on its side", at 844 by 390, 667 by 375 and
+    740 by 300, each with hasTouch and isMobile. Answer **/api/signal?* with page.route: 200 for a POST and 404 for a GET, so the host
+    keeps waiting. After boot stop the frame loop as the T44 test in e2e/responsive.spec.ts does. Tap 2P RACE: the heading is
+    fully in the viewport. Tap HOST: without scrolling, the heading, the code, the status line and SEND LINK are fully in the
+    viewport. BACK is fully in the viewport after scrollIntoViewIfNeeded(), with the one pixel of rounding that responsive.spec.ts
+    allows. A tap on it shows the start screen.
+    INVARIANT send-link-kept: the host still sends a link that holds the code on the screen.
+    INVARIANT back-leaves: BACK still removes the lobby and reports the exit once.
+  acceptance:
+    - claim: "A lobby that is taller than the screen starts at its title and scrolls to BACK."
+      proof: "grep: justify-content:safe center;overflow-y:auto in src/net/MpRaceUI.ts"
+    - claim: "On a low screen the rows of the lobby move closer together, so SEND LINK shows without a swipe."
+      proof: "grep: gap:min(14px,2vh) in src/net/MpRaceUI.ts"
+    - claim: "On a low screen the code is smaller, and it is still the largest text in the lobby."
+      proof: "grep: min(9vw,12vh) in src/net/MpRaceUI.ts"
+    - claim: "A browser test hosts a race on three phones held sideways, sees the code and SEND LINK, and leaves with BACK."
+      proof: "grep: NEONDRIFT-T107 the 2P lobby can be read and left on a phone on its side in e2e/mp_race.spec.ts"
+    - claim: "invariant:send-link-kept the host still sends a link that holds the code on the screen."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T71 the host sends a link that holds the code"
+    - claim: "invariant:back-leaves BACK still removes the lobby and reports the exit once."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T40 BACK leaves the lobby once"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path." It also serves goal 3,
+    "Every mode on the start screen works", because the lobby is the only way into a 2P race.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with the phone held sideways, a host reads the whole lobby, sees the code and SEND LINK at once, and can
+    get to BACK. Today the title and BACK are cut off at the edges, and nothing scrolls.
+    Settled by lookup: is this already filed or built? -> no; T44 left the lobby out because it measured "about 345 px". T71 came
+    later and added SEND LINK, a button 46 px high with a gap of 14 px. No shard since then looks at the lobby's height.
+    Settled by lookup: is it really too tall? -> yes, worked out from the styles and not tried on a phone. After HOST the column is
+    about 385 px: title 35, text 37, buttons 46, code 73, status 19, SEND LINK 46, BACK 46 and six gaps of 14. A window of 375 px cuts
+    both ends, and so does a phone's browser bar, which takes its height from the 390 px of a larger phone.
+    Settled by lookup: does it fit with this change? -> at 300 px high the same sum puts the end of SEND LINK near 280 px. BACK follows
+    below it and is reached with a swipe.
+    Settled by lookup: can a finger scroll it, with touch-action none on the page? -> yes; BotRaceUI.ts has used the same two
+    properties since T44, and the browser test there reaches its BACK at 667 by 375.
+    Settled by lookup: does a test cover it? -> no; the T44 test opens the VS COMPUTER picker and not the 2P lobby, and
+    e2e/mp_race.spec.ts runs only at the size of a computer window.
+    Settled by lookup: which existing tests change? -> none; mp_lobby.test.ts reads texts and buttons, and no test reads the styles.
+    Settled by lookup: does it collide with open work? -> no; #451 (NEONDRIFT-T105) edits no file in src/net/ and not this browser test.
+    NEONDRIFT-T108 shares no file with this task.
+    Not settled by lookup: how much height each phone's browser leaves when held sideways. Web search was not available in this pass,
+    so the browser test goes down to 300 px.

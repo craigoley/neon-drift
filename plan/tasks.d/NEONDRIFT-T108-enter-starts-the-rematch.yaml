@@ -1,0 +1,99 @@
+- id: NEONDRIFT-T108
+  title: "Enter starts the rematch after a race, and the card names its keys"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule for the keys of the result card, which both race modes, the stylesheet and a browser check share (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/RaceHud.ts
+    - src/style.css
+    - src/net/__tests__/race_finish.test.ts
+    - src/net/__tests__/bot_rematch.test.ts
+    - e2e/race_finish.spec.ts
+  design: |
+    On WIPEOUT any key drives again and Esc leads to the menu, and a line on the screen says so. On the card after a race Enter throws
+    the player out to the menu, and no line says what the keys do. For another race a keyboard player has to find REMATCH with Tab.
+    1. src/net/RaceHud.ts:
+       a. Keep the REMATCH button of onRematch in rematchButton too, as the one of onAskRematch already is.
+       b. onKey, only while raceOver. Esc leaves, as today. Enter on a button of the card stays with that button, as today. Any other
+          Enter, unless event.repeat is true, presses REMATCH with rematchButton.click() when there is one and it is not hidden.
+          Without one it leaves, as today. While the player waits for the friend, the click does nothing, because the button's own
+          handler already returns when aria-disabled is set.
+       c. A last line on the card under MENU, a p with the classes `shell-hint race-keys` and margin 0. It reads
+          "Enter to race again · Esc for menu" while REMATCH can be pressed, and "Esc for menu" when there is no REMATCH, when it is
+          hidden, or while the player waits for the friend. Write it in one small method. Call that from showResult() after the
+          branches that hide the button, after a click that asks the friend, from friendLeft() and from raceAgain().
+       d. The card gets one line taller, so its PANEL style gets `justify-content:safe center;overflow-y:auto;` in place of
+          `justify-content:center;`, as in BotRaceUI.ts. In a low window it then starts at its title and scrolls to MENU.
+    2. src/style.css, beside .race-result: `@media (pointer: coarse) { .race-keys { display: none; } }`. A phone has no Enter key. This is
+       the rule by which playerHands() in src/ui/controlHints.ts tells a phone from a laptop with a touch screen.
+    When it leaves: the line is part of the card and goes with it, on REMATCH, MENU, Esc or Back. It blinks slowly like the line on
+    WIPEOUT, and stands still for players who ask for less motion, because .shell-hint does both already.
+    NOT IN SCOPE: Space or any other key on the card, the order of the buttons, the words and the credits on the card, when the card
+    appears, who wins, WIPEOUT, the VS COMPUTER picker, the lobby (NEONDRIFT-T107 edits MpRaceUI.ts), src/main.ts and src/game/.
+    src/net/__tests__/race_finish.test.ts, which exists and keeps its two T74 tests as they are. Let its mount() take the RaceHud
+    options, so that a test can pass spies. Add no new test file. Read .race-keys. Exact titles to add:
+    "NEONDRIFT-T108 Enter starts the rematch against the computer" (onRematch ran once, onLeave did not, and the card is hidden; a
+    repeating Enter does nothing; Enter before the finish does nothing),
+    "NEONDRIFT-T108 Enter asks the friend once and never leaves while the player waits" (two presses: onAskRematch once, onLeave never),
+    "NEONDRIFT-T108 the card names the keys that work" (the long line with a REMATCH; the short one without REMATCH, after asking, after
+    friendLeft() and after a friend dropped out; the long one again on the card after raceAgain()),
+    "NEONDRIFT-T108 Enter leaves when there is no rematch" (no REMATCH at all, and after friendLeft()),
+    "NEONDRIFT-T108 Esc still leaves the card" (with REMATCH, and while the player waits for the friend).
+    src/net/__tests__/bot_rematch.test.ts: "Enter on the focused REMATCH button does not leave for the menu" keeps its title and its
+    first half. Its last two lines expect an Enter elsewhere to leave. Now that Enter starts a second race and `left` stays 0.
+    e2e/race_finish.spec.ts: in the T74 test, which runs as a phone, also expect .race-keys to be hidden. Add "NEONDRIFT-T108 a computer
+    reads the keys of the result card" in a describe of its own at 1280 by 720 without touch: .race-keys is visible with the long
+    line, and Enter starts the rematch. Share the code that builds the card.
+    INVARIANT esc-leaves: Esc still leaves the result card for the menu.
+    INVARIANT no-rematch-leaves: Enter still leaves when there is nobody to race again.
+    INVARIANT focused-button-kept: Enter on a focused button of the card still belongs to that button.
+  acceptance:
+    - claim: "After a race against the computer, Enter starts the next one and doesn't lead to the menu."
+      proof: "unit test: NEONDRIFT-T108 Enter starts the rematch against the computer"
+    - claim: "After a 2P race, Enter asks the friend for a rematch once, and a second press doesn't leave."
+      proof: "unit test: NEONDRIFT-T108 Enter asks the friend once and never leaves while the player waits"
+    - claim: "A line on the card names the keys that work at that moment."
+      proof: "unit test: NEONDRIFT-T108 the card names the keys that work"
+    - claim: "A phone, which has no Enter key, doesn't get that line."
+      proof: "grep: .race-keys in src/style.css"
+    - claim: "A card that is taller than the window starts at its title and scrolls to MENU."
+      proof: "grep: justify-content:safe center;overflow-y:auto in src/net/RaceHud.ts"
+    - claim: "A browser test at the size of a computer window reads the line and starts the rematch with Enter."
+      proof: "grep: NEONDRIFT-T108 a computer reads the keys of the result card in e2e/race_finish.spec.ts"
+    - claim: "invariant:esc-leaves Esc still leaves the result card for the menu."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T108 Esc still leaves the card"
+    - claim: "invariant:no-rematch-leaves Enter still leaves when there is nobody to race again."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T108 Enter leaves when there is no rematch"
+    - claim: "invariant:focused-button-kept Enter on a focused button of the card still belongs to that button."
+      kind: guard
+      proof: "unit test: Enter on the focused REMATCH button does not leave for the menu"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard", and "every hint names the control that the player really
+    has". It also serves goal 7 (decided), "Another race is one tap away": by touch it is, and by keyboard Enter does the opposite.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after YOU LOSE they press Enter, and the next count starts. Under the buttons the card says "Enter to race
+    again · Esc for menu". Today Enter closes the race, and they pick VS COMPUTER and the difficulty again. In a 2P race it also drops
+    the friend.
+    Settled by lookup: is this already filed or built? -> no; T8 gave the card its REMATCH and kept Enter as it was. T88 lists "Enter on
+    the result card" and T89 "on a race result" as not in scope.
+    Settled by lookup: is it a ruling that Enter leaves? -> no; T8 only says "Enter and Esc still leave the race" to keep that task
+    small. Esc, MENU and Back still leave.
+    Settled by lookup: what does Enter do elsewhere? -> on the start screen and on WIPEOUT it starts a run (src/ui/startKey.ts).
+    Settled by lookup: does the card say anything about keys? -> no; src/net/RaceHud.ts has the two buttons and no hint, while WIPEOUT,
+    the pause screen and the start screen each have one.
+    Settled by lookup: can an Enter from the race reach the card by accident? -> no; the car is driven with the arrows, A, D and Space.
+    Settled by lookup: which existing tests change? -> one, in bot_rematch.test.ts, which expects Enter to leave. mp_rematch.test.ts
+    presses Enter on the focused button, which stays the same, and lists the buttons, whose number stays the same.
+    Settled by lookup: where do the new tests go? -> into race_finish.test.ts, which already builds a RaceHud in a div and ends a race.
+    Settled by lookup: does it touch what a race pays, the seed or recorded runs? -> no; Enter does what a click on REMATCH does.
+    Settled by lookup: does it collide with open work? -> no; #451 (NEONDRIFT-T105) edits none of these files, and NEONDRIFT-T107
+    shares none of them.
+    Not settled by lookup: how many players race with a keyboard. The game sends nothing from the device.

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MP_RACE } from '../src/utils/constants';
 
-async function mountResultCard(page: Page) {
+async function mountResultCard(page: Page, offerNextLevel = false) {
   // The result card owns the keyboard during a race, with the start screen closed.
   await page.route('**/race-finish-fixture', (route) => route.fulfill({
     contentType: 'text/html',
@@ -10,12 +10,16 @@ async function mountResultCard(page: Page) {
   }));
   await page.goto('/race-finish-fixture');
 
-  return page.evaluate(async ({ moduleUrl, finishDistance }) => {
+  return page.evaluate(async ({ moduleUrl, finishDistance, offerNextLevel }) => {
     const { RaceHud }: typeof import('../src/net/RaceHud') = await import(moduleUrl);
     const app = document.querySelector<HTMLElement>('#app')!;
     const hud = new RaceHud(app, {
       onLeave() {},
       onRematch: () => { app.dataset.rematch = 'started'; },
+      nextLevel: offerNextLevel ? () => ({
+        label: 'RACE MEDIUM',
+        start: () => { app.dataset.next = 'started'; },
+      }) : undefined,
     });
     const gap = 5;
     hud.render({
@@ -34,7 +38,7 @@ async function mountResultCard(page: Page) {
     const rect = rematch.getBoundingClientRect();
     const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
     return { visibility: getComputedStyle(card).visibility, hitsCard: hit ? card.contains(hit) : null };
-  }, { moduleUrl: '/src/net/RaceHud.ts', finishDistance: MP_RACE.finishDistance });
+  }, { moduleUrl: '/src/net/RaceHud.ts', finishDistance: MP_RACE.finishDistance, offerNextLevel });
 }
 
 test.describe('Phone result card', () => {
@@ -51,6 +55,36 @@ test.describe('Phone result card', () => {
     await expect(page.locator('#app')).toHaveAttribute('data-rematch', 'started');
     await expect(card).toBeHidden();
   });
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 667, height: 375 }]) {
+    test(`NEONDRIFT-T112 the next level fits the card on a phone (${viewport.width}×${viewport.height})`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await mountResultCard(page, true);
+
+      const card = page.locator('.race-result');
+      await expect(card.getByRole('heading', { name: 'YOU WIN' })).toBeInViewport({ ratio: 1 });
+      const next = card.getByRole('button', { name: 'RACE MEDIUM', exact: true });
+      const buttons = [
+        next,
+        card.getByRole('button', { name: 'REMATCH', exact: true }),
+        card.getByRole('button', { name: 'MENU', exact: true }),
+      ];
+      for (const button of buttons) await expect(button).toBeInViewport({ ratio: 1 });
+
+      const boxes = await Promise.all(buttons.map(async (button) => (await button.boundingBox())!));
+      for (const [index, first] of boxes.entries()) {
+        for (const second of boxes.slice(index + 1)) {
+          const overlaps = first.x < second.x + second.width && second.x < first.x + first.width
+            && first.y < second.y + second.height && second.y < first.y + first.height;
+          expect(overlaps).toBe(false);
+        }
+      }
+
+      await next.tap();
+      await expect(page.locator('#app')).toHaveAttribute('data-next', 'started');
+      await expect(card).toBeHidden();
+    });
+  }
 });
 
 test.describe('Desktop result card', () => {

@@ -1,0 +1,95 @@
+- id: NEONDRIFT-T110
+  title: "A car bought in the STORE can be driven at once"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one car in use that the STORE, CARS and src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/ui/Shell.ts
+    - src/main.ts
+    - src/ui/__tests__/shell_store.test.ts
+    - src/ui/__tests__/shell.test.ts
+    - e2e/flows.spec.ts
+  design: |
+    A car in the STORE costs 1200 credits. After the purchase its row says OWNED, and nothing else happens: the next run uses the old
+    car. The player has to find the new one in CARS. CARS opens on the car that was looked at last and doesn't draw its words again.
+    Someone who looked at Nova there before buying it still reads the lock and "Hit an ×10 combo" under the car they just paid for.
+    1. src/ui/Shell.ts:
+       a. `private selectCar(carId: string): void` does nothing for a car that opts.carLock reports as locked. Otherwise it saves
+          selectedCarId and calls opts.applyCar(carId). cycleCar() uses it in place of its own two lines.
+       b. `private selectedCarIndex(): number` gives the place of settings' selectedCarId in CARS, or 0. The constructor uses it in
+          place of its own lines.
+       c. go(), where it opens 'carpicker': set carIndex to selectedCarIndex() and call renderCar(), then call onCarPickerEnter as
+          today. CARS then always opens on the car in use, and the lock and its progress are those of this moment.
+       d. renderStore(), the row of an owned car: the word DRIVING in the .shell-store-owned look when it is the selected car. Else a
+          button DRIVE with the classes `shell-btn shell-store-equip`, data-action="drive-car" and data-id. OWNED goes away.
+       e. The click listener in buildStore(): 'drive-car' calls selectCar(id). renderStore() after it is there already.
+    2. src/main.ts, the applyCar option: also call `storePreview?.setCar(carById(carId))`, so the car at the top of the STORE
+       changes with the choice. It keeps the equipped glow and trail. Without an open STORE there is no preview, and nothing happens.
+    DRIVE and DRIVING follow EQUIP and EQUIPPED of the trails and glows. A purchase alone changes no car, as with those.
+    When it leaves: the button and the word belong to the row and go with the STORE. DRIVE turns into DRIVING on the click.
+    NOT IN SCOPE: prices, what credits buy, how a car is earned, a picture of a car that is not owned yet, a line in CARS that names
+    the price, cars that the STORE doesn't sell, WIPEOUT, src/style.css, CarPreview.ts, onKeyDown() (NEONDRIFT-T109 edits it), and
+    anything in src/game/ or src/state/.
+    src/ui/__tests__/shell_store.test.ts: let makeShell take the cars, and return its settings and the calls of applyCar and buyCar.
+    The T91 tests stay as they are. Exact titles:
+    "NEONDRIFT-T110 DRIVE picks the car that was just bought" (Nova for sale: the row has a price and no DRIVE. Buy it:
+    the row shows DRIVE. Click it: selectedCarId is nova, applyCar got nova, and the row reads DRIVING with no button),
+    "NEONDRIFT-T110 buying a car alone keeps the chosen car" (after the purchase selectedCarId is pulse, and applyCar got no nova),
+    "NEONDRIFT-T110 a trail is equipped and a glow is bought as before" (one click on EQUIP and one on the price of glow-gold: equip
+    and buyCosmetic each got their item once, and selectedCarId is still pulse).
+    src/ui/__tests__/shell.test.ts, beside the test about locked cars:
+    "NEONDRIFT-T110 CARS opens on the chosen car and knows what was bought" (all but pulse locked: go to Nova, whose lock line
+    shows, and close with DONE. Unlock Nova in the stub and open CARS again. It shows Pulse, and onCarPickerEnter got pulse. Go to Nova: the lock line is empty and selectedCarId is nova).
+    e2e/flows.spec.ts, "NEONDRIFT-T110 a bought car is the car of the next run": before boot put 1200 credits and no Nova
+    into the progress in localStorage. Go to Nova in CARS, see the lock, DONE. In the STORE buy Nova and click DRIVE: the row reads
+    DRIVING, and selectedCarId in localStorage is nova. Leave, and open CARS: it shows Nova with no lock line.
+    INVARIANT purchase-alone: buying a car does not change the car in use.
+    INVARIANT locked-not-picked: looking at a locked car in CARS still doesn't pick it and still shows what it asks for.
+    INVARIANT equip-kept: EQUIP and the price buttons of trails and glows still work as before.
+  acceptance:
+    - claim: "A car that the player owns has a DRIVE button in the STORE, and a click makes it the car in use."
+      proof: "unit test: NEONDRIFT-T110 DRIVE picks the car that was just bought"
+    - claim: "CARS opens on the car in use, and a car bought since the last visit shows no lock."
+      proof: "unit test: NEONDRIFT-T110 CARS opens on the chosen car and knows what was bought"
+    - claim: "The car at the top of the STORE changes with the choice."
+      proof: "grep: storePreview?.setCar( in src/main.ts"
+    - claim: "A browser test buys a car that it saw locked, picks it with DRIVE and finds it in CARS."
+      proof: "grep: NEONDRIFT-T110 a bought car is the car of the next run in e2e/flows.spec.ts"
+    - claim: "invariant:purchase-alone buying a car does not change the car in use."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T110 buying a car alone keeps the chosen car"
+    - claim: "invariant:locked-not-picked looking at a locked car in CARS still doesn't pick it and still shows what it asks for."
+      kind: guard
+      proof: "unit test: cycling to a locked car previews it but does NOT change the selection, and shows its requirement"
+    - claim: "invariant:equip-kept EQUIP and the price buttons of trails and glows still work as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T110 a trail is equipped and a glow is bought as before"
+  rationale: |
+    Roadmap goal 6 (decided): "A clear next goal." A new car is the largest thing a player saves credits for, and the game doesn't hand
+    it over when they get there. The roadmap also asks for a better interface: "where would I stop?"
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they buy Nova, the button next to it says DRIVE, and a click puts Nova on the stage and into the next
+    run. CARS shows it without a lock. Today PLAY starts with the old car, and CARS can still say that Nova is locked.
+    Settled by lookup: is this already filed or built? -> no; T91 is the only shard about the STORE page. It is about trails and glows
+    and lists the CARS page as not in scope.
+    Settled by lookup: does CARS really show an old lock? -> yes; go() in src/ui/Shell.ts calls only onCarPickerEnter. renderCar(), which
+    writes the lock line, runs at the start of the game and in cycleCar(). carIndex stays on the car that was looked at last.
+    Settled by lookup: does the same happen to a car that a run has earned? -> yes, by the same path, and point 1c cures both.
+    Settled by lookup: does a purchase pick the car? -> no; buyCar in src/main.ts only calls progress.buyCar().
+    Settled by lookup: what is for sale? -> Onyx, Nova and Slipstream at 1200 credits (STORE_CARS in src/utils/constants.ts). The
+    other four cars are free from the start.
+    Settled by lookup: does the preview keep the equipped glow? -> yes; CarMesh holds it across applyCar().
+    Settled by lookup: does it touch prices, credits or saved progress, which stay with the owner? -> no; the chosen car is a setting
+    that CARS already saves, and its form stays.
+    Settled by lookup: which existing tests change? -> none in what they expect; shell_store.test.ts has no cars today, and the browser
+    test that opens CARS again expects the chosen car. No test reads OWNED. The saved pictures of CARS start from a fresh profile,
+    where the first car is the chosen one.
+    Settled by lookup: does it collide with open work? -> no; #453 (NEONDRIFT-T108) and #454 (NEONDRIFT-T107) edit none of these files.
+    NEONDRIFT-T109 edits onKeyDown() in src/ui/Shell.ts, and neither task needs the other.
+    Not settled by lookup: how many players have bought a car. The game sends nothing from the device.

@@ -322,6 +322,7 @@ let ghostActive = false; // still feeding recorded intents (false once the recor
 let ghostBeaten = false; // latched the moment the live run out-scores the ghost's final score
 let newBestShown = false;
 let dailyBest = 0; // today's Daily best when this run started
+let dailyKey = 0; // the day whose Daily road this run drives
 const dailyTarget = { distance: 0, score: 0 }; // what the Daily HUD shows
 let gateCueShown = false;
 const ghostScratchIntent = createIntent(); // reused each sub-step (no per-frame allocation)
@@ -469,8 +470,9 @@ const shell = new Shell(app, settings, leaderboard, audio, {
     // Daily seed is fixed for the day; setupRunGhost races a ghost only if it was
     // recorded on THIS seed (today), and returns that same seed.
     const today = new Date();
+    dailyKey = dailyDateKey(today);
     const seed = setupRunGhost(GameMode.DailySlalom, dailySeed(today));
-    dailyBest = daily.today(dailyDateKey(today))?.bestScore ?? 0;
+    dailyBest = daily.today(dailyKey)?.bestScore ?? 0;
     dailyTarget.score = dailyBest;
     startRun(game, handlingFor(carId), missions.startBiome(), seed, scoringFor(carId), GameMode.DailySlalom, slowMoFor(carId));
   },
@@ -1013,7 +1015,7 @@ function frame(now: number): void {
     let creditsEarned = 0;
     if (isSlalom(game)) {
       // Daily Slalom submits its OWN event-driven score (not the classic integral).
-      dailyResult = daily.submitDaily(currentDailyDateKey(), game.slalomScore.score, game.distance, carIdNow);
+      dailyResult = daily.submitDaily(dailyKey, game.slalomScore.score, game.distance, carIdNow, currentDailyDateKey());
       bestForCrash = { distance: dailyResult.bestDistance, score: dailyResult.bestScore };
       // DAILY completion credits: once per day (the first run), plus a streak bonus.
       if (dailyResult.firstOfDay) {

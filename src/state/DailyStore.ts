@@ -11,9 +11,8 @@
  * Resilience mirrors the Leaderboard/Progress stores: every storage access is
  * wrapped, so blocked/disabled/corrupt storage can NEVER crash the game — it
  * falls back to an empty history and runs from memory for the session. Storage
- * is injectable for deterministic Node tests. The current date is NOT read here
- * — the caller passes today's `dateKey` (from dailyDateKey, local) — so the
- * store stays pure-ish and trivially testable.
+ * is injectable for deterministic Node tests. The caller supplies local date
+ * keys (from dailyDateKey), so the store stays independent of the clock.
  */
 
 import { DAILY_HISTORY_SIZE, DAILY_STORAGE_KEY, SIM_MATH_VERSION } from '../utils/constants';
@@ -37,19 +36,19 @@ export interface DailyEntry {
 
 /** Returned by submitDaily — drives the game-over daily callout. */
 export interface DailyResult {
-  /** True if this run set or beat today's best. */
+  /** True if this run set or beat the best for its start day. */
   isBest: boolean;
-  /** Today's run count INCLUDING this run. */
+  /** The start day's run count including this run. */
   runs: number;
-  /** Today's best after this run. */
+  /** The start day's best after this run. */
   bestScore: number;
   bestDistance: number;
-  /** True if this is the FIRST run of today (the daily-completion moment — the
-   *  credit award fires once per day, not on replays). */
+  /** True on the first completion of the start day's challenge, which earns the daily credit award. */
   firstOfDay: boolean;
-  /** Consecutive-days streak AFTER this run (≥1 on the first run of a day; on
-   *  replays it's the streak already standing for today). PROG-1 credit bonus. */
+  /** Consecutive-days streak after recording the run, used for the daily credit bonus. */
   streak: number;
+  /** Whether the run ended on a different local day. */
+  dayOver?: boolean;
 }
 
 interface DailyData {
@@ -102,12 +101,11 @@ export class DailyStore {
   }
 
   /**
-   * Record a finished DAILY run for `dateKey`: create today's entry if needed,
-   * bump the run count, update the best if this run beat it, prune to the
-   * DAILY_HISTORY_SIZE most-recent days, persist, and return the day's result.
-   * Never throws.
+   * Record a finished Daily run under its start day (`dateKey`), updating that
+   * day's run count, best and streak. Persist the streak and the most recent
+   * DAILY_HISTORY_SIZE days. `endKey` only affects the result callout.
    */
-  submitDaily(dateKey: number, score: number, distance: number, carId: string): DailyResult {
+  submitDaily(dateKey: number, score: number, distance: number, carId: string, endKey: number = dateKey): DailyResult {
     const s = num(score);
     const d = num(distance);
     let entry = this.data.history.find((e) => e.dateKey === dateKey);
@@ -131,7 +129,15 @@ export class DailyStore {
     this.data.history.sort((a, b) => b.dateKey - a.dateKey);
     this.data.history = this.data.history.slice(0, DAILY_HISTORY_SIZE);
     this.persist();
-    return { isBest, runs: entry.runs, bestScore: entry.bestScore, bestDistance: entry.bestDistance, firstOfDay, streak: this.data.streak };
+    return {
+      isBest,
+      runs: entry.runs,
+      bestScore: entry.bestScore,
+      bestDistance: entry.bestDistance,
+      firstOfDay,
+      streak: this.data.streak,
+      dayOver: endKey !== dateKey,
+    };
   }
 
   private load(): DailyData {

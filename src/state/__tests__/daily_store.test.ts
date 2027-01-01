@@ -28,6 +28,19 @@ describe('DailyStore — new-day creation + run counting', () => {
     expect(r2.runs).toBe(2);
     expect(s.today(TODAY)?.runs).toBe(2);
   });
+
+  it('NEONDRIFT-T105 a run that ends after midnight is saved under the day it started', () => {
+    const storage = memStorage();
+    const s = new DailyStore(storage);
+    const result = s.submitDaily(20261231, 1000, 100, 'pulse', 20270101);
+    expect(result.dayOver).toBe(true);
+
+    const reopened = new DailyStore(storage);
+    expect(reopened.today(20261231)).toMatchObject({ bestScore: 1000, bestDistance: 100, runs: 1 });
+    expect(reopened.today(20270101)).toBeNull();
+    expect(reopened.submitDaily(20270101, 1000, 100, 'pulse').dayOver).toBe(false);
+    expect(reopened.submitDaily(20270101, 1000, 100, 'pulse', 20270101).dayOver).toBe(false);
+  });
 });
 
 describe('DailyStore — best update', () => {
@@ -116,6 +129,17 @@ describe('DailyStore — PROG-1 streak + firstOfDay', () => {
     expect(s.submitDaily(20260601, 100, 10, 'pulse').streak).toBe(2); // next day
     expect(s.submitDaily(20260602, 100, 10, 'pulse').streak).toBe(3); // next day
     expect(s.submitDaily(20260610, 100, 10, 'pulse').streak).toBe(1); // gap → reset
+  });
+
+  it('NEONDRIFT-T105 the new day can still be played first and adds to the streak', () => {
+    const s = new DailyStore(memStorage());
+    expect(s.submitDaily(20261231, 1000, 100, 'pulse', 20270101).streak).toBe(1);
+    expect(s.submitDaily(20270101, 500, 50, 'pulse')).toMatchObject({
+      firstOfDay: true,
+      runs: 1,
+      streak: 2,
+      bestScore: 500,
+    });
   });
 
   it('streak persists across sessions', () => {

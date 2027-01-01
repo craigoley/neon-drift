@@ -460,8 +460,8 @@ export class Shell {
     this.crashNextEl.textContent = next ? `NEXT: ${next.label} · ${missionRemaining(next)}` : '';
     this.crashNextEl.style.display = next ? '' : 'none';
 
-    // For a daily run `best` is TODAY's best (chase-your-own); else the all-time #1.
-    const bestLabel = daily ? 'today' : 'best';
+    // For a Daily run `best` belongs to the day whose road the player drove.
+    const bestLabel = daily?.dayOver ? 'that day' : daily ? 'today' : 'best';
     this.crashBestEl.textContent = `${bestLabel} ${Math.round(best.score)} · ${usDistance(best.distance)}`;
 
     // Unlock moment: celebrate anything earned this run (else stay hidden).
@@ -1337,7 +1337,7 @@ export class Shell {
     let target = '';
     if (daily) {
       badge = daily.isBest ? 'DAILY BEST!' : `DAILY · RUN #${daily.runs}`;
-      target = streakLine(daily.streak, true);
+      target = daily.dayOver ? streakLine(this.opts.daily?.streak?.() ?? 0, false) : streakLine(daily.streak, true);
     } else if (placement) {
       if (placement.rank === 1) {
         badge = 'NEW BEST!'; // #1 implies the car best too — keep it to one punch

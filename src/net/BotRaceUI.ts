@@ -78,6 +78,8 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
   const strip = raceStrip('bot-race-strip');
 
   let race: BotRace | null = null;
+  let raced: BotTier | null = null;
+  let resultFired = false; // one-shot guard so the win credit awards exactly once
 
   const leaveRace = () => {
     root.remove();
@@ -85,19 +87,25 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
     race?.close();
     opts.onLeaveRace?.();
   };
+  const raceAgain = (tier: BotTier) => {
+    race?.close();
+    resultFired = false;
+    startRace(tier);
+  };
   const raceHud = new RaceHud(parent, {
     strip,
     onLeave: leaveRace,
     onRematch: () => {
-      race?.close();
-      resultFired = false;
-      if (raced) startRace(raced);
+      if (raced) raceAgain(raced);
+    },
+    nextLevel: () => {
+      if (!raced) return null;
+      const tier = TIERS[TIERS.indexOf(raced) + 1];
+      return tier ? { label: `RACE ${tier.label}`, start: () => raceAgain(tier) } : null;
     },
     winSubtitle: () => `you beat the ${raced?.label ?? ''} bot`,
   });
 
-  let raced: BotTier | null = null;
-  let resultFired = false; // one-shot guard so the win credit awards exactly once
   const startRace = (tier: BotTier) => {
     raced = tier;
     race = new BotRace(BOT_DIFFICULTY[tier.id], {

@@ -65,6 +65,8 @@ export interface RaceHudOptions {
   onLeave: () => void;
   /** Start another race immediately. */
   onRematch?: () => void;
+  /** The race to offer after a win, or null when there is none. */
+  nextLevel?: () => { label: string; start: () => void } | null;
   /** Ask the connected friend to race again. */
   onAskRematch?: () => void;
   /** WIN subtitle before the margin is appended (e.g. "you beat the HARD bot"). */
@@ -90,6 +92,7 @@ export class RaceHud {
   private readonly cardCredits: HTMLElement;
   private readonly cardKeys: HTMLElement;
   private readonly rematchButton?: HTMLButtonElement;
+  private readonly nextLevelButton?: HTMLButtonElement;
   private readonly rematchStatus?: HTMLElement;
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private raceOver = false;
@@ -154,16 +157,20 @@ export class RaceHud {
     this.cardCredits.hidden = true;
     const menuBtn = el('button', BTN, 'MENU');
     this.card.append(this.cardTitle, this.cardSub, this.cardCredits);
+    const raceButtons = opts.nextLevel
+      ? el('div', 'display:flex;flex-wrap:wrap;justify-content:center;gap:14px;')
+      : this.card;
+    if (opts.nextLevel) {
+      this.nextLevelButton = el('button', BTN);
+      this.nextLevelButton.hidden = true;
+      raceButtons.append(this.nextLevelButton);
+    }
     const { onRematch, onAskRematch } = opts;
     if (onRematch) {
       const rematchBtn = el('button', BTN, 'REMATCH');
       this.rematchButton = rematchBtn;
-      rematchBtn.addEventListener('click', () => {
-        this.card.style.display = 'none';
-        this.raceOver = false;
-        onRematch();
-      });
-      this.card.append(rematchBtn);
+      rematchBtn.addEventListener('click', () => this.startAnotherRace(onRematch));
+      raceButtons.append(rematchBtn);
     } else if (onAskRematch) {
       const status = el('p', 'margin:0;');
       status.setAttribute('role', 'status');
@@ -178,8 +185,10 @@ export class RaceHud {
       });
       this.rematchButton = button;
       this.rematchStatus = status;
-      this.card.append(status, button);
+      this.card.append(status);
+      raceButtons.append(button);
     }
+    if (raceButtons !== this.card) this.card.append(raceButtons);
     this.cardKeys = el('p', 'margin:0;');
     this.cardKeys.className = 'shell-hint race-keys';
     this.card.append(menuBtn, this.cardKeys);
@@ -219,8 +228,15 @@ export class RaceHud {
 
   friendLeft(): void {
     if (this.rematchButton) this.rematchButton.hidden = true;
+    if (this.nextLevelButton) this.nextLevelButton.hidden = true;
     if (this.rematchStatus) this.rematchStatus.textContent = 'Your friend left.';
     this.updateCardKeys();
+  }
+
+  private startAnotherRace(start: () => void): void {
+    this.card.style.display = 'none';
+    this.raceOver = false;
+    start();
   }
 
   raceAgain(): void {
@@ -260,6 +276,11 @@ export class RaceHud {
   private showResult(v: RaceView): void {
     if (this.raceOver) return;
     this.raceOver = true;
+    const nextButton = this.nextLevelButton;
+    if (nextButton) {
+      nextButton.hidden = true;
+      nextButton.onclick = null;
+    }
     this.cardCredits.hidden = true;
     this.cardCredits.textContent = '';
     this.hud.style.display = 'none';
@@ -280,6 +301,14 @@ export class RaceHud {
       this.cardTitle.textContent = 'YOU WIN';
       this.cardTitle.style.color = AHEAD;
       this.cardSub.textContent = `${this.opts.winSubtitle?.(v) ?? 'you won'} by ${finishMargin(v.gap)}`;
+      const next = this.opts.nextLevel?.();
+      if (nextButton && next) {
+        nextButton.textContent = next.label;
+        nextButton.hidden = false;
+        nextButton.onclick = () => {
+          if (this.raceOver && !nextButton.hidden) this.startAnotherRace(next.start);
+        };
+      }
     } else if (v.result === 'lose') {
       this.cardTitle.textContent = 'YOU LOSE';
       this.cardTitle.style.color = BEHIND;

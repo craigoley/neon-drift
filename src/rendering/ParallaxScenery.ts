@@ -254,17 +254,17 @@ export class ParallaxScenery {
   /** Reposition every prop into its streaming slot for the given travelled distance.
    *  `roadCenter` is the road's lateral centre at the player's distance — props are
    *  anchored to the ROAD (not the camera) so they never slide onto it at the edges. */
-  update(distance: number, roadCenter: number, startBiome = 0): void {
+  update(distance: number, roadCenter: number, startBiome = 0, world?: number): void {
     const worldOffset = startBiome * BIOME_CYCLE.span;
     for (const { layer, batches } of this.layers) {
       const near = layer.kind === 'pylon';
       for (const { mesh } of batches) mesh.count = 0;
       for (let side = -1; side <= 1; side += 2) {
         for (let i = 0; i < layer.count; i++) {
-          const world = near
-            ? roadsideWorldAt(slotTrackDistance(distance, layer.parallax, layer.gap, i, SCENERY.behind) + worldOffset)
+          const batch = near
+            ? world ?? roadsideWorldAt(slotTrackDistance(distance, layer.parallax, layer.gap, i, SCENERY.behind) + worldOffset)
             : 0;
-          const { mesh } = batches[world];
+          const { mesh } = batches[batch];
           this.placeProp(mesh, mesh.count++, layer, i, side, distance, roadCenter);
         }
       }

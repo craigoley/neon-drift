@@ -16,6 +16,7 @@ import { Controls } from './input/Controls';
 import { AudioEngine } from './audio/AudioEngine';
 import { runIntensity } from './audio/score';
 import { DrawnGame } from './rendering/DrawnGame';
+import { MenuDrive } from './rendering/MenuDrive';
 import { SceneManager } from './rendering/SceneManager';
 import { Environment } from './rendering/Environment';
 import { BiomeView } from './rendering/BiomeView';
@@ -783,6 +784,7 @@ let prevSlowMoTimer = game.powerups.effects.slowMoTimer;
 let ready = false; // flips true after the first rendered frame (test hook)
 const NO_UNLOCKS: string[] = [];
 const drawn = new DrawnGame();
+const menuDrive = new MenuDrive();
 const drawnRival = new DrawnGame();
 
 function beforeBotStep(): void {
@@ -1158,6 +1160,7 @@ function frame(now: number): void {
     share = botActive ? botRace!.stepShare() : accumulator / TIMESTEP;
   }
   drawn.draw(game, share);
+  menuDrive.apply(drawn, game, realDt, scene.lessMotion.matches);
 
   // Visuals advance on real time (only the simulation slows in slow-mo).
   scene.updateCamera(drawn, realDt);
@@ -1165,7 +1168,12 @@ function frame(now: number): void {
   stars.update(scene.camera.position.x, scene.camera.position.z);
   // Anchor roadside scenery to the ROAD centre (not the camera/player lateral) so
   // props never slide onto the road when the player is at an edge. (Bug fix.)
-  scenery.update(drawn.distance, roadCenterAt(game.seed, drawn.distance), game.startBiome);
+  scenery.update(
+    drawn.distance,
+    roadCenterAt(game.seed, drawn.distance),
+    game.startBiome,
+    game.phase === Phase.Menu && !scene.lessMotion.matches ? game.biome.from : undefined,
+  );
   biomeView.apply(game.biome); // environment palette + stars + traffic tint follow the active biome (self-throttled)
   road.setBands(!scene.lessMotion.matches);
   road.sync(game.seed, drawn.distance);

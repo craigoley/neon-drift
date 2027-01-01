@@ -1,0 +1,109 @@
+- id: NEONDRIFT-T114
+  title: "A race names each new world as the player drives into it"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one moment that the shared race readout, both race modes and src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/RaceHud.ts
+    - src/net/BotRaceUI.ts
+    - src/net/MpRaceUI.ts
+    - src/main.ts
+    - src/net/__tests__/race_worlds.test.ts
+  design: |
+    A race is 10000 units long and a world is 2600, so every race drives through Sunset, Midnight, Toxic and Dawn. A solo run says MIDNIGHT
+    and plays three notes when it gets there. A race says and plays nothing, because frame() in src/main.ts reads biomeChanged only in
+    the solo loop.
+    1. src/net/RaceHud.ts:
+       a. RaceHudOptions gets `onNewWorld?: () => void`, with a doc comment: the player drove into the next world, for its sound.
+       b. renderLive() finds the world of v.localDistance with updateBiome() and createBiomeState() of src/game/Biome.ts, on one
+          BiomeState that the HUD keeps. When `from` is not the world of the last call, remember it. If v.localDistance is at least
+          BIOME_CYCLE.span, also show the name and call onNewWorld. The start of a race, and of a rematch, is then never named.
+       c. The name is biomeToastLabel(from) in .race-toast, in the cyan that the file calls YOU, for MP_RACE.toastDurationMs like the
+          other words there.
+       d. Only one word shows at a time. If OVERTAKE!, PASSED or GO! is showing, the name waits and comes when that word's time is up.
+          OVERTAKE! or PASSED that comes while a name shows takes its place at once, and the name doesn't come back. onNewWorld is called
+          once, at the moment of the crossing.
+       e. A name that waits is dropped by showResult(), by raceAgain(), by showStartCount() with a number above 0 and by remove().
+    2. src/net/BotRaceUI.ts and src/net/MpRaceUI.ts: the same option with a doc comment, handed to new RaceHud as
+       `onNewWorld: opts.onNewWorld,`.
+    3. src/main.ts: add the option to each race on the line of onLeadChange, as the proofs read that line. In openMpLobby():
+       `onLeadChange: (localLeads) => audio.playLeadChange(localLeads), onNewWorld: () => audio.playMilestone(),`. In onVsComputer:
+       `onLeadChange: (leads) => audio.playLeadChange(leads), onNewWorld: () => audio.playMilestone(),`. That is the sound of a new world
+       in a solo run. It does nothing while the sound is not running.
+    When it leaves: the name fades after 0.9 seconds, and goes with the race readout when the card comes, when the pause screen opens and
+    when the player leaves. It doesn't move or blink, so it is the same for players who ask for less motion.
+    Each phone of a 2P race names the world of its own car, because localDistance is its own.
+    NOT IN SCOPE: the distance milestones and goals of a solo run, a glow, the world of the rival, the progress bar, the starting world of
+    a race, the words of a solo run, src/rendering/, src/style.css, BotRace.ts, MpRace.ts, raceMoments.ts, src/utils/ and anything in
+    src/game/, which is only read.
+    src/net/__tests__/race_worlds.test.ts (jsdom, fake timers), exact titles:
+    "NEONDRIFT-T114 a race against the computer names each world once" (mount as race_start.test.ts does and run the count down. Put the
+    player just before 2600 with the rival a little behind, and tick until the car is past it: .race-toast says MIDNIGHT at opacity 1,
+    onNewWorld ran once, and more ticks add nothing. The same at 5200 for TOXIC and 7800 for DAWN. MP_RACE.toastDurationMs after each, the
+    opacity is 0),
+    "NEONDRIFT-T114 a world's name waits for OVERTAKE! and never covers it" (a RaceHud on its own: flashLead(true), then render a live view
+    past 2600: OVERTAKE! stays for its full time, then MIDNIGHT shows for its own. Then flashLead(false) while TOXIC shows: PASSED at
+    once, and TOXIC doesn't come back),
+    "NEONDRIFT-T114 a name that waits is gone when the race ends" (flashLead(true), past 2600, then a finished view: after all timers the
+    toast never said MIDNIGHT. The same with remove()),
+    "NEONDRIFT-T114 the start of a race and of a rematch names no world" (no SUNSET after the count. Finish in Dawn, press REMATCH and run
+    the count down: GO! shows and onNewWorld has not run again. Past 2600 it says MIDNIGHT again).
+    INVARIANT lead-words-kept: OVERTAKE! and PASSED still show under the race readout and leave after the same time.
+    INVARIANT go-kept: GO! still leaves after its time.
+    INVARIANT start-unnamed: the start of a race and of a rematch names no world.
+    INVARIANT solo-names-kept: a solo run still names a world in cyan with its notes.
+  acceptance:
+    - claim: "A race shows the name of each new world once as the player's car enters it, and the name leaves again."
+      proof: "unit test: NEONDRIFT-T114 a race against the computer names each world once"
+    - claim: "The name waits while OVERTAKE! or PASSED shows, and makes way for them."
+      proof: "unit test: NEONDRIFT-T114 a world's name waits for OVERTAKE! and never covers it"
+    - claim: "A name that still waits when the race ends is not shown."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T114 a name that waits is gone when the race ends"
+    - claim: "A race against a friend hands on the moment too."
+      proof: "grep: onNewWorld: opts.onNewWorld in src/net/MpRaceUI.ts"
+    - claim: "A race against the computer plays the notes of a new world."
+      proof: "grep: audio.playLeadChange(leads), onNewWorld: () => audio.playMilestone() in src/main.ts"
+    - claim: "A race against a friend plays the notes of a new world."
+      proof: "grep: audio.playLeadChange(localLeads), onNewWorld: () => audio.playMilestone() in src/main.ts"
+    - claim: "invariant:lead-words-kept OVERTAKE! and PASSED still show under the race readout and leave after the same time."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T41 OVERTAKE! sits under the race readout and leaves again"
+    - claim: "invariant:go-kept GO! still leaves after its time."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T59 GO! leaves after its time"
+    - claim: "invariant:start-unnamed the start of a race and of a rematch names no world."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T114 the start of a race and of a rematch names no world"
+    - claim: "invariant:solo-names-kept a solo run still names a world in cyan with its notes."
+      kind: guard
+      proof: "grep: biomeToastLabel(game.biome.from), color: PALETTE.cyan, fanfare: true in src/main.ts"
+  rationale: |
+    Roadmap goal 9 (decided): "Every world is a place. [...] Entering one names it." That holds in a solo run and not in a race, where the
+    player always sees all four worlds.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in a race the sky turns blue, the word MIDNIGHT shows under the place and the gap, and three notes play. The
+    worlds then also mark how far the race has come. Today the road changes without a word or a sound.
+    Settled by lookup: is this already filed or built? -> no; T20 named the worlds in the solo loop, and T39 lists new-world words in a race
+    as not in scope, because the race readout lay over the place of those words. T41 has since given the race its own line for words.
+    Settled by lookup: does a race really pass through the worlds? -> yes; BotRace.ts and MpRace.ts start both cars in world 0,
+    BIOME_CYCLE.span is 2600 and MP_RACE.finishDistance is 10000, and update() in src/game/GameState.ts moves the biome in every mode.
+    Settled by lookup: why not the words of the solo HUD? -> .hud-toast lies where the race readout is. Goal 12 (proposed) says that no
+    message lies over another.
+    Settled by lookup: may the HUD read src/game/? -> yes; src/net/ imports it already, and updateBiome() is pure.
+    Settled by lookup: does the name fit on a phone? -> yes; .race-toast is one line of at most 40 px, MIDNIGHT is shorter than OVERTAKE!,
+    and e2e/hud_phone.spec.ts measures OVERTAKE! there at 360 px.
+    Settled by lookup: which existing tests change? -> none in what they expect; the tests that read .race-toast stay under 2600 units, and
+    those that draw a race near its finish don't read it.
+    Settled by lookup: does it touch the race itself, seeds, scores, credits or recorded runs? -> no; it only reads a distance.
+    Settled by lookup: is a goal before 9 open? -> goal 1 has NEONDRIFT-T113, goal 5 has #459 (T111) and goal 6 has #460 (T110).
+    Settled by lookup: does it collide with open work? -> #460 (NEONDRIFT-T110) also edits src/main.ts, in the applyCar option of the
+    Shell. This task changes one line in the options of each race, and neither needs the other. #459 and NEONDRIFT-T113 edit none of these
+    files.
+    Not settled by lookup: whether 0.9 seconds is long enough to read a name at speed. Nothing was played. OVERTAKE! has the same time.

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { NET } from '../src/utils/constants';
 import { boot, trackErrors } from './_helpers';
 
 /**
@@ -61,3 +62,44 @@ test('NEONDRIFT-T71 a link with a code opens the lobby with that code', async ({
   await expect(start).toBeVisible();
   await expect(lobby).toHaveCount(0);
 });
+
+for (const viewport of [{ width: 844, height: 390 }, { width: 667, height: 375 }, { width: 740, height: 300 }]) {
+  test.describe(`${viewport.width}×${viewport.height} touch`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    test('NEONDRIFT-T107 the 2P lobby can be read and left on a phone on its side', async ({ page }) => {
+      await page.route('**/api/signal?*', (route) =>
+        route.fulfill({ status: route.request().method() === 'POST' ? 200 : 404 }));
+      await boot(page);
+      await page.evaluate(() => {
+        window.requestAnimationFrame = () => 0;
+      });
+
+      await page.locator('.shell-mp-open').tap();
+      const lobby = page.locator('.mp-race-ui');
+      const heading = lobby.getByRole('heading', { name: '2-PLAYER RACE' });
+      await expect(heading).toBeInViewport({ ratio: 1 });
+
+      await lobby.getByRole('button', { name: 'HOST', exact: true }).tap();
+      const code = lobby.getByText(new RegExp(`^[${NET.codeAlphabet}]{${NET.codeLength}}$`));
+      const status = lobby.getByRole('status');
+      await expect(status).toHaveText('Send this code to your friend. The race starts when they join.');
+      await expect(heading).toBeInViewport({ ratio: 1 });
+      await expect(code).toBeInViewport({ ratio: 1 });
+      await expect(status).toBeInViewport({ ratio: 1 });
+      await expect(lobby.getByRole('button', { name: 'SEND LINK' })).toBeInViewport({ ratio: 1 });
+
+      const back = lobby.getByRole('button', { name: 'BACK', exact: true });
+      await back.scrollIntoViewIfNeeded();
+      const box = await back.boundingBox();
+      if (!box) throw new Error('BACK must have a box after scrolling');
+      expect(box.x).toBeGreaterThanOrEqual(-1);
+      expect(box.y).toBeGreaterThanOrEqual(-1);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+      await back.tap();
+      await expect(lobby).toHaveCount(0);
+      await expect(page.locator('.shell-start')).toBeVisible();
+    });
+  });
+}

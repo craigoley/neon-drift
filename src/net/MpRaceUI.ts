@@ -47,7 +47,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, style: string, text?:
   return e;
 }
 
-const PANEL = 'position:fixed;inset:0;z-index:9998;background:rgba(26,0,51,0.96);color:#e9d5ff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;';
+const PANEL = 'position:fixed;inset:0;z-index:9998;background:rgba(26,0,51,0.96);color:#e9d5ff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:safe center;overflow-y:auto;gap:min(14px,2vh);padding:min(24px,4vh) 24px;text-align:center;';
 // Mirrors the shell's `.shell-btn--ghost` design tokens (audit #191, F13) — cyan outline,
 // 10px radius, uppercase, cyan glow, 46px tap target — so the lobby matches the rest of the
 // shell. Kept inline (not the CSS class) to preserve this panel's deliberate self-contained
@@ -71,7 +71,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
   const backBtn = el('button', BTN, 'BACK');
   const row = el('div', 'display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;');
   row.append(hostBtn, el('span', 'opacity:0.5;', 'or'), codeInput, joinBtn);
-  const codeLine = el('p', 'font-size:clamp(28px,9vw,52px);font-weight:800;letter-spacing:0.3em;color:#00ffff;text-shadow:0 0 16px #00ffff;margin:6px 0;min-height:1em;');
+  const codeLine = el('p', 'font-size:clamp(28px,min(9vw,12vh),52px);font-weight:800;letter-spacing:0.3em;color:#00ffff;text-shadow:0 0 16px #00ffff;margin:6px 0;min-height:1em;');
   const status = el('p', 'margin:0;font-size:16px;min-height:1.2em;',
     invitedCode ? 'Your friend is waiting. Press JOIN to race.' : '');
   status.setAttribute('role', 'status');

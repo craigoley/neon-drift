@@ -1,0 +1,83 @@
+- id: NEONDRIFT-T125
+  title: "The first gate of a Daily run says that the middle earns more points"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one line of text that shares its place and its rules with the ramp, close-pass, pickup and road lines (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/HUD.ts
+    - src/rendering/__tests__/ramp_hint.test.ts
+  design: |
+    In the Daily a gate pays more the closer the car is to the middle of the gap. No screen says so. The player hears a slightly higher note and sees a
+    slightly brighter edge, and can't know what that means. So two runs with the same gates end with different scores, and nobody learns why.
+    1. src/rendering/HUD.ts shows it on the `.hud-roadcue` line, by the rules that the lines for a ramp (T75), a close pass (T116) and a pickup (T62) have:
+       a. In sync(), while playing a Daily run, when no line is running: if it was not told yet and game.slalomScore.gatesThreaded is above 0, show
+          "AIM CENTER · MORE POINTS" in CSS_PALETTE.cyan, with data-cue "gateCenter" and the fade and time of the other cues.
+       b. It comes before a pickup that is held. So the branch goes between the one for the close pass and showPickupHint().
+       c. It is told once for each visit to the page. The type Hint and the cue names of showCue() also take 'gateCenter', so there is one memory.
+          sync() asks it with this.toldHints.has('gateCenter'), as it does for the ramp and the close pass.
+       d. A line that a pause or the end of the run cuts short counts as not told. It comes back after RESUME, or after the first gate of the next Daily.
+    When it leaves: the line fades out by itself after ROAD_CUE.showMs, and goes at once on a pause, a crash or QUIT. It only changes opacity, so
+    players who ask for less motion get the same line. With the sound off it says the same.
+    NOT IN SCOPE: what a gate pays, a word or a number at every gate, CLEAN xN and MISS, the sound and the glow of a gate, the DAILY screen before the run,
+    gates in Classic or in a race, where the middle pays nothing, src/main.ts, src/style.css, src/utils/constants.ts and anything in src/game/.
+    src/rendering/__tests__/ramp_hint.test.ts, added to the existing tests, which stay as they are. Use its setup(), and pass a gate with
+    threadGate(game.slalomScore, 0.5) of src/game/SlalomScore.ts. Exact titles:
+    "NEONDRIFT-T125 the first gate of a Daily run says that the middle earns more and the line fades out" (nothing before the gate. After it: the text,
+    the cyan, data-cue, one animation of ROAD_CUE.showMs that ends at opacity 0, and none for a second gate, also in the next Daily run),
+    "NEONDRIFT-T125 a line about the middle that a pause cuts short comes back" (the pause cancels it and hides the line. It returns after resume().
+    Cut short by the end of the run, it waits for the first gate of the next Daily run),
+    "NEONDRIFT-T125 the middle is told before a pickup and the pickup follows",
+    "NEONDRIFT-T125 a gate says nothing about its middle in Classic or in a race" (also when gatesThreaded is above 0).
+    INVARIANT daily-pickups-kept: the ×2 pickup still promises nothing in a Daily run.
+    INVARIANT close-pass-line-kept: the first close pass of a Classic run still says what it earns.
+    INVARIANT daily-best-kept: a Daily run still shows the best score of today.
+  acceptance:
+    - claim: "After the first gate of a Daily run one line says that the center earns more points, and it fades out by itself."
+      proof: "unit test: NEONDRIFT-T125 the first gate of a Daily run says that the middle earns more and the line fades out"
+    - claim: "A line that a pause or the end of the run cuts short is shown again."
+      proof: "unit test: NEONDRIFT-T125 a line about the middle that a pause cuts short comes back"
+    - claim: "The line about the middle comes before the line about a pickup that is held."
+      proof: "unit test: NEONDRIFT-T125 the middle is told before a pickup and the pickup follows"
+    - claim: "The HUD asks its memory of told lines before it shows the line about the middle."
+      proof: "grep: toldHints.has('gateCenter') in src/rendering/HUD.ts"
+    - claim: "Classic and the races show no line about the middle of a gate."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T125 a gate says nothing about its middle in Classic or in a race"
+    - claim: "invariant:daily-pickups-kept the ×2 pickup still promises nothing in a Daily run."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T62 the x2 pickup says nothing in a Daily run"
+    - claim: "invariant:close-pass-line-kept the first close pass of a Classic run still says what it earns."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T116 the first close pass says what it earns and the line fades out"
+    - claim: "invariant:daily-best-kept a Daily run still shows the best score of today."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T99 a Daily run shows today's best score"
+  rationale: |
+    Roadmap goal 10 (decided): a run asks for "a gap to thread", and "the daily course stays the same for everyone". The Daily is the mode to play again
+    for a better score, so the player must know what makes one. The roadmap also asks whoever plans to judge a round by "is it clear what to do".
+    NEONDRIFT-T116 did the same for the close pass of a Classic run.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they slip through the first gate of the Daily and read AIM CENTER · MORE POINTS. At the next gate they aim for the middle,
+    and the higher note now means something.
+    Settled by lookup: is this already filed or built? -> no; T64 says on the DAILY screen to steer through the gaps and lists "words during a Daily run"
+    and "the scoring of gates" as not in scope. T60, T72 and T99 are about the milestones, the streak of days and the best score.
+    Settled by lookup: is the line true? -> yes; accuracyBonus() in src/game/SlalomScore.ts gives up to twice the points. The edge of the gap
+    itself can't be reached, because the whole car must fit. So the middle pays 41 to 53 percent more than the farthest pass that is still safe.
+    Settled by lookup: does any text say it today? -> no; no text in src/ui/ or src/rendering/HUD.ts speaks of the middle.
+    Settled by lookup: why not a word at every gate? -> SLALOM_FX in src/utils/constants.ts keeps the feedback of a single gate low on purpose, because it
+    comes every second. This is one line for each visit.
+    Settled by lookup: is the line of a Daily run free? -> mostly; only the pickup lines use it there, and this one goes first. T64 gave that use as the
+    reason to put its rule on the screen before the run. The order and the memory that T116 added since then solve it.
+    Settled by lookup: is "no tutorial" a decision? -> docs/game-audit-appropriateness-and-arc.md calls it acceptable. This line never stops the game.
+    Settled by lookup: does it fit? -> yes; it has 24 letters and signs, and e2e/hud_phone.spec.ts checks that line with 25 at 360 px.
+    Settled by lookup: does it change the road, a score, a recorded run or saved progress? -> no; the HUD only reads the count of gates.
+    Settled by lookup: which existing tests change? -> none, ramp_hint.test.ts only gets new ones; the tests that give the line an `animate` and start a Daily run never pass a gate. The other
+    tests have no `animate`, so no line runs in them.
+    Settled by lookup: does it collide with open work? -> no; #477 (NEONDRIFT-T123) and NEONDRIFT-T124 don't edit src/rendering/HUD.ts. None needs another.
+    Not settled by lookup: how many players aim for the middle already. The game sends nothing from the device.

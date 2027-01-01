@@ -1,0 +1,95 @@
+- id: NEONDRIFT-T124
+  title: "Light on the road shows the gap of each gate before the car gets there"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the drawn light, the tuning table and the main loop must agree with the gap that the game lets the car through (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/GateLight.ts
+    - src/utils/constants.ts
+    - src/main.ts
+    - src/rendering/__tests__/gate_light.test.ts
+  design: |
+    A gate is two orange walls across the road. Nothing marks the way through: the gap is only where the walls are missing. The Daily is one gate each
+    second, so this is all that its player looks at. Draw a strip of green light on the road that leads into the gap and through it.
+    1. src/rendering/GateLight.ts, new: `class GateLight` with `constructor(scene: THREE.Scene)` and
+       `sync(traffic: TrafficState, playerDistance: number): void`. It only reads the traffic, like TrafficRenderer, and allocates nothing per frame.
+       a. One THREE.InstancedMesh of TRAFFIC.poolSize flat strips, baked once. MeshBasicMaterial with vertexColors, additive, transparent, no depthWrite,
+          no fog, DoubleSide and forceSinglePass, as CarTrail has. frustumCulled is false. The mesh is only visible while it holds a strip.
+       b. A strip is as wide as the gap (openingHalfWidth * 2) around o.lateral. It starts at the far side of the walls (GATE.halfLength behind the
+          middle of the gate) and ends GATE_LIGHT.length in front of them, toward the car. It lies GATE_LIGHT.y above the road.
+       c. Its brightness is in the vertex colors: full along the middle line and GATE_LIGHT.edgeShare of it at both sides, full between the walls, and
+          0 at the end that is nearest to the car. It needs at least three columns for that.
+       d. setColorAt() gives each strip GATE_LIGHT.color times GATE_LIGHT.strength times its distance share: 0 from GATE_LIGHT.showFrom on, 1 from
+          GATE_LIGHT.fullFrom on, and even in between. So the light of a far gate comes up slowly, although the strip ignores the fog.
+       e. Every other kind of obstacle gets no strip. Unused instances are scaled to zero, as in TrafficRenderer.
+    2. src/utils/constants.ts, after TRAFFIC_VIS: `GATE_LIGHT` with color (OBSTACLE_COLORS.ramp, the green of "drive here"), strength 0.35,
+       edgeShare 0.4, length 26, y 0.05, showFrom 300 and fullFrom 180, each with a comment.
+    3. src/main.ts: `const gateLight = new GateLight(scene.scene);` beside `const traffic`, and right after traffic.sync() the line
+       `gateLight.sync(drawn.traffic, drawn.distance);`.
+    It is drawn in every mode that has gates and in LOW quality too, because it is one draw call and helps to play.
+    When it leaves: a strip goes with its gate, once that is behind the car, and all go with the run, because the menu has no traffic. It doesn't
+    blink or move on its own, so less motion changes nothing. The light belongs to the gate and not to the car. It is not a headlight beam.
+    NOT IN SCOPE: the walls and their color, TrafficRenderer.ts, where gates stand and how wide they open, what a gate pays, a mark on a gate that was
+    passed, text, sound, ramps, Zen and anything in src/game/, which is only read.
+    src/rendering/__tests__/gate_light.test.ts, new (a THREE.Scene needs no browser), exact titles:
+    "NEONDRIFT-T124 the light is as wide as the gap and leads into it" (two gates with different gaps, side and distance: read both instances. The
+    width, the middle and both ends fit the gate. Gates without a free wall on one side too. Switch both off: the mesh is invisible),
+    "NEONDRIFT-T124 the light is strongest in the middle of the gap and fades toward the car" (read position and color of the geometry. At every row
+    the middle is brighter than the sides, except at the near end, where all is 0. Row by row toward the car it never gets brighter),
+    "NEONDRIFT-T124 the light of a far gate comes up slowly" (one gate brought nearer from showFrom + 50 to 20 in small steps: the color starts at 0,
+    never falls, makes no jump, and stays the same from fullFrom on),
+    "NEONDRIFT-T124 only a gate lights the road" (a static, a mover and a ramp in range: no strip, and the traffic is equal before and after).
+    Look at the pictures of `npm run play` before you open the pull request. The walls must still be the loudest thing on the road.
+    INVARIANT gates-kept: the walls of a gate are drawn at the places and sizes of today.
+    INVARIANT same-daily-kept: the same Daily road and the same steering give the same run.
+  acceptance:
+    - claim: "A strip of light as wide as the gap leads over the road into each gate."
+      proof: "unit test: NEONDRIFT-T124 the light is as wide as the gap and leads into it"
+    - claim: "The middle of the gap is the brightest, and the light fades out on the road in front of the gate."
+      proof: "unit test: NEONDRIFT-T124 the light is strongest in the middle of the gap and fades toward the car"
+    - claim: "The light of a gate that comes into view grows slowly and doesn't pop in."
+      proof: "unit test: NEONDRIFT-T124 the light of a far gate comes up slowly"
+    - claim: "The game draws the light from the same traffic as the gates."
+      proof: "grep: gateLight.sync(drawn.traffic, drawn.distance) in src/main.ts"
+    - claim: "Cars, barriers and ramps put no light on the road."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T124 only a gate lights the road"
+    - claim: "invariant:gates-kept the walls of a gate are drawn at the places and sizes of today."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T122 gates, ramps and plain boxes are drawn as before"
+    - claim: "invariant:same-daily-kept the same Daily road and the same steering give the same run."
+      kind: guard
+      proof: "unit test: SLALOM: two runs of seed 123 over 600 steps are identical"
+  rationale: |
+    Roadmap goal 10 (decided): "The road asks for something different as a run goes on, such as a dense stretch, a calm one or a gap to thread, and the
+    player can see it coming." The dense and the calm stretch and the first gate have their words (NEONDRIFT-T23 and T24). The gap itself has no mark.
+    The roadmap also asks for "better graphics, look, feel". NEONDRIFT-T123, which is in progress, is the last gap this pass found in goal 8.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: green light runs over the dark road into the gap between two orange walls, and they steer onto it. In the Daily they
+    drive from one lit gap to the next. Today they look for the place where the wall is missing.
+    Settled by lookup: is this already filed or built? -> no; no shard is about the look of a gate. T122 lists gates as not in scope, T24 adds a line of
+    text before the first gate of a Classic run, and T118 and T120 are about ramps and the car.
+    Settled by lookup: what does a gate look like today? -> placeGateBars() in src/rendering/TrafficRenderer.ts draws one capped orange bar on each side
+    of the gap and nothing else.
+    Settled by lookup: how often does a player meet one? -> SLALOM.gateSpacing and constantSpeed are both 64, so one each second in the Daily. In Classic
+    and in races gates come from 1500 units on (OBSTACLE_DEFS.gate).
+    Settled by lookup: does the width tell the truth? -> yes; withinGateOpening() in src/game/Scoring.ts lets the car through when all of it is between
+    the two sides of the gap. So the whole car must be in the light.
+    Settled by lookup: does it break the color rule? -> no; orange and red stay danger and cyan stays the player. OBSTACLE_COLORS calls this green "go".
+    Settled by lookup: does the ban on headlight beams forbid it? -> no; the beams were lights of the car (CAR_GEO in src/utils/constants.ts). They turned
+    into opaque shapes, so this strip is additive, like the trail that T120 built.
+    Settled by lookup: does it make the game easier in a way that the owner keeps? -> no; the owner keeps scoring, credits, saved progress and how the car
+    handles. None of them changes.
+    Settled by lookup: does a recorded run, the Daily road or a score change? -> no; the drawing only reads (goal 4).
+    Settled by lookup: which existing tests change? -> none; GateLight is a new mesh that TrafficRenderer doesn't know. traffic_look.test.ts counts the
+    meshes of TrafficRenderer only. The saved pictures show menus, where there is no gate.
+    Settled by lookup: does it collide with open work? -> #477 (NEONDRIFT-T123) also edits src/main.ts, in the crash block and before shards.update(),
+    and JUICE in src/utils/constants.ts. This task edits other places and needs nothing from it. NEONDRIFT-T125 edits src/rendering/HUD.ts.
+    Not settled by lookup: how bright the strip looks on a phone, and in Toxic, where the grid is green too. Nothing was played in this pass. Strength and
+    color are two values to change.

@@ -17,6 +17,7 @@ import type { BestRun, LeaderboardStore, RunPlacement } from '../state/Leaderboa
 import type { DailyEntry, DailyResult } from '../state/DailyStore';
 import type { AudioEngine } from '../audio/AudioEngine';
 import { carById, CARS, carStats, cssHex, handlingFor, SCORING, SLALOM, UI } from '../utils/constants';
+import { dailyDateKey } from '../utils/daily';
 import { usDistance } from '../utils/units';
 import { crashLineClass } from './crashLines';
 import { playerHands, startHint } from './controlHints';
@@ -1607,9 +1608,10 @@ function fmtNum(n: number): string {
   return Math.round(n).toLocaleString('en-US');
 }
 
-/** Short YYYY-MM-DD for a recorded run; '—' for a migrated legacy entry (date 0). */
+/** Show the player's own date so SCORES and DAILY agree on when a day begins.
+ *  A migrated legacy entry (date 0) shows '—'. */
 function fmtDate(ms: number): string {
-  return ms > 0 ? new Date(ms).toISOString().slice(0, 10) : '—';
+  return ms > 0 ? fmtDateKey(dailyDateKey(new Date(ms))) : '—';
 }
 
 /** Format a YYYYMMDD daily date key (e.g. 20260531 → "2026-05-31"). */

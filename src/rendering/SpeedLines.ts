@@ -18,6 +18,7 @@ export class SpeedLines {
   private readonly lines: THREE.LineSegments;
   private readonly positions: Float32Array;
   private readonly material: THREE.LineBasicMaterial;
+  private readonly lessMotion: MediaQueryList;
   // Per-streak local base position (relative to the camera-following group).
   private readonly bx: Float32Array;
   private readonly by: Float32Array;
@@ -29,6 +30,7 @@ export class SpeedLines {
 
   /** `count` lets the composition root scale density down on touch devices. */
   constructor(scene: THREE.Scene, count: number = JUICE.speedLineCount) {
+    this.lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const n = count;
     this.positions = new Float32Array(n * 2 * 3);
     this.bx = new Float32Array(n);
@@ -66,6 +68,13 @@ export class SpeedLines {
   }
 
   update(cameraX: number, cameraY: number, cameraZ: number, normalizedSpeed: number, dt: number): void {
+    this.lines.visible = !this.lessMotion.matches;
+    if (!this.lines.visible) {
+      this.base = 0;
+      this.burstAmount = 0;
+      return;
+    }
+
     const target = clamp(inverseLerp(JUICE.speedLineThreshold, 1, normalizedSpeed), 0, 1);
     this.base += (target - this.base) * Math.min(1, dt * JUICE.speedLineOpacityRate);
     if (this.burstAmount > 0) this.burstAmount = Math.max(0, this.burstAmount - JUICE.speedLineBurstFade * dt);

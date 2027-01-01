@@ -1,0 +1,93 @@
+- id: NEONDRIFT-T116
+  title: "The first close pass says that it earns more points"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one line of text that shares its place and its rules with the ramp, pickup and road lines (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/HUD.ts
+    - src/rendering/__tests__/ramp_hint.test.ts
+  design: |
+    Driving close past another car raises the multiplier, up to ten times the points. It is the one thing in a Classic run that rewards
+    daring, and no screen says so. The first close pass glows softly at the edge, makes a short sound and turns x1.0 into about x1.5 in the
+    stats bar. CLOSE! comes only from a multiplier of 6 on. So a new player keeps as far away as they can, and scores little.
+    1. src/rendering/HUD.ts shows it on the `.hud-roadcue` line, by the rules that the lines for ramps (T75) and pickups (T62) have there:
+       a. In sync(), while playing, not in a race and not in a Daily run, when no line is running: if the close pass was not told yet and
+          game.score.combo is above SCORING.baseCombo, show "CLOSE PASS · MORE POINTS" in CSS_PALETTE.cyan, with data-cue "closePass" and
+          the fade and time of the other cues.
+       b. Order when several wait: a ramp ahead first, because it goes by. Then the close pass, because it has just happened. Then a
+          pickup, which is still held. So the branch goes between the one for the ramp and showPickupHint().
+       c. It is told once for each visit to the page. toldHints, activeHint and the cue names of showCue() also take 'closePass', so
+          there is one memory and not two.
+       d. HEAVY TRAFFIC AHEAD, CLEAR ROAD and THREAD THE GAP still take the line at once. A line that one of them, a pause or the end of
+          the run cuts short counts as not told. It comes back while the multiplier is still up, or with the next close pass.
+    When it leaves: the line fades out by itself after ROAD_CUE.showMs, and goes at once on a pause, a crash or QUIT. It only changes
+    opacity, so players who ask for less motion get the same line. With the sound off it says the same.
+    NOT IN SCOPE: what a close pass is or pays, the multiplier and its bar, CLOSE! and CLUTCH!, the glow and the sound, the goals in the
+    corner, words in a race or in the Daily, a tutorial, src/main.ts, src/style.css, src/utils/constants.ts and anything in src/game/.
+    src/rendering/__tests__/ramp_hint.test.ts, added to the existing tests, which stay as they are (use its setup() and placeRamp(), and
+    make a close pass with registerNearMiss(game.score) of src/game/Scoring.ts), exact titles:
+    "NEONDRIFT-T116 the first close pass says what it earns and the line fades out" (nothing before the pass. After it: the text, the cyan,
+    data-cue, one animation of ROAD_CUE.showMs that ends at opacity 0, and none for a second pass, also in the next run),
+    "NEONDRIFT-T116 a close-pass line cut short by a road warning comes back" (the warning takes the line at once. When it is over and the
+    multiplier is still up, the line returns. With the multiplier back at its base it waits for the next pass),
+    "NEONDRIFT-T116 a close pass is told after a ramp and before a pickup",
+    "NEONDRIFT-T116 a close pass says nothing in a race or in a Daily run".
+    INVARIANT road-cues-kept: HEAVY TRAFFIC AHEAD and CLEAR ROAD still show in their own colors and leave with the run.
+    INVARIANT gate-cue-kept: the first gate is still announced with THREAD THE GAP.
+    INVARIANT ramp-hint-kept: the first ramp still says to drive over it.
+    INVARIANT pickup-hints-kept: the first pickup of each kind still says what it does.
+  acceptance:
+    - claim: "The first close pass shows one line that says it earns more points, and the line fades out by itself."
+      proof: "unit test: NEONDRIFT-T116 the first close pass says what it earns and the line fades out"
+    - claim: "A line that a road warning cuts short is shown again while the multiplier is up, or with the next close pass."
+      proof: "unit test: NEONDRIFT-T116 a close-pass line cut short by a road warning comes back"
+    - claim: "A ramp ahead is told first, then the close pass, then a pickup that is held."
+      proof: "unit test: NEONDRIFT-T116 a close pass is told after a ramp and before a pickup"
+    - claim: "A race and a Daily run show no line about a close pass."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T116 a close pass says nothing in a race or in a Daily run"
+    - claim: "invariant:road-cues-kept the heavy and clear road cues still show in their own colors and leave with the run."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T23 the HUD road cue reads HEAVY TRAFFIC AHEAD and CLEAR ROAD"
+    - claim: "invariant:gate-cue-kept the first gate is still announced with THREAD THE GAP."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T24 the HUD road cue reads THREAD THE GAP in the danger orange"
+    - claim: "invariant:ramp-hint-kept the first ramp still says to drive over it."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T75 the first ramp says to drive over it and the line fades out"
+    - claim: "invariant:pickup-hints-kept the first pickup of each kind still says what it does."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T62 the first pickup of each kind says what it does"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something. A close pass, a pickup, a milestone, a new best and a wipeout each have
+    their own look and sound". The close pass has both, but the first one doesn't say what it was. The roadmap also asks whoever plans to
+    judge a round by "is it clear what to do".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they slip past a car by a hair, and the line says CLOSE PASS · MORE POINTS while the multiplier jumps and its
+    bar fills. They look for the next car to shave, and "Thread 5 near-misses" in the corner makes sense.
+    Settled by lookup: is this already filed or built? -> no; T69 added the bar under the multiplier and lists "words about close passes" as not
+    in scope. T62 explains pickups and T75 the first ramp.
+    Settled by lookup: does any screen explain it? -> no; the start screen names steering and slow-mo and says "weave through traffic", and the
+    goals and missions only say "near-misses".
+    Settled by lookup: when does the game first speak of a close pass today? -> at tier 2 (JUICE.nearMissCalloutTier), a multiplier of 6, or
+    3 for a very close one (src/main.ts). A new player rarely gets there.
+    Settled by lookup: is the line true? -> yes; registerNearMiss() raises the combo, and integrateScore() multiplies every point by it
+    (src/game/Scoring.ts). In the Daily the score ignores it, so the line stays silent there. A race is won by distance.
+    Settled by lookup: does a raised combo always mean a close pass? -> yes; registerNearMiss() is the only code that raises it.
+    Settled by lookup: is "no tutorial" a decision? -> docs/game-audit-appropriateness-and-arc.md calls it acceptable. This is one line that
+    never stops the game, as T62 and T75 are.
+    Settled by lookup: does the line last long enough? -> it shows for 1.8 seconds, and the shortest combo of any car lasts 3.5.
+    Settled by lookup: is cyan right? -> yes; CLOSE! and the edge glow of a close pass are cyan. Orange and red stay for danger.
+    Settled by lookup: does it fit? -> yes; it has 24 letters and signs, and e2e/hud_phone.spec.ts checks that line with 25 at 360 px.
+    Settled by lookup: does it change the course, scores, recorded runs or saved progress? -> no; the HUD only reads the combo.
+    Settled by lookup: which existing tests change? -> none; the tests that raise the combo have no animate on that line, so no line runs,
+    and the tests of the ramp and pickup lines never raise it.
+    Settled by lookup: does it collide with NEONDRIFT-T115? -> no; the two share no file, and neither needs the other.
+    Not settled by lookup: how many new players keep their distance. The game sends nothing from the device. Which pull requests are open
+    could not be read in this pass either.

@@ -1,0 +1,98 @@
+- id: NEONDRIFT-T115
+  title: "Zen turns the sound on and off without leaving the world"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one sound setting that the Zen screen, the shell and src/main.ts must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/zen/ZenSoundButton.ts
+    - src/zen/ZenSession.ts
+    - src/main.ts
+    - src/ui/Shell.ts
+    - src/zen/__tests__/zen_sound_button.test.ts
+    - src/ui/__tests__/pause_sound.test.ts
+    - e2e/zen_edges.spec.ts
+  design: |
+    Zen has music, an engine and a note for each light, and no switch for them. The switches are in SETTINGS and on the pause screen of a
+    run, and Zen has no pause screen. A player who wants quiet must press EXIT, and the world they were driving in is gone: each visit to
+    Zen makes a new one.
+    1. src/zen/ZenSoundButton.ts, new, DOM only and no three:
+       `zenSoundButton(style: string, on: boolean, toggle: () => boolean): HTMLButtonElement`
+       a. A button of type button with the class `zen-sound`, role switch, the aria-label "Sound" and the style it is given.
+       b. It reads "SOUND ON" or "SOUND OFF", with aria-checked to match.
+       c. A click calls toggle(), which gives the new state, and the button shows that state.
+       d. mousedown calls preventDefault, as the SLOW-MO button does, so a click leaves no focus behind and SPACE doesn't press it again.
+          Tab still reaches it, and Enter and SPACE then press it.
+    2. src/zen/ZenSession.ts: ZenSessionOptions gets `soundOn: boolean` and `onToggleSound: () => boolean`, each with a doc comment.
+       The constructor puts the button in the overlay right after EXIT, in the same BTN style, directly under it:
+       `position:absolute;top:calc(48px + ${zenInset('top', 12)});${zenEdge('left', 12)}padding:8px 12px;font-size:13px;`.
+       So it keeps clear of a notch as EXIT does. It is below EXIT and not beside it, because on a phone of 320 the map begins there.
+    3. src/ui/Shell.ts: toggleSound() is no longer private and returns the new state, with a doc comment that Zen uses it too. It still
+       saves the setting, applies it and redraws both other switches, so there is one place that does this.
+    4. src/main.ts, in the options of ZenSession: `soundOn: settings.get('soundEnabled'),` and
+       `onToggleSound: () => shell.toggleSound(),`.
+    When it leaves: the button belongs to the Zen overlay, stays while the player is in Zen and goes with it on EXIT, Esc or Back. It
+    doesn't move, blink or fade, so it is the same for players who ask for less motion.
+    NOT IN SCOPE: a second switch for the music alone, a volume slider, a key for the sound, a pause screen in Zen, a way to keep or share a
+    world, the other buttons and the hint of Zen, the sounds themselves, src/audio/, src/style.css and anything in src/game/.
+    src/zen/__tests__/zen_sound_button.test.ts (jsdom), exact titles:
+    "NEONDRIFT-T115 the sound button in Zen shows and changes the setting" (made with on and with off: the words and aria-checked. A
+    click calls toggle once and shows the state that toggle gave, both ways),
+    "NEONDRIFT-T115 a mouse click leaves no focus on the sound button" (a mousedown event is default-prevented).
+    src/ui/__tests__/pause_sound.test.ts, added to the existing tests, which stay as they are:
+    "NEONDRIFT-T115 the sound switched off in Zen is off in SETTINGS and on the pause screen" (toggleSound() of the shell gives false,
+    saves it, calls setEnabled(false) once, and both switches read off. Again: true, and both read on).
+    e2e/zen_edges.spec.ts, "NEONDRIFT-T115 Zen turns its sound off on a phone", at both sizes of that file, with its insets set as the T45
+    test does: the button is whole inside the insets and overlaps none of EXIT, the map, the hint, GAS and BRAKE. A tap reads SOUND OFF
+    and Zen stays open. After EXIT, SETTINGS reads OFF for the sound.
+    INVARIANT settings-switch-kept: the switches in SETTINGS still turn the sound and the music on and off.
+    INVARIANT pause-switch-kept: the pause screen still turns the sound off and on, and stays open.
+    INVARIANT mute-kept: sound that is off or paused stays silent after the player comes back from another app.
+  acceptance:
+    - claim: "A button in Zen says whether the sound is on, and a press changes it."
+      proof: "unit test: NEONDRIFT-T115 the sound button in Zen shows and changes the setting"
+    - claim: "The choice made in Zen is saved and shows in SETTINGS and on the pause screen."
+      proof: "unit test: NEONDRIFT-T115 the sound switched off in Zen is off in SETTINGS and on the pause screen"
+    - claim: "A mouse click leaves no focus on the button, so SPACE doesn't press it again."
+      proof: "unit test: NEONDRIFT-T115 a mouse click leaves no focus on the sound button"
+    - claim: "The Zen screen shows the button."
+      proof: "grep: zenSoundButton( in src/zen/ZenSession.ts"
+    - claim: "The button uses the same switch as SETTINGS and the pause screen."
+      proof: "grep: onToggleSound: () => shell.toggleSound() in src/main.ts"
+    - claim: "A browser test finds the button clear of the notch and of every other control on a phone, and turns the sound off with a tap."
+      proof: "grep: NEONDRIFT-T115 Zen turns its sound off on a phone in e2e/zen_edges.spec.ts"
+    - claim: "invariant:settings-switch-kept the switches in SETTINGS still turn the sound and the music on and off."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T87 the switches in SETTINGS still turn the sound and the music on and off"
+    - claim: "invariant:pause-switch-kept the pause screen still turns the sound off and on, and stays open."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T87 the pause screen turns the sound off and on again"
+    - claim: "invariant:mute-kept sound that is off or paused stays silent after the player comes back from another app."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T42 sound that is off or paused stays silent after coming back"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard. Every control has a touch path". In Zen the sound has no path
+    at all, by touch or by key. NEONDRIFT-T87 closed this gap for runs and left Zen out, because Zen has no pause screen.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: someone cruises through Zen on a train and wants quiet. They tap SOUND ON under EXIT, it reads SOUND OFF, and
+    they drive on in the same world. Today they must leave, open SETTINGS and come back to a different one.
+    Settled by lookup: is this already filed or built? -> no; T87 names Zen as not in scope, and the overlay in src/zen/ZenSession.ts has
+    EXIT, GAS, BRAKE, the map and the hint.
+    Settled by lookup: does EXIT really lose the world? -> yes; exitZen() in src/main.ts disposes the session, and onZen starts the next one
+    with playSeed(), which is random unless ?seed= is set.
+    Settled by lookup: does the switch act at once in Zen? -> yes; setEnabled() in src/audio/AudioEngine.ts moves the master volume, and the
+    Zen branch of frame() calls updateMusic() on every frame, which goes on when the sound is on again.
+    Settled by lookup: why one button and not two? -> the sound switch silences the music too, and Zen is the screen with the least on it.
+    Settled by lookup: is there room? -> yes by the numbers: EXIT ends near 50 px from the top, the button near 95, and on a tall phone the hint
+    starts at 150. On a phone on its side the hint is centered, and BRAKE starts near 300 of 375. The browser test measures it.
+    Settled by lookup: may ZenSession be tested in jsdom? -> no, CLAUDE.md says so. That is why the button is its own file.
+    Settled by lookup: which existing tests change? -> none in what they expect; they find the buttons of Zen by class or by the words GAS
+    and BRAKE, and no saved picture shows Zen. Shell.toggleSound() is used only by the two switches.
+    Settled by lookup: does it touch scores, seeds, recorded runs or saved progress? -> no; it writes the setting that SETTINGS writes.
+    Settled by lookup: does it collide with NEONDRIFT-T116? -> no; the two share no file, and neither needs the other.
+    Not settled by lookup: which pull requests are open. GitHub could not be read in this pass. The work of T105 to T114 is in this checkout.

@@ -1,0 +1,95 @@
+- id: NEONDRIFT-T118
+  title: "A ramp lifts the car off the road for a short hop"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one drawn arc that the tuning table, the car renderer and the less-motion setting must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/carHop.ts
+    - src/rendering/VehicleRenderer.ts
+    - src/utils/constants.ts
+    - src/rendering/__tests__/car_hop.test.ts
+  design: |
+    A ramp is drawn as a wedge that rises to 0.5 units, and the game tells the player to drive over it. But the car is always drawn at
+    height 0, so it goes flat through the wedge. The green glow and the burst of speed come, and the jump that the shape promises doesn't.
+    The hop is drawn only. The game already says when it starts: a ramp sets vehicle.boostTimer to RAMP.boostDuration, and it counts down.
+    1. src/utils/constants.ts, after CAR_VIS, `CAR_HOP` with a doc comment for each value: `seconds: 0.5` (length of the hop in game time),
+       `height: 0.9` (world units at the top, lower than TRAFFIC_VIS.meshHeight, because the car still hits what it hits) and
+       `pitch: 0.12` (radians, the most that the nose points up or down).
+    2. src/rendering/carHop.ts, new and pure, beside cameraJitter.ts: `hopProgress(boostTimer: number, lessMotion: boolean): number` is
+       (RAMP.boostDuration - boostTimer) / CAR_HOP.seconds, and 0 with less motion, with no boost, or once that is 1 or more.
+       `hopHeight(progress)` is CAR_HOP.height * sin(PI * progress). `hopPitch(progress)` is CAR_HOP.pitch * sin(2 * PI * progress): the nose
+       goes up on the way up, is level at the top, and goes down on the way down. Both are 0 at the start and at the end.
+    3. src/rendering/VehicleRenderer.ts: keep the media query for less motion in a field, made once in the constructor with
+       `window.matchMedia?.('(prefers-reduced-motion: reduce)')`, as src/zen/ZenNeon.ts does. An existing test builds this class where there
+       is no matchMedia. sync() sets chassis.position.y and chassis.rotation.x from the two functions, in every call, and the lean as today.
+       Only the chassis moves. The light under the car is its sibling and stays on the road, which is what shows the height.
+    The player's car, the rival in both races and the rival ghost are all drawn by this class and hop each at their own ramp.
+    When it leaves: the car is back on the road after CAR_HOP.seconds of game time, long before the boost ends. In slow-mo the hop is slower,
+    a pause holds it, and a new run or QUIT starts with boostTimer 0, on the road. A second ramp starts a new hop.
+    With less motion the car stays on the road. The glow, the sound and the speed still tell that the ramp worked.
+    NOT IN SCOPE: what a ramp gives, collisions in a hop (unchanged), steering, the camera, a new sound, the trail and the shield ring (both
+    stay on the road), the look and the place of ramps, Zen, src/main.ts, CarMesh.ts, TrafficRenderer.ts and anything in src/game/.
+    src/rendering/__tests__/car_hop.test.ts (jsdom, or a stubbed window as in fx_opacity.test.ts), exact titles:
+    "NEONDRIFT-T118 a ramp lifts the car and sets it down again" (start a run, put a ramp on the car as obstacle_variety.test.ts does, and
+    step update() and sync() until the boost is over. The chassis starts at 0, comes within a tenth of CAR_HOP.height near the middle, is at 0
+    with no pitch after CAR_HOP.seconds, and stays there. group.position.y is 0 all the time. The same with a forward offset, as for a rival),
+    "NEONDRIFT-T118 a hopping car neither sinks into the road nor rises over the traffic" (for every car in CARS and the whole hop: the lower
+    end of the car, half of CAR_VIS.length times its lengthMul times the sine of the pitch, is never more than hopHeight, and hopHeight is
+    below TRAFFIC_VIS.meshHeight),
+    "NEONDRIFT-T118 with less motion the car stays on the road" (height and pitch are 0 for the whole boost. Turn the setting off in the
+    middle of a hop: the next sync() lifts the car),
+    "NEONDRIFT-T118 a car that takes no ramp is drawn as before" (boostTimer 0, and a boost older than the hop: height and pitch 0, the place
+    and the lean from lateral and lateralVel as they are today).
+    INVARIANT same-run-kept: the same seed and the same steering give the same run.
+    INVARIANT no-ramp-no-hop: a car that takes no ramp has the same place and lean as today.
+    INVARIANT ghost-look-kept: the rival ghost of a solo run keeps its colors and its see-through look.
+  acceptance:
+    - claim: "A car that drives over a ramp rises, comes down again within half a second of game time, and its light stays on the road."
+      proof: "unit test: NEONDRIFT-T118 a ramp lifts the car and sets it down again"
+    - claim: "In a hop no car dips into the road, and none rises as high as the traffic that it can still hit."
+      proof: "unit test: NEONDRIFT-T118 a hopping car neither sinks into the road nor rises over the traffic"
+    - claim: "The car renderer, which draws the player, the rivals and the ghost, uses the hop."
+      proof: "grep: hopHeight( in src/rendering/VehicleRenderer.ts"
+    - claim: "The length, the height and the pitch of the hop are tuning values."
+      proof: "grep: export const CAR_HOP = in src/utils/constants.ts"
+    - claim: "Players who ask for less motion see the car stay on the road."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T118 with less motion the car stays on the road"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+    - claim: "invariant:no-ramp-no-hop a car that takes no ramp has the same place and lean as today."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T118 a car that takes no ramp is drawn as before"
+    - claim: "invariant:ghost-look-kept the rival ghost of a solo run keeps its colors and its see-through look."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T81 the rival ghost of a solo run looks as before"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something." The earlier goals have no gap that this pass found, apart from the even
+    road of #468. The ramp is the one thing on the road that the player should aim for, and the picture of taking it is a car that goes
+    through a wedge. The roadmap also asks for "better graphics, look, feel".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they steer onto the green ramp, the nose comes up, the car leaves its light on the road, lands, and shoots ahead.
+    In a race they also see the rival hop at the ramp it takes.
+    Settled by lookup: is this already filed or built? -> no; T75 tells the player to drive over the first ramp, T39 and T43 gave it the glow
+    and the sound in a race, and T117 draws the car between two steps. No shard speaks of a hop.
+    Settled by lookup: is the car really flat on a ramp? -> yes; sync() in src/rendering/VehicleRenderer.ts sets x, z and the lean. Nothing in
+    a race or a run sets a height. buildRamp() in src/rendering/TrafficRenderer.ts calls the wedge "a launch ramp you drive up".
+    Settled by lookup: is boostTimer set by anything else? -> no; only the ramp in src/game/GameState.ts sets it, and src/game/Vehicle.ts counts
+    it down in game time. createVehicleState() starts it at 0.
+    Settled by lookup: is it "how the car handles", which stays with the owner? -> no; update() gets the same intents and the renderer only
+    reads. Recorded runs, the ghost, race results and scores stay the same (goal 4).
+    Settled by lookup: does a hop look as if the car could fly over traffic? -> the top is 0.9 units, and traffic is 1.2 and gates 2.4 high.
+    Settled by lookup: does the Daily change? -> no; its road has gates only.
+    Settled by lookup: what does less motion ask for? -> goal 5: "a new effect must follow the same setting". The car stays on the road.
+    Settled by lookup: which existing tests change? -> none; rival_see_through.test.ts builds VehicleRenderer without matchMedia, hence
+    the `?.`. No saved picture shows a car on a ramp.
+    Settled by lookup: does it collide with open work? -> no; #468 (NEONDRIFT-T117) edits none of these files. It hands sync() a vehicle of the
+    same type with the boostTimer of the last step. Neither needs the other.
+    Not settled by lookup: whether 0.5 seconds and 0.9 units feel right. Nothing was played in this pass. They are two numbers to change.

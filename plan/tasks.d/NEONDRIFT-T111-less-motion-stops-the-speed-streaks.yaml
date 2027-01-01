@@ -1,0 +1,84 @@
+- id: NEONDRIFT-T111
+  title: "With less motion, no streaks rush past the car in a run or in Zen"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule for the streaks of the race and of Zen, which are two classes in two folders (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/SpeedLines.ts
+    - src/rendering/__tests__/fx_opacity.test.ts
+    - src/zen/ZenSpeedStreaks.ts
+    - src/zen/__tests__/zen_arch_ring.test.ts
+  design: |
+    At high speed cyan lines rush past the camera on all sides, 80 of them on a computer and 48 on a phone. Every close pass also makes
+    them flash up at half brightness and fade within about 0.2 seconds. In Zen an arch sends 28 more past the car for 11 seconds.
+    Neither class reads the setting for less motion, so a player who asked for it gets all of this.
+    1. src/rendering/SpeedLines.ts:
+       a. Keep one MediaQueryList, `window.matchMedia('(prefers-reduced-motion: reduce)')`, made once in the constructor, as
+          PowerupRenderer.ts does. Read its `matches` in update(), so that a change takes effect without a reload.
+       b. update() with less motion: set lines.visible to false, set base and burstAmount to 0, and return before the loop that moves
+          the lines. Without it: set lines.visible to true and go on as today.
+    2. src/zen/ZenSpeedStreaks.ts: the same MediaQueryList, made once in the constructor. In update() the first check, which hides the
+       mesh and returns when the intensity is low, also does so when `matches` is true.
+    What a player with less motion still gets: a close pass has its soft edge glow, its sound and the multiplier. An arch has its
+    flash, its ripple, its sound and the speed itself. The road's dashes and the MPH still show how fast the car is.
+    When they leave: in the next frame after the player turns the setting on. They come back in the next frame after it is turned off.
+    NOT IN SCOPE: the number, color, speed and brightness of the lines for everybody else, the field of view, the trail behind the car,
+    the color split of PostProcessing.ts (about a pixel at the edge of the screen), a switch of our own in SETTINGS, src/main.ts,
+    src/zen/ZenRenderer.ts, src/utils/constants.ts and anything in src/game/.
+    Add the tests to two files that exist, and leave the tests in them as they are: src/rendering/__tests__/fx_opacity.test.ts, which holds
+    the other less-motion tests, and src/zen/__tests__/zen_arch_ring.test.ts, which holds those of the arch. Build the class with a three
+    Scene and stub `window` with a matchMedia whose result the test can change, as createShieldRing() in fx_opacity.test.ts does, and
+    take the stub away after each test. No WebGL is needed. Find the LineSegments among the children of the scene.
+    Exact titles in fx_opacity.test.ts:
+    "NEONDRIFT-T111 with less motion no streak rushes past the car" (burst() and then a second of frames at full speed: not visible in
+    any frame. Turn the setting off: visible with an opacity above 0 after some frames. Turn it on again: gone in the next frame.
+    matchMedia was called once),
+    "NEONDRIFT-T111 without the setting the streaks are as before" (visible; after burst() at speed 0 the opacity is JUICE.speedLineBurst
+    less one frame of JUICE.speedLineBurstFade and falls to 0; at full speed it rises towards 1).
+    Exact titles in zen_arch_ring.test.ts:
+    "NEONDRIFT-T111 with less motion an arch draws no streaks" (intensity 1 over a second of frames, and the change of the setting),
+    "NEONDRIFT-T111 without the setting an arch draws its streaks as before" (at intensity 1 visible with ZEN_ARCH.streakOpacity, and
+    hidden below ZEN_ARCH.streakMinIntensity).
+    INVARIANT race-streaks-kept: without the setting the lines of a run show, flash at a close pass and fade as before.
+    INVARIANT zen-streaks-kept: without the setting an arch in Zen still sends its streaks past the car.
+  acceptance:
+    - claim: "With less motion, no streak is drawn in a run, neither at top speed nor at a close pass."
+      proof: "unit test: NEONDRIFT-T111 with less motion no streak rushes past the car"
+    - claim: "With less motion, an arch in Zen speeds the car up without streaks."
+      proof: "unit test: NEONDRIFT-T111 with less motion an arch draws no streaks"
+    - claim: "The speed lines of a run read the player's setting."
+      proof: "grep: prefers-reduced-motion in src/rendering/SpeedLines.ts"
+    - claim: "The streaks of Zen read the player's setting."
+      proof: "grep: prefers-reduced-motion in src/zen/ZenSpeedStreaks.ts"
+    - claim: "invariant:race-streaks-kept without the setting the lines of a run show, flash at a close pass and fade as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T111 without the setting the streaks are as before"
+    - claim: "invariant:zen-streaks-kept without the setting an arch in Zen still sends its streaks past the car."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T111 without the setting an arch draws its streaks as before"
+  rationale: |
+    Roadmap goal 5 (decided): "Comfortable to look at. Players who ask their device for less motion get less camera shake and flashing."
+    The roadmap calls it built, and these streaks are the part that was missed: a flash of lines over the whole view at each close pass.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with Reduce Motion on in the phone's settings, the view beside the road stays calm at high speed, and a close
+    pass only glows softly at the edge. Today dozens of bright lines stream past and flash with each close pass.
+    Settled by lookup: is this already filed or built? -> no; T4 took the camera shake, T18 the glows of ScreenFx, T19 the hint line,
+    T54 the shield ring and T68 the warp of Zen. No shard has the speed lines or the streaks of an arch as its subject.
+    Settled by lookup: is the setting read for them anywhere? -> no; prefers-reduced-motion is read in SceneManager, ScreenFx,
+    PowerupRenderer, style.css and, in src/zen/, by the sky, the lights, the neon and the warp. main.ts uses it for the bands of the road.
+    Settled by lookup: dim or remove? -> remove; the streaming is the motion itself, and the bands of the road already stop with this
+    setting for the same reason. Goal 8 asks that these players "still see everything that happened", and the edge glow does that.
+    Settled by lookup: do goals 1 to 4 have open work? -> only what is in progress or filed: #456 (NEONDRIFT-T109) and NEONDRIFT-T110.
+    Settled by lookup: which existing tests change? -> none; no test builds SpeedLines or ZenSpeedStreaks, and no browser test asks for
+    less motion.
+    Settled by lookup: does the task add a module that needs a caller? -> no; src/main.ts already builds SpeedLines and
+    src/zen/ZenRenderer.ts already builds ZenSpeedStreaks, and the tests join two existing files, as those of T54 did.
+    Settled by lookup: does it touch the seed, scores, recorded runs or saved progress? -> no; both classes only draw.
+    Settled by lookup: does it collide with open work? -> no; #456, NEONDRIFT-T110 and NEONDRIFT-T112 edit none of these files.
+    Not settled by lookup: how many players use this setting. The game sends nothing from the device.

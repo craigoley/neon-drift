@@ -25,6 +25,8 @@ export interface BotRaceUIOptions {
   onStartCount?: (left: number) => void;
   /** The player gained or lost the lead, for the passing cue. */
   onLeadChange?: (localLeads: boolean) => void;
+  /** The player drove into the next world, for its sound. */
+  onNewWorld?: () => void;
   /** The PLAYER took a crash-slowdown — for a crash cue (flash/thump). */
   onLocalCrash?: () => void;
   /** Fired once per finish. The caller can display the credits it awarded. */
@@ -95,6 +97,7 @@ export function mountBotRaceUI(parent: HTMLElement, opts: BotRaceUIOptions): () 
   const raceHud = new RaceHud(parent, {
     strip,
     onLeave: leaveRace,
+    onNewWorld: opts.onNewWorld,
     onRematch: () => {
       if (raced) raceAgain(raced);
     },

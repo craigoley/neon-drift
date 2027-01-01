@@ -392,7 +392,7 @@ const openMpLobby = (invitedCode?: string): void => {
     gameUrl: canonicalUrl,
     invitedCode,
     onStartCount: (count) => audio.playRaceCount(count),
-    onLeadChange: (localLeads) => audio.playLeadChange(localLeads),
+    onLeadChange: (localLeads) => audio.playLeadChange(localLeads), onNewWorld: () => audio.playMilestone(),
     onRacing: (race) => {
       raceResultOpen = false;
       audio.setMuted(document.hidden);
@@ -505,7 +505,7 @@ const shell = new Shell(app, settings, leaderboard, audio, {
       botCarId,
       makeSeed: playSeed,
       onStartCount: (left) => audio.playRaceCount(left),
-      onLeadChange: (leads) => audio.playLeadChange(leads),
+      onLeadChange: (leads) => audio.playLeadChange(leads), onNewWorld: () => audio.playMilestone(),
       onRacing: (race) => {
         raceResultOpen = false;
         shell.hide(); // the picker was an external menu — NOW enter real play mode (body.playing on)

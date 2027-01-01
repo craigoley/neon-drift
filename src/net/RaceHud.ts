@@ -1,6 +1,6 @@
 /**
  * Shared in-race HUD: position + gap readout, a finish-progress bar with a YOU + a
- * RIVAL marker, the overtake/passed toast, and the win/lose/draw result card. Pure
+ * RIVAL marker, race cues and world names, and the win/lose/draw result card. Pure
  * DOM that renders a `RaceView` snapshot.
  *
  * Extracted from the 2-player overlay so BOTH the live MP race and the local
@@ -8,7 +8,9 @@
  */
 
 import { finishMargin, finishProgress, type RaceResult } from './raceLogic';
-import { CSS_PALETTE, MP_RACE, UI } from '../utils/constants';
+import { createBiomeState, updateBiome } from '../game/Biome';
+import { biomeToastLabel } from '../utils/biomeName';
+import { BIOME_CYCLE, CSS_PALETTE, MP_RACE, UI } from '../utils/constants';
 import { usDistance } from '../utils/units';
 
 /** The per-tick snapshot the HUD renders (mode-agnostic: MP and bot both produce it). */
@@ -69,6 +71,8 @@ export interface RaceHudOptions {
   nextLevel?: () => { label: string; start: () => void } | null;
   /** Ask the connected friend to race again. */
   onAskRematch?: () => void;
+  /** The player drove into the next world, for its sound. */
+  onNewWorld?: () => void;
   /** WIN subtitle before the margin is appended (e.g. "you beat the HARD bot"). */
   winSubtitle?: (v: RaceView) => string;
   /** Mode status shown after the remaining distance. */
@@ -94,6 +98,8 @@ export class RaceHud {
   private readonly rematchButton?: HTMLButtonElement;
   private readonly nextLevelButton?: HTMLButtonElement;
   private readonly rematchStatus?: HTMLElement;
+  private readonly biome = createBiomeState();
+  private readonly pendingWorldNames: string[] = [];
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private raceOver = false;
   private readonly opts: RaceHudOptions;
@@ -242,8 +248,8 @@ export class RaceHud {
   raceAgain(): void {
     this.card.style.display = 'none';
     this.raceOver = false;
-    if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toast.style.opacity = '0';
+    this.clearToast();
+    updateBiome(this.biome, 0);
     if (this.rematchButton) {
       this.rematchButton.hidden = false;
       this.rematchButton.removeAttribute('aria-disabled');
@@ -271,11 +277,21 @@ export class RaceHud {
     const near = MP_RACE.progressNearFinishFraction * 100;
     this.youMark.style.transform = youPct >= rivalPct && youPct >= near ? 'scale(1.45)' : 'scale(1)';
     this.rivalMark.style.transform = rivalPct > youPct && rivalPct >= near ? 'scale(1.45)' : 'scale(1)';
+
+    const previous = this.biome.from;
+    const { from } = updateBiome(this.biome, v.localDistance);
+    if (from !== previous && v.localDistance >= BIOME_CYCLE.span) {
+      const name = biomeToastLabel(from);
+      if (this.toastTimer === null) this.flashToast(name, YOU);
+      else this.pendingWorldNames.push(name);
+      this.opts.onNewWorld?.();
+    }
   }
 
   private showResult(v: RaceView): void {
     if (this.raceOver) return;
     this.raceOver = true;
+    this.clearToast();
     const nextButton = this.nextLevelButton;
     if (nextButton) {
       nextButton.hidden = true;
@@ -334,7 +350,7 @@ export class RaceHud {
       if (!this.count.parentElement) this.hud.prepend(this.count);
       this.place.style.display = 'none';
       this.finishEl.hidden = true;
-      this.toast.style.opacity = '0';
+      this.clearToast();
     } else {
       this.count.remove();
       this.place.style.display = 'flex';
@@ -352,13 +368,25 @@ export class RaceHud {
     this.toast.textContent = text;
     this.toast.style.color = color;
     this.toast.style.opacity = '1';
-    if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => (this.toast.style.opacity = '0'), MP_RACE.toastDurationMs);
+    if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => {
+      this.toastTimer = null;
+      const name = this.pendingWorldNames.shift();
+      if (name !== undefined) this.flashToast(name, YOU);
+      else this.toast.style.opacity = '0';
+    }, MP_RACE.toastDurationMs);
+  }
+
+  private clearToast(): void {
+    this.pendingWorldNames.length = 0;
+    if (this.toastTimer !== null) clearTimeout(this.toastTimer);
+    this.toastTimer = null;
+    this.toast.style.opacity = '0';
   }
 
   /** Tear down all HUD DOM + listeners/timers. */
   remove(): void {
-    if (this.toastTimer) clearTimeout(this.toastTimer);
+    this.clearToast();
     window.removeEventListener('keydown', this.onKey);
     this.hud.remove();
     this.bar.remove();

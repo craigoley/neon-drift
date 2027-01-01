@@ -151,6 +151,41 @@ test('car selection persists to localStorage (and survives reopening the picker)
   expect(errors).toEqual([]);
 });
 
+test('NEONDRIFT-T110 a bought car is the car of the next run', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, JSON.stringify({ credits: 1200, unlocked: ['pulse'] }));
+  }, PROGRESS_KEY);
+  await boot(page);
+
+  const openCars = page.locator('.shell-cars');
+  const picker = page.locator('.shell-carpicker');
+  const carName = picker.locator('.shell-car-name');
+  const carLock = picker.locator('.shell-car-lock');
+  await openCars.click();
+  for (let i = 0; i < ALL_CARS.indexOf('nova'); i++) {
+    await picker.getByRole('button', { name: 'next car' }).click();
+  }
+  await expect(carName).toHaveText('Nova');
+  await expect(carLock).toContainText('Hit an ×10 combo');
+  await picker.getByRole('button', { name: 'DONE' }).click();
+
+  await page.locator('.shell-store-open').click();
+  const store = page.locator('.shell-store');
+  const nova = store.locator('.shell-store-cars .shell-store-row').filter({ hasText: 'Nova' });
+  await nova.getByRole('button', { name: '1200 ★' }).click();
+  await nova.getByRole('button', { name: 'DRIVE', exact: true }).click();
+  await expect(nova.locator('.shell-store-owned')).toHaveText('DRIVING');
+  const selected = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}').selectedCarId, SETTINGS_KEY);
+  expect(selected).toBe('nova');
+
+  await store.getByRole('button', { name: 'Back to menu' }).click();
+  await openCars.click();
+  await expect(carName).toHaveText('Nova');
+  await expect(carLock).toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
 test('settings: every row and CLOSE fit on a phone held sideways, music switch included', async ({ page }) => {
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto('/');

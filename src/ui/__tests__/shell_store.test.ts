@@ -6,12 +6,14 @@
  * 3D render itself is canvas-walled (→ playtest); this pins the event plumbing.
  */
 import { describe, expect, it } from 'vitest';
-import { Shell, type StorePanel } from '../Shell';
+import { Shell, type StoreCarView, type StorePanel } from '../Shell';
 import { SettingsStore } from '../../state/Settings';
 import { LeaderboardStore } from '../../state/Leaderboard';
 import type { AudioEngine } from '../../audio/AudioEngine';
 
 interface StoreCalls {
+  applyCar: string[];
+  buyCar: string[];
   previewCosmetic: Array<[string, string | null]>;
   buyCosmetic: string[];
   equip: Array<[string, string]>;
@@ -19,46 +21,95 @@ interface StoreCalls {
   previewExit: number;
 }
 
-function makeShell(isTouch = false) {
+function makeShell(isTouch = false, cars: StoreCarView[] = []) {
   const parent = document.createElement('div');
   const audio = { setEnabled() {}, setMuted() {} } as unknown as AudioEngine;
-  const calls: StoreCalls = { previewCosmetic: [], buyCosmetic: [], equip: [], previewEnter: 0, previewExit: 0 };
+  const settings = new SettingsStore(null);
+  const calls: StoreCalls = {
+    applyCar: [], buyCar: [], previewCosmetic: [], buyCosmetic: [], equip: [], previewEnter: 0, previewExit: 0,
+  };
   const store: StorePanel = {
-    balance: () => 1000,
-    cars: () => [],
+    balance: () => 1200,
+    cars: () => cars.map((car) => ({ ...car, owned: car.owned || calls.buyCar.includes(car.id) })),
     cosmetics: () => [
       // one owned-not-equipped (→ EQUIP button) + one not-owned (→ BUY button)
       { id: 'trail-magenta', name: 'Magenta Trail', slot: 'trail', price: 150, color: '#ff00ff', owned: true, equipped: false, affordable: true },
       { id: 'glow-gold', name: 'Gold Glow', slot: 'glow', price: 250, color: '#ffc400', owned: false, equipped: false, affordable: true },
     ],
-    buyCar: () => {},
+    buyCar: (id) => void calls.buyCar.push(id),
     buyCosmetic: (id) => void calls.buyCosmetic.push(id),
     equip: (slot, id) => void calls.equip.push([slot, id]),
     onPreviewEnter: () => void calls.previewEnter++,
     onPreviewExit: () => void calls.previewExit++,
     previewCosmetic: (slot, id) => void calls.previewCosmetic.push([slot, id]),
   };
-  const shell = new Shell(parent, new SettingsStore(null), new LeaderboardStore(null), audio, {
+  const shell = new Shell(parent, settings, new LeaderboardStore(null), audio, {
     isTouch,
     shareUrl: 'https://neon.example/',
     onPlay: () => {},
     onPause: () => {},
     onResume: () => {},
     onMenu: () => {},
-    applyCar: () => {},
+    applyCar: (id) => void calls.applyCar.push(id),
     onCarPickerEnter: () => {},
     onCarPickerCar: () => {},
     onCarPickerExit: () => {},
     store,
   });
   shell.showStart();
-  return { shell, parent, calls };
+  return { shell, parent, settings, calls };
 }
 
 const openStore = (parent: HTMLElement) =>
   (parent.querySelector('.shell-store-open') as HTMLButtonElement).click();
 const row = (parent: HTMLElement, id: string) =>
   parent.querySelector(`.shell-store-cosmetics .shell-store-row[data-cos-id="${id}"]`) as HTMLElement;
+
+describe('Store car selection', () => {
+  const nova = { id: 'nova', name: 'Nova', price: 1200, owned: false, affordable: true };
+
+  it('NEONDRIFT-T110 DRIVE picks the car that was just bought', () => {
+    const { parent, settings, calls } = makeShell(false, [nova]);
+    openStore(parent);
+
+    const cars = parent.querySelector('.shell-store-cars')!;
+    const buy = cars.querySelector<HTMLButtonElement>('button[data-action="buy-car"][data-id="nova"]')!;
+    expect(buy.textContent).toBe('1200 ★');
+    expect(cars.querySelector('button[data-action="drive-car"]')).toBeNull();
+    buy.click();
+    expect(calls.buyCar).toEqual(['nova']);
+
+    const drive = cars.querySelector<HTMLButtonElement>('button[data-action="drive-car"][data-id="nova"]')!;
+    expect(drive.textContent).toBe('DRIVE');
+    drive.click();
+
+    expect(settings.get('selectedCarId')).toBe('nova');
+    expect(calls.applyCar).toEqual(['pulse', 'nova']);
+    expect(cars.querySelector('.shell-store-owned')?.textContent).toBe('DRIVING');
+    expect(cars.querySelector('button')).toBeNull();
+  });
+
+  it('NEONDRIFT-T110 buying a car alone keeps the chosen car', () => {
+    const { parent, settings, calls } = makeShell(false, [nova]);
+    openStore(parent);
+    parent.querySelector<HTMLButtonElement>('button[data-action="buy-car"][data-id="nova"]')!.click();
+
+    expect(calls.buyCar).toEqual(['nova']);
+    expect(settings.get('selectedCarId')).toBe('pulse');
+    expect(calls.applyCar).toEqual(['pulse']);
+  });
+
+  it('NEONDRIFT-T110 a trail is equipped and a glow is bought as before', () => {
+    const { parent, settings, calls } = makeShell();
+    openStore(parent);
+    row(parent, 'trail-magenta').querySelector<HTMLButtonElement>('button[data-action="equip"]')!.click();
+    row(parent, 'glow-gold').querySelector<HTMLButtonElement>('button[data-action="buy-cosmetic"]')!.click();
+
+    expect(calls.equip).toEqual([['trail', 'trail-magenta']]);
+    expect(calls.buyCosmetic).toEqual(['glow-gold']);
+    expect(settings.get('selectedCarId')).toBe('pulse');
+  });
+});
 
 describe('Store preview — mounts with the screen', () => {
   it('opening the store spins up the preview; leaving tears it down', () => {

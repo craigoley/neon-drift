@@ -1,0 +1,82 @@
+- id: NEONDRIFT-T109
+  title: "Enter on a focused button of DAILY, CARS or MISSIONS presses that button"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one rule for Enter that three menu screens and a browser check must agree on (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/ui/Shell.ts
+    - src/ui/__tests__/start_key.test.ts
+    - e2e/menu.spec.ts
+  design: |
+    A keyboard player moves through a menu screen with Tab and presses a button with Enter. Three screens take Enter for themselves,
+    whatever button has the focus. In DAILY, Enter on DONE starts a Daily run. In CARS and MISSIONS, Enter on an arrow closes the
+    screen and shows no other car or world. Space works on all of them, and so does Enter on the start screen.
+    1. src/ui/Shell.ts, beside focusedNonPlayButton(): `private buttonFocusedIn(screen: HTMLElement): boolean`. It is true when
+       document.activeElement is an HTMLButtonElement inside that screen. The check for the screen matters: some browsers keep the
+       focus on the menu tile that opened the screen after the tile is hidden. Enter must then work as it does today.
+    2. src/ui/Shell.ts, onKeyDown(), before the branch that answers Enter:
+       a. case 'carpicker': Enter returns when buttonFocusedIn(this.carScreen).
+       b. case 'missions': the same with this.missionsScreen.
+       c. case 'daily': the same with this.dailyScreen.
+       It returns before preventDefault(), so the browser presses the button, as in the cases 'start' and 'crash'.
+    Without a focused button nothing changes: Enter starts today's challenge in DAILY, and closes CARS and MISSIONS.
+    A mouse click leaves the focus on an arrow in most browsers, so Enter after it shows the next car. That is what Space does there.
+    When it leaves: nothing is drawn, and no timer is added.
+    NOT IN SCOPE: SCORES (both of its buttons close it, as Enter does), SETTINGS, the STORE and the pause screen (Enter is left to
+    their buttons already), the result card of a race (NEONDRIFT-T108), moving the focus when a screen opens, the look of the
+    focus, buildStore(), renderStore() and cycleCar() (NEONDRIFT-T110 edits them), src/main.ts and anything in src/game/.
+    src/ui/__tests__/start_key.test.ts, added to the existing tests. Let its makeShell also take onPlayDaily, daily and missions,
+    with two unlocked worlds. jsdom presses no button by itself on Enter, so a test checks that the event's default is not prevented
+    and that the screen stays. Exact titles:
+    "NEONDRIFT-T109 Enter on a focused button of DAILY, CARS or MISSIONS is left to that button" (focus .shell-close-daily,
+    .shell-next and .shell-sb-next in turn: defaultPrevented is false, the screen still shows, and onPlayDaily never ran),
+    "NEONDRIFT-T109 Enter with no focused button still starts the Daily and closes CARS and MISSIONS" (also with the focus on the
+    hidden tile that opened the screen),
+    "NEONDRIFT-T109 Esc still closes the screen from a focused button" (the same three buttons).
+    e2e/menu.spec.ts, "NEONDRIFT-T109 Enter presses the focused button of a menu screen", with a keyboard: open CARS, focus
+    .shell-next and press Enter. The name changes and CARS still shows. Open DAILY, focus DONE and press Enter. The start screen
+    shows, and body has no class playing. Open DAILY again, focus nothing and press Enter: the run starts.
+    INVARIANT enter-alone-kept: Enter with no focused button still starts the Daily and closes CARS and MISSIONS.
+    INVARIANT esc-closes-kept: Esc still closes each of the three screens, also from a focused button.
+    INVARIANT menu-button-kept: Enter on a focused button of the start screen still belongs to that button.
+  acceptance:
+    - claim: "Enter on a focused button in DAILY, CARS or MISSIONS goes to that button and starts no run."
+      proof: "unit test: NEONDRIFT-T109 Enter on a focused button of DAILY, CARS or MISSIONS is left to that button"
+    - claim: "The key handler of the menus asks whether a button of the open screen has the focus."
+      proof: "grep: buttonFocusedIn(this.dailyScreen) in src/ui/Shell.ts"
+    - claim: "A browser test shows the next car with Enter on the arrow and leaves DAILY with Enter on DONE."
+      proof: "grep: NEONDRIFT-T109 Enter presses the focused button of a menu screen in e2e/menu.spec.ts"
+    - claim: "invariant:enter-alone-kept Enter with no focused button still starts the Daily and closes CARS and MISSIONS."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T109 Enter with no focused button still starts the Daily and closes CARS and MISSIONS"
+    - claim: "invariant:esc-closes-kept Esc still closes each of the three screens, also from a focused button."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T109 Esc still closes the screen from a focused button"
+    - claim: "invariant:menu-button-kept Enter on a focused button of the start screen still belongs to that button."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T89 Enter on a focused menu button starts no run"
+  rationale: |
+    Roadmap goal 1 (decided): "It plays on a phone as well as on a keyboard." With a keyboard, DONE in DAILY does the opposite of what
+    it says.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they move to DONE in DAILY with Tab, press Enter, and are back on the start screen. Today a Daily run
+    starts. In CARS, Enter on the arrow shows the next car, where today the screen closes.
+    Settled by lookup: is this already filed or built? -> no; T89 gave the rule to the start screen and WIPEOUT, and lists "the keys on
+    the other screens" as not in scope. T108 gives it to the result card. No shard names Enter in DAILY, CARS or MISSIONS.
+    Settled by lookup: what does the code do today? -> in onKeyDown() in src/ui/Shell.ts the cases 'carpicker', 'missions' and 'daily'
+    call preventDefault() on every Enter, which keeps the browser from pressing the button, and then close the screen or start the run.
+    Settled by lookup: is it meant that way? -> no; the comment there says "Enter launches today's challenge (the screen's primary
+    action)". It doesn't speak of the other buttons, and the two cases with a focus check show what was meant.
+    Settled by lookup: do other screens have the fault? -> no; SCORES takes Enter too, but its buttons only close it. The cases 'store',
+    'settings' and 'pause' don't answer Enter.
+    Settled by lookup: which existing tests change? -> none; no unit test or browser test presses Enter on these three screens.
+    Settled by lookup: does it touch the seed, scores, recorded runs or saved progress? -> no.
+    Settled by lookup: does it collide with open work? -> no; #453 (NEONDRIFT-T108) and #454 (NEONDRIFT-T107) edit none of these files.
+    NEONDRIFT-T110 edits other methods of src/ui/Shell.ts, and neither task needs the other.
+    Not settled by lookup: how many players use the menus with Tab. The game sends nothing from the device.

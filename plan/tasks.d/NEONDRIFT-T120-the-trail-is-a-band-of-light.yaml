@@ -1,0 +1,95 @@
+- id: NEONDRIFT-T120
+  title: "The car leaves a band of light, in the Daily too, as the STORE shows"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the drawn trail, the tuning table and the width that the STORE shows must agree (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/CarTrail.ts
+    - src/utils/constants.ts
+    - src/rendering/__tests__/car_trail.test.ts
+  design: |
+    The STORE sells trails and shows one as a glowing band, 1.54 units wide, behind the car. On the road the trail is a THREE.Line, which is
+    one pixel wide. It also starts only above 89.8 units a second, because its brightness grows from JUICE.trailSpeedFloor (0.12) of
+    normalizedSpeed(), which is 0 up to 70. A Classic run gets there after about 0.4 mi. The Daily drives at 64, so it never has a trail.
+    1. src/rendering/CarTrail.ts: draw the same stored points as a flat band instead of a line.
+       a. One THREE.Mesh with a BufferGeometry made once. Each point gives a row of three vertices at the height JUICE.trailY: at x minus half
+          the width, at x, and at x plus half the width. The width is CAR_VIS.width * UI.storeTrailWidthMul, the same as in CarPreview.ts.
+          Two quads join a row to the next, from an index buffer made once. setDrawRange covers (filled - 1) * 12 indices.
+       b. The middle vertex has the color of today's point, and the two outer ones are black. The material adds light, so the band is bright
+          in the middle and fades out to both sides. The fade from the newest to the oldest point stays.
+       c. The material is a MeshBasicMaterial with the settings of today's line (vertexColors, transparent, AdditiveBlending, no depthWrite, no
+          fog) and DoubleSide. Nothing is allocated per frame, as now.
+       d. The target brightness is 0 at speed 0, and lerp(JUICE.trailCruiseOpacity, JUICE.trailMaxOpacity, normSpeed) at any other speed.
+       e. When the trail is hidden, forget the stored points (filled = 0). Otherwise the points of the last crash would be joined to the first
+          ones of the next run as a bright sheet across the road. As a thin line nobody saw that.
+    2. src/utils/constants.ts, in JUICE: replace trailSpeedFloor with `trailCruiseOpacity: 0.25` (brightness of the trail up to the speed at which
+       a run starts to feel fast). Nothing else reads trailSpeedFloor. Say in the comment above trailPoints that it is a band.
+    When it leaves: with speed 0 it fades within half a second, as today. main.ts passes speed 0 on the menu, in a pause and on WIPEOUT, and
+    a race's start count has speed 0. Each new run starts with no trail.
+    With less motion the band is the same. It has no pattern that moves and doesn't blink.
+    NOT IN SCOPE: prices and what credits buy (they stay with the owner), new trails, CarPreview.ts and the STORE, a trail for the rival or the
+    ghost, the number of points, a hop on a ramp (the trail stays on the road), Zen, src/main.ts and anything in src/game/.
+    src/rendering/__tests__/car_trail.test.ts, new (a THREE.Scene needs no browser), exact titles:
+    "NEONDRIFT-T120 the trail is a band as wide as the STORE shows it" (drive for 20 frames and read the drawn vertices through the index and the
+    draw range: every row spans CAR_VIS.width * UI.storeTrailWidthMul, its middle is brighter than black and its sides are black. Steer: each
+    row stays where the car was. The draw range never passes the end of the index, also after more frames than there are points),
+    "NEONDRIFT-T120 the trail shows at every speed, also in the Daily" (SLALOM.constantSpeed and VEHICLE.startSpeed with their
+    normalizedSpeed(), a second each: visible, and the newest point is at least 0.2 bright. At full speed it is brighter than that),
+    "NEONDRIFT-T120 a new run starts without the trail of the last one" (drive at lateral 8, stand for a second, then drive at lateral -3: every
+    drawn row has its middle at -3),
+    "NEONDRIFT-T120 the trail is gone when the car stands still" (speed 0 for a second: not visible),
+    "NEONDRIFT-T120 the trail has the color the player chose" (setColor() with each trail of COSMETICS: the newest middle vertex has that color
+    times its brightness. null: JUICE.trailColor).
+    INVARIANT still-car-no-trail: a car that stands still has no trail.
+    INVARIANT chosen-color-kept: the trail has the color that the player equipped, or cyan without one.
+    INVARIANT same-run-kept: the same seed and the same steering give the same run.
+  acceptance:
+    - claim: "The trail on the road is a soft band of light as wide as the one in the STORE, and it follows the car's path."
+      proof: "unit test: NEONDRIFT-T120 the trail is a band as wide as the STORE shows it"
+    - claim: "The trail can be seen from the start of a run, and in the Daily."
+      proof: "unit test: NEONDRIFT-T120 the trail shows at every speed, also in the Daily"
+    - claim: "A new run doesn't show light from where the last one ended."
+      proof: "unit test: NEONDRIFT-T120 a new run starts without the trail of the last one"
+    - claim: "The road and the STORE take the width from the same value."
+      proof: "grep: UI.storeTrailWidthMul in src/rendering/CarTrail.ts"
+    - claim: "The trail takes its brightness from the new value for a slow start and grows with the speed."
+      proof: "grep: lerp(JUICE.trailCruiseOpacity in src/rendering/CarTrail.ts"
+    - claim: "invariant:still-car-no-trail a car that stands still has no trail."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T120 the trail is gone when the car stands still"
+    - claim: "invariant:chosen-color-kept the trail has the color that the player equipped, or cyan without one."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T120 the trail has the color the player chose"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something." The roadmap also asks for "better graphics, look, feel". The earlier goals
+    have no gap that this pass could show from the code. A player drives for their credits, pays 150 to 250 of them for a trail, and then
+    can't see it: for the first seconds it is off, after that it is one pixel wide, and in the Daily it never comes.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: from the first second the car draws a glowing band over the road that bends with every move, in the color they
+    bought. Without a bought trail it is cyan.
+    Settled by lookup: is this already filed or built? -> no; no shard is about the trail on the road. T91 and T110 are about the STORE page, and
+    T111 and T118 leave the trail out.
+    Settled by lookup: is the line really one pixel wide? -> yes; CarTrail.ts makes a THREE.Line and sets no width. CarPreview.ts makes a plane of
+    CAR_VIS.width * 0.7 for the STORE and calls it what the player gets.
+    Settled by lookup: does the Daily really have no trail? -> yes; SLALOM.constantSpeed is 64, and normalizedSpeed() in src/game/Vehicle.ts is 0 up
+    to VEHICLE.baseSpeedCap (70), which is below the floor of 0.12.
+    Settled by lookup: how much of it is on screen? -> by the camera's numbers, about the first 10 units behind the car. 20 points at 120 Hz and 64
+    units a second reach 10.7, so the number of points can stay.
+    Settled by lookup: does it break a fixed rule of the look? -> no; cyan and the bought colors belong to the player's car, none of them is orange
+    or red, and the light is behind the car. The ban is on headlight beams.
+    Settled by lookup: is it a change to what credits buy? -> no; the same items at the same prices. The road shows what the STORE promises.
+    Settled by lookup: which existing tests change? -> none; no test imports CarTrail or reads trailSpeedFloor. The saved pictures show menus.
+    Settled by lookup: does the program reach the code? -> yes; the only new file is a test. src/main.ts makes the CarTrail and calls trail.update() for
+    every picture, and that call stays as it is.
+    Settled by lookup: does it collide with open work? -> #470 (NEONDRIFT-T118) also edits src/utils/constants.ts, after CAR_VIS. This task edits
+    JUICE, far below it. Neither needs the other. NEONDRIFT-T119 and NEONDRIFT-T121 edit none of these files.
+    Not settled by lookup: whether 0.25 is the right brightness on a phone. Nothing was played in this pass. It is one number to change.

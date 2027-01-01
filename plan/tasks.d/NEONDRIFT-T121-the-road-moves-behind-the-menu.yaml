@@ -1,0 +1,88 @@
+- id: NEONDRIFT-T121
+  title: "The car drives along the road behind the start screen"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the main loop, the drawn car and the roadside must show one and the same drive (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/MenuDrive.ts
+    - src/rendering/ParallaxScenery.ts
+    - src/main.ts
+    - src/rendering/__tests__/menu_drive.test.ts
+  design: |
+    The start screen lies over the real scene, with the car, the road and the sun. But the run hasn't started, so game.distance is 0 and the
+    road stands still. A racing game greets the player with a parked car. Every picture is drawn anyway, so a moving one costs about the same.
+    Only the drawing moves. The game itself stays at distance 0 in Phase.Menu.
+    1. src/rendering/MenuDrive.ts, new, no three: `class MenuDrive` with a private distance and one method,
+       `apply(drawn: DrawnGame, game: GameState, dt: number, lessMotion: boolean): void`.
+       a. In any phase other than Phase.Menu: set the distance back to 0 and leave `drawn` alone.
+       b. With less motion: the same. The menu looks exactly as it does today.
+       c. Otherwise add game.vehicle.speed * dt to the distance (that is VEHICLE.startSpeed on the menu), set drawn.distance to it, and set
+          drawn.vehicle.lateral to roadCenterAt(game.seed, distance). The car stays in the middle of the road and takes its bends.
+       It never writes to `game`.
+    2. src/rendering/ParallaxScenery.ts: update() takes a fourth, optional `world?: number`. When it is given, every near prop has the shape of that
+       world. Otherwise the distance decides, as today. Without it the palms would turn into radio masts after a minute, while the colors stay
+       those of Sunset, because the biome of the game doesn't move on the menu.
+    3. src/main.ts: `const menuDrive = new MenuDrive();` beside drawn. In frame(), right after drawn.draw(game, share), call
+       `menuDrive.apply(drawn, game, realDt, scene.lessMotion.matches);`. Give scenery.update() the fourth argument
+       `game.phase === Phase.Menu ? game.biome.from : undefined`. Everything else already draws from `drawn`.
+    When it leaves: with the first picture of a run, which is drawn from the run's own state at distance 0. The camera glides to the car as it
+    does today on PLAY AGAIN. After QUIT or MENU the drive starts again at distance 0. Zen draws its own world and isn't touched.
+    There is no traffic on this road: the menu has none, so the car never drives through anything. The trail and the speed streaks stay off,
+    because main.ts gives them speed 0 when nobody plays. The dark layer of each menu screen stays as it is, so the text reads as today.
+    NOT IN SCOPE: traffic or a demo run behind the menu, a tour through the worlds (the pale sun of Dawn would lie behind the text), any text,
+    button or style of the menu, music, src/ui/, src/utils/constants.ts and anything in src/game/, which is only read.
+    src/rendering/__tests__/menu_drive.test.ts, new, exact titles:
+    "NEONDRIFT-T121 the road moves behind the menu and the car stays in its middle" (a fresh game and a DrawnGame, drawn and applied for 2 seconds
+    of 1/60: the distance grows evenly by VEHICLE.startSpeed * dt, and lateral is roadCenterAt() of it each time. After startRun() and
+    returnToMenu() with a picture in between it starts from 0 again. The whole game is equal before and after),
+    "NEONDRIFT-T121 the roadside of the menu stays in the world of its colors" (ParallaxScenery at every half span up to five spans, with world 0:
+    only the near mesh of Sunset is visible, and the number of props is activeCount),
+    "NEONDRIFT-T121 with less motion the road behind the menu stands still" (`drawn` has distance 0 and the lateral of the game. Turned on in the
+    middle of a drive, the next picture stands as well),
+    "NEONDRIFT-T121 a run, a pause and a wipeout are drawn as before" (the three other phases at distance 900: `drawn` is equal before and after
+    apply(). ParallaxScenery without a fourth argument shows the near mesh of the world at that distance).
+    INVARIANT less-motion-still: players who ask for less motion see the menu as it is today.
+    INVARIANT run-drawn-as-before: a run, a pause and WIPEOUT are drawn from the game's own state.
+    INVARIANT roadside-of-a-run-kept: in a run the roadside still changes with the world.
+  acceptance:
+    - claim: "Behind the start screen the road comes toward the player at an even speed, and the car follows its bends."
+      proof: "unit test: NEONDRIFT-T121 the road moves behind the menu and the car stays in its middle"
+    - claim: "However long the menu is open, the roadside fits the colors of the sky and the ground."
+      proof: "unit test: NEONDRIFT-T121 the roadside of the menu stays in the world of its colors"
+    - claim: "The game uses the drive behind the menu, and it follows the setting for less motion."
+      proof: "grep: menuDrive.apply(drawn, game, realDt, scene.lessMotion.matches) in src/main.ts"
+    - claim: "invariant:less-motion-still players who ask for less motion see the menu as it is today."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T121 with less motion the road behind the menu stands still"
+    - claim: "invariant:run-drawn-as-before a run, a pause and WIPEOUT are drawn from the game's own state."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T121 a run, a pause and a wipeout are drawn as before"
+    - claim: "invariant:roadside-of-a-run-kept in a run the roadside still changes with the world."
+      kind: guard
+      proof: "unit test: streams the starting world and the incoming world within the same prop budget"
+  rationale: |
+    The roadmap says under "How far to go" that the owner asked for "better graphics, look, feel, interface and gameplay", and that a better
+    look is reason enough for a task. No numbered goal names the start screen, so this comes after NEONDRIFT-T120.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they open the game and the car is already driving into the sunset, with the palms going by behind the title. Today
+    the same picture stands still, and the game looks as if it hasn't started.
+    Settled by lookup: is this already filed or built? -> no; no shard and no document speaks of a moving menu. T34 mentions that the scene goes on
+    behind a lost menu, and that is the sun and the film grain.
+    Settled by lookup: does the road really stand still? -> yes; update() in src/game/GameState.ts does nothing in Phase.Menu, and returnToMenu() sets
+    distance 0. main.ts draws the road, the grid and the scenery from that distance.
+    Settled by lookup: can the player see it through the menu? -> yes; the saved picture of the start screen in e2e/smoke.spec.ts-snapshots shows the
+    sun, the road and the car. The layer over it is 55% dark in the middle and 93% at the corners.
+    Settled by lookup: does the game or a recorded run change? -> no; only `drawn` is written, and a run draws from its own state (goal 4).
+    Settled by lookup: what does less motion ask for? -> goal 5: "a new effect must follow the same setting". The menu stands still there.
+    Settled by lookup: which existing tests change? -> none; roadside_worlds.test.ts calls update() with three arguments, which works as before. The
+    browser tests hide the canvas for the menu pictures. The one that doesn't allows 30% of other pixels, and the film grain and the sun
+    already move in it. __neonDebug reads the game and not `drawn`.
+    Settled by lookup: does it collide with open work? -> no; #470 (NEONDRIFT-T118) and NEONDRIFT-T119 edit none of these files, and NEONDRIFT-T120
+    edits CarTrail.ts and constants.ts. It needs no new tuning value, so all of them can be built at the same time.
+    Not settled by lookup: whether 45 units a second is calm enough behind text. Nothing was played in this pass. A share of it is one factor.

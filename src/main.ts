@@ -281,6 +281,7 @@ function applyCosmeticsToPreview(): void {
 }
 const shards = new CrashShards(scene.scene);
 const hitWrecks = new HitWrecks(scene.scene);
+const rivalWrecks = new HitWrecks(scene.scene, true);
 const effectRings = new EffectRings(scene.scene);
 const screenFx = new ScreenFx(app);
 const hud = new HUD(app);
@@ -799,7 +800,10 @@ function beforeRaceStep(): void {
   drawn.before(game);
   hitWrecks.note(game, scene.lessMotion.matches);
   const rival = liveRaceOn() ? mpRace?.remoteGame : botRace?.rivalGame;
-  if (rival) drawnRival.before(rival);
+  if (rival) {
+    drawnRival.before(rival);
+    rivalWrecks.note(rival, scene.lessMotion.matches);
+  }
 }
 
 function frame(now: number): void {
@@ -1213,6 +1217,8 @@ function frame(now: number): void {
   const rivalGame = mpActive ? mpRace?.remoteGame : botActive ? botRace?.rivalGame : null;
   if (rivalGame) {
     drawnRival.draw(rivalGame, share);
+    rivalWrecks.note(rivalGame, scene.lessMotion.matches);
+    rivalWrecks.update(game.phase === Phase.Paused ? 0 : realDt, drawnRival.distance, drawn.distance);
     rivalRenderer.setVisible(true);
     rivalRenderer.sync(drawnRival.vehicle, -(drawnRival.distance - drawn.distance));
     rivalRenderer.group.position.x += startGridShift(drawn.distance);
@@ -1223,6 +1229,7 @@ function frame(now: number): void {
   } else if (!mpActive && !botActive) {
     rivalRenderer.setVisible(false);
     finishLine.setVisible(false);
+    rivalWrecks.clear();
   }
   // Car light-trail: lengthens with speed. Fed 0 speed when not playing so it
   // fades out on the menu / pause / WIPEOUT screens.

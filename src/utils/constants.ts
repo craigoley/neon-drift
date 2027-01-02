@@ -1094,6 +1094,8 @@ export const GATE_LIGHT = {
 export const HIT_WRECK = {
   /** Share of the car's speed that the pieces keep. */
   keepSpeed: 0.85,
+  /** Distance in world units within which the rival's hits show. */
+  rivalRange: 300,
 } as const;
 
 /** Horizon backdrop placement + wireframe mountains (procedural, fog-excluded). */

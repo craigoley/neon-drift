@@ -14,8 +14,16 @@ export class HitWrecks {
   private readonly colors = [new THREE.Color(), new THREE.Color()];
   private vehicle: GameState['vehicle'] | null = null;
   private hitDistance = 0;
+  private invuln = 0;
+  private readonly newHitsOnly: boolean;
 
-  constructor(scene: THREE.Scene) {
+  /**
+   * `newHitsOnly` is for a car whose game decides its hits (the rival). Its protection grants the
+   * hit, and what it then passes while protected is not a hit, so only the step that grants it
+   * throws pieces. The player's car keeps showing what its shield or protection drives through.
+   */
+  constructor(scene: THREE.Scene, newHitsOnly = false) {
+    this.newHitsOnly = newHitsOnly;
     this.shards = new CrashShards(scene);
   }
 
@@ -25,9 +33,13 @@ export class HitWrecks {
       this.vehicle = vehicle;
       for (const wreck of this.broken) wreck.id = -1;
       this.shards.clear();
+      this.invuln = 0;
     }
 
-    const protectedFromHits = game.powerups.effects.invulnTimer > 0;
+    const { invulnTimer } = game.powerups.effects;
+    const granted = invulnTimer > this.invuln;
+    this.invuln = invulnTimer;
+    const protectedFromHits = invulnTimer > 0;
     for (let i = 0; i < traffic.pool.length; i++) {
       const obstacle = traffic.pool[i];
       if (!obstacle.active || obstacle.kind === ObstacleKind.Ramp) continue;
@@ -36,6 +48,7 @@ export class HitWrecks {
       const alreadyBroken = wreck.id === obstacle.id;
       // During protection check intact obstacles, and after it check wrecks.
       if (alreadyBroken === protectedFromHits) continue;
+      if (this.newHitsOnly && !alreadyBroken && !granted) continue;
       const gate = obstacle.kind === ObstacleKind.Gate;
       const touches = gate
         ? gateBlocks(vehicle.lateral, distance, obstacle)
@@ -91,9 +104,23 @@ export class HitWrecks {
     }
   }
 
-  update(dt: number, distance: number): void {
+  /** Drop the pieces at once. */
+  clear(): void {
+    this.shards.clear();
+  }
+
+  /**
+   * `distance` is the hit car's; `viewDistance` is the car the camera follows. They differ for the
+   * rival, whose pieces lie at its place on the road and come closer as the view drives up.
+   */
+  update(dt: number, distance: number, viewDistance: number = distance): void {
+    // The pieces ignore the haze, so far away they would be dots in it.
+    if (Math.abs(distance - viewDistance) > HIT_WRECK.rivalRange) {
+      this.shards.clear();
+      return;
+    }
     if (dt === 0) return;
-    this.shards.setDrift((distance - this.hitDistance) * (1 - HIT_WRECK.keepSpeed));
+    this.shards.setDrift((distance - this.hitDistance) * (1 - HIT_WRECK.keepSpeed) + viewDistance - distance);
     this.shards.update(dt);
   }
 }

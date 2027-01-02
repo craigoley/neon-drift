@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Which per-run goals the HUD lists in each mode. A Daily course has only gates and powerups. */
+/** Which per-run goals and top-bar readings the HUD shows in each mode. A Daily course has only gates and powerups; a race shows only the speed. */
 import { describe, expect, it } from 'vitest';
 import { HUD } from '../HUD';
 import { createGameState, GameMode, startRun, type GameState } from '../../game/GameState';
@@ -15,6 +15,12 @@ function shownGoals(parent: HTMLElement): string[] {
   return Array.from(parent.querySelectorAll<HTMLElement>('.hud-objective'))
     .filter((row) => row.style.display !== 'none')
     .map((row) => row.textContent ?? '');
+}
+
+function shownReadings(parent: HTMLElement): string[] {
+  return Array.from(parent.querySelector<HTMLElement>('.hud-stats')!.children as HTMLCollectionOf<HTMLElement>)
+    .filter((child) => child.style.display !== 'none')
+    .map((child) => child.textContent ?? '');
 }
 
 describe('HUD goals per mode', () => {
@@ -45,5 +51,44 @@ describe('HUD goals per mode', () => {
     hud.sync(start(game, GameMode.Classic), NO_BEST);
     expect(panel.style.display).toBe('flex');
     expect(shownGoals(parent)).toHaveLength(OBJECTIVES.length);
+  });
+
+  it('NEONDRIFT-T137 a race shows the speed and no points', () => {
+    const parent = document.createElement('div');
+    const hud = new HUD(parent);
+    const game = startRun(createGameState(1), undefined, undefined, 1, undefined, GameMode.Classic, undefined, true);
+    const best = { distance: 0, score: 12000 };
+
+    hud.sync(game, best);
+    expect(shownReadings(parent)).toHaveLength(1);
+    expect(shownReadings(parent)[0]).toMatch(/MPH$/);
+
+    game.score.combo = 3.5;
+    hud.sync(game, best);
+    hud.sync(game, best);
+    expect(shownReadings(parent)).toHaveLength(1);
+    expect(shownReadings(parent)[0]).toMatch(/MPH$/);
+  });
+
+  it('NEONDRIFT-T137 a solo run after a race shows all its readings', () => {
+    const parent = document.createElement('div');
+    const hud = new HUD(parent);
+    const game = createGameState(1);
+    const best = { distance: 0, score: 12000 };
+    const race = () => startRun(game, undefined, undefined, 1, undefined, GameMode.Classic, undefined, true);
+
+    hud.sync(race(), best);
+    hud.sync(start(game, GameMode.Classic), best);
+    expect(shownReadings(parent)).toHaveLength(5);
+    expect(shownReadings(parent)[4]).toBe('best 12000');
+
+    hud.sync(race(), best);
+    expect(shownReadings(parent)).toHaveLength(1);
+
+    hud.sync(start(game, GameMode.DailySlalom), { distance: 0, score: 800 });
+    const daily = shownReadings(parent);
+    expect(daily).toHaveLength(5);
+    expect(daily[1]).toMatch(/gates$/);
+    expect(daily[4]).toBe('today 800');
   });
 });

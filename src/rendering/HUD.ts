@@ -298,6 +298,15 @@ export class HUD {
       this.bestEl.textContent = `best ${Math.round(best.score)}`;
     }
 
+    // A race is won at the finish, so points, multiplier, best score and the second
+    // distance mean nothing in it. The text above keeps updating (?debug=1 reads it, and
+    // the next solo run finds it ready). The elements are reused, so both values are set.
+    const raceDisplay = game.mpRace ? 'none' : '';
+    this.distEl.style.display = raceDisplay;
+    this.scoreEl.style.display = raceDisplay;
+    this.comboEl.style.display = raceDisplay;
+    this.bestEl.style.display = raceDisplay;
+
     this.syncPowerups(game.powerups.effects);
     this.syncObjectives(game);
   }

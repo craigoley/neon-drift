@@ -2803,15 +2803,20 @@ export const JUICE = {
   freezeFrame: 0.12,
   /** Crash white-flash duration as a multiple of the freeze frame. */
   crashFlashMultiplier: 2,
-  /** Neon-shard burst count on crash and the burst's vertical (y) origin. */
+  /** Number of pieces in a wipeout burst. */
   shardCount: 36,
-  shardBurstY: 1,
-  /** Shard initial speed, lifetime (s), gravity, per-second drag and point size. */
+  /** Shard initial speed, lifetime (s), gravity and per-second drag. */
   shardSpeed: 26,
   shardLifetime: 0.9,
   shardGravity: 18,
   shardDrag: 0.6,
-  shardSize: 0.5,
+  /** Triangle edge in world units and maximum spin in radians per second. */
+  shardSize: 0.9,
+  shardSpin: 9,
+  /** Launch speed multiplier with reduced motion. */
+  shardLessMotion: 0.25,
+  /** Keep flat pieces visible when they land on the road plane. */
+  shardRoadDepthBias: -1,
   /** Near-miss screen-edge glow pulse duration in seconds. */
   nearMissPulse: 0.35,
   /**

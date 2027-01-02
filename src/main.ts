@@ -1020,9 +1020,12 @@ function frame(now: number): void {
   // the crash path ever stops converting in races, add an explicit `&& !botActive`.
   if (crashed && !mpActive) {
     scene.addShake(JUICE.shakeMagnitude);
-    shards.burst(game.vehicle.lateral, JUICE.shardBurstY, 0);
-    screenFx.flashCrash();
     const carIdNow = settings.get('selectedCarId');
+    const car = carById(carIdNow);
+    const glow = cosmeticById(progress.getEquipped('glow'))?.color ?? car.cosmetic.glow;
+    const pieces = [car.cosmetic.body, glow, car.cosmetic.accent];
+    shards.burst(game.vehicle.lateral, pieces, scene.lessMotion.matches);
+    screenFx.flashCrash();
     // Route the result by run type, keeping daily + main board SEPARATE (OPP-09).
     // A DAILY run records ONLY to the daily store (today's best + run count); a
     // normal run records ONLY to the leaderboard. Neither writes to the other.
@@ -1223,7 +1226,9 @@ function frame(now: number): void {
     playing ? normalizedSpeed(drawn.vehicle.speed) : 0,
     realDt,
   );
-  shards.update(realDt);
+  vehicle.setVisible(game.phase !== Phase.Crashed);
+  if (game.phase === Phase.Crashed) shards.update(realDt);
+  else shards.clear();
   screenFx.update(realDt);
   hud.sync(game, isSlalom(game) ? dailyTarget : leaderboard.bestRun());
   // Bank-collect cue: a slow-mo BANKS silently (no immediate effect), so pulse its

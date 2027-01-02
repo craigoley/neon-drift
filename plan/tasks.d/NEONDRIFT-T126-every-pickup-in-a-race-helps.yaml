@@ -1,0 +1,110 @@
+- id: NEONDRIFT-T126
+  title: "An arrow picked up in a race throws the car forward"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the course of a race, the step that applies a pickup and the tuning table must agree on both phones (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/game/Powerups.ts
+    - src/game/GameState.ts
+    - src/utils/constants.ts
+    - src/game/__tests__/race_pickups.test.ts
+    - src/game/__tests__/bot.test.ts
+    - src/game/__tests__/mp_race_finish.test.ts
+    - src/game/__tests__/mp_shared_course.test.ts
+    - src/net/__tests__/race_moments.test.ts
+    - src/net/__tests__/mp_race_clock.test.ts
+  design: |
+    A race, against the computer or a friend, has about 22 pickups on its road. About 15 of them do nothing for the player: the magnet pulls
+    nothing in a race, and ×2 doubles a score that a race never shows. They chime and glow all the same, so the player steers to them for nothing.
+    1. src/utils/constants.ts, after RAMP: `RACE_BOOST = { boostDuration: 1.0 }` with a comment: seconds of over-cap speed that an arrow gives in
+       a race. It must stay at or below RAMP.boostDuration - CAR_HOP.seconds, or the car would hop as if it took a ramp (hopProgress()).
+    2. src/game/Powerups.ts, updatePickupsShared(), which only races use: roll the kind as today, and where the roll gives Magnet put a ScoreBoost
+       (the magenta arrow) there. Every pickup keeps its place, and shields and slow-mos stay the ones of today. Bring the comment above the
+       function up to date, which says that the magnet "still applies on pickup". Beside consumeShield(), and in the same way, add
+       `spendRaceBoost(effects: PowerupEffects): boolean`: false when scoreBoostTimer is 0, else it sets scoreBoostTimer to 0 and returns true.
+    3. src/game/GameState.ts, right after the RAMP hook and before the score: `if (state.mpRace && spendRaceBoost(effects))`, set
+       vehicle.boostTimer to the larger of itself and RACE_BOOST.boostDuration, and add VEHICLE.boostBonus to vehicle.speed. That is the
+       boost of a ramp for a shorter time, through the same two values, and updateVehicle() already limits it.
+    Both cars of a race get it by the same rule: the friend's car and the computer's car too. The computer still doesn't look for pickups.
+    What the player sees and hears: the pickup glow and chime of today, and the MPH and the gap to the rival jump. It leaves by itself when
+    boostTimer is over, and the speed is back at the limit of the car. After a crash the speed that it gave stays, so an arrow helps to catch up.
+    With less motion and without sound the MPH and the gap say the same.
+    NOT IN SCOPE: Classic, the Daily and Zen, how often pickups come, their shapes and colors, the chips of the HUD, words during a race, ramps, the
+    skill of the computer, SIM_MATH_VERSION (no recorded run is from a race, and a new number would throw away every saved ghost), src/main.ts.
+    src/game/__tests__/race_pickups.test.ts, new, exact titles:
+    "NEONDRIFT-T126 an arrow in a race throws the car forward" (plant a ScoreBoost on the car as powerups.test.ts does, beside a twin race without it.
+    One step later the speed is higher by VEHICLE.boostBonus, boostTimer is set and scoreBoostTimer is 0. Once the boost is over the car is ahead of
+    its twin and no faster than its limit. A longer boost of a ramp is not cut short. At MP_CRASH.crashSpeed it helps too. hopProgress() of it is 0),
+    "NEONDRIFT-T126 every pickup on the road of a race helps" (several seeds to MP_RACE.finishDistance: shields, slow-mos and arrows occur and no
+    magnet does),
+    "NEONDRIFT-T126 the shields and slow-mos of a race stay where they are" (write down kind and distance of them for one seed before you change the
+    code, and keep that list in the test),
+    "NEONDRIFT-T126 two cars in one race meet the same pickups" (two cars of different speed: the same kinds at the same places).
+    The five older test files in the list drive races on fixed seeds, and some name the tick of a close pass. They are listed because an arrow moves
+    such a moment. Only a seed, a script or a tick number may change there. Keep every check as strict as it is.
+    INVARIANT solo-double-kept: the arrow still doubles the points of a Classic run.
+    INVARIANT solo-magnet-kept: the magnet still pulls pickups in a Classic run.
+    INVARIANT same-run-kept: the same seed and the same steering give the same Classic run.
+    INVARIANT both-phones-agree: a race with the same inputs ends in the same state on both phones.
+    INVARIANT bot-ignores-player: the computer drives the same way whatever the player does.
+  acceptance:
+    - claim: "In a race the magenta arrow throws the car forward for a moment, without the hop of a ramp."
+      proof: "unit test: NEONDRIFT-T126 an arrow in a race throws the car forward"
+    - claim: "A race puts only shields, slow-mos and arrows on the road, and no magnet."
+      proof: "unit test: NEONDRIFT-T126 every pickup on the road of a race helps"
+    - claim: "The step of the game spends a collected arrow on the boost."
+      proof: "grep: spendRaceBoost( in src/game/GameState.ts"
+    - claim: "The length of the boost comes from the tuning table."
+      proof: "grep: RACE_BOOST.boostDuration in src/game/GameState.ts"
+    - claim: "The shields and slow-mos of a race are the same ones at the same places as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T126 the shields and slow-mos of a race stay where they are"
+    - claim: "Two cars of different speed meet the same pickups in one race."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T126 two cars in one race meet the same pickups"
+    - claim: "invariant:solo-double-kept the arrow still doubles the points of a Classic run."
+      kind: guard
+      proof: "unit test: a boosted step gains exactly the multiplier more than an unboosted one"
+    - claim: "invariant:solo-magnet-kept the magnet still pulls pickups in a Classic run."
+      kind: guard
+      proof: "unit test: an in-range pickup converges toward the player laterally and longitudinally"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same Classic run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+    - claim: "invariant:both-phones-agree a race with the same inputs ends in the same state on both phones."
+      kind: guard
+      proof: "unit test: a scripted run through crashes replays to a byte-identical state"
+    - claim: "invariant:bot-ignores-player the computer drives the same way whatever the player does."
+      kind: guard
+      proof: "unit test: the bot drives identically no matter how the player drives"
+  rationale: |
+    Roadmap goal 3 (decided): "Every mode on the start screen works." Two of the four pickups don't work in VS Computer and 2P Race. The roadmap also
+    asks for better "gameplay", and to judge a round by "is it clear what to do" and "is it fun".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in a race they steer over a magenta arrow and shoot forward, and the gap to the rival changes. Behind after a crash, they
+    have something to aim for. Today most pickups of a race chime and change nothing.
+    Settled by lookup: is this already filed or decided? -> no; T39 and T43 gave race pickups their glow and sound, and T62 explains pickups outside
+    races only. No shard and no line of MULTIPLAYER_DECISION.md says what a pickup should do in a race.
+    Settled by lookup: does the magnet really do nothing there? -> yes; updatePickups() in src/game/Powerups.ts returns from updatePickupsShared()
+    before the pull, because a pull toward one car would give each phone another road.
+    Settled by lookup: does ×2 really do nothing there? -> yes; it only multiplies the score, the winner is the first car at the finish
+    (decideWinner() in src/net/raceLogic.ts), and RaceHud.ts shows no score.
+    Settled by lookup: how many pickups are that? -> MP_SPAWN has a band of 220 units with a chance of 0.5, which gives about 22 over 10,000 units.
+    POWERUP_DEFS gives ×2 and the magnet 6 of 9 parts of the weight, so about 15.
+    Settled by lookup: does a boost change how the car handles, which the owner keeps? -> no; it is the boost that ramps give in races today, with the
+    same bonus. CarHandling, scoring, credits and saved progress don't change.
+    Settled by lookup: do recorded runs stay valid (goal 4)? -> yes; both changes ask for mpRace, and ghosts are recorded in Classic and the Daily only.
+    Settled by lookup: what if one phone still has the old game? -> the two races part, and T80 stops them with a sentence that says to reload. An
+    online visit loads the newest page (CLAUDE.md).
+    Settled by lookup: why the arrow and not a new pickup? -> it is a shape that points forward, the magenta isn't a color of danger, and a fifth kind would
+    touch the chips, the hints and the weights of a Classic run.
+    Settled by lookup: does it collide with open work? -> #479 (NEONDRIFT-T124) also edits src/utils/constants.ts, after TRAFFIC_VIS. #480
+    (NEONDRIFT-T125) edits the HUD. NEONDRIFT-T127 edits constants.ts after POWERUP_VIS. None needs another.
+    Not settled by lookup: how much easier HARD gets for a player who takes every arrow, and whether one second is right. Nothing was played in this
+    pass. At full speed one arrow gains about 55 units, and a crash costs several hundred. It is one number to change.

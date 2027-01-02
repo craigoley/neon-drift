@@ -24,6 +24,7 @@ import { addMoments, EMPTY_MOMENTS, type RaceMoments } from './raceMoments';
 import { createGameState, type GameState, GameMode, startRun, update } from '../game/GameState';
 import type { InputIntent } from '../game/Input';
 import { handlingFor, MAX_FRAME_DT, MP_RACE, NET, RACE_START, scoringFor, slowMoFor, TIMESTEP, VEHICLE } from '../utils/constants';
+import { clamp } from '../utils/math';
 
 type RematchOffer = { t: 'mp-again'; r: number; seed?: number };
 
@@ -102,6 +103,7 @@ export class MpRace {
   private remoteReady = false;
   private lastTickAt: number | null = null;
   private accumulator = 0;
+  private undrawn = 0;
   private pendingDeploy = false;
   private lastProgressAt: number | null = null;
   private waiting = false;
@@ -152,6 +154,11 @@ export class MpRace {
   /** True once both sims are started and racing. */
   get isRacing(): boolean {
     return this.racing;
+  }
+
+  /** Fraction of the latest simulated step to draw. */
+  stepShare(): number {
+    return 1 - this.undrawn / TIMESTEP;
   }
 
   /** Bind the app's local GameState. Called by the composition root when the race
@@ -302,6 +309,7 @@ export class MpRace {
     this.remoteReady = false;
     this.lastTickAt = null;
     this.accumulator = 0;
+    this.undrawn = 0;
     this.pendingDeploy = false;
     this.lastProgressAt = null;
     this.waiting = false;
@@ -329,7 +337,7 @@ export class MpRace {
    * Schedule local inputs at the fixed timestep, then step both sims through every
    * ready frame. Returns false before the race is active.
    */
-  tick(localIntent: InputIntent, now: number = performance.now()): boolean {
+  tick(localIntent: InputIntent, now: number = performance.now(), beforeStep?: () => void): boolean {
     Object.assign(this.moments, EMPTY_MOMENTS);
     if (!this.racing || !this.localGame || !this.remoteGame) return false;
     const rematch = this.rematchToSend;
@@ -373,6 +381,7 @@ export class MpRace {
     // Step both sims only while the race is live. Stop the instant the FIRST car
     // crosses the finish (in shared sim time) — both peers hit the identical frame.
     const wasFinished = this.finished;
+    let steps = 0;
     // The neutral lockstep frames can drain before any local input is queued.
     // Wait until this phone has sent its first input too, even on a short render tick.
     if (!wasFinished && this.startMsLeft === 0 && this.remoteReady && this.ls.lead > this.ls.delay) {
@@ -384,14 +393,18 @@ export class MpRace {
     if (!wasFinished && this.startMsLeft === null) {
       for (const step of this.ls.drain()) {
         this.lastProgressAt = now;
+        beforeStep?.();
         update(this.localGame, step.local, TIMESTEP);
         addMoments(this.moments, this.localGame.lastEvents);
         update(this.remoteGame, step.remote, TIMESTEP);
+        steps++;
         if (this.localGame.lastEvents.mpCrashed) this.events.onLocalCrash?.(); // crash-slowdown cue
         if (step.f % NET.desyncCheckFrames === 0) this.emitChecksum(step.f);
         if (this.detectFinish(step.f)) break; // race over this frame
       }
     }
+    // Carry at most one step into the next picture, including steps just drained.
+    this.undrawn = clamp(this.undrawn - elapsed + steps * TIMESTEP, 0, TIMESTEP);
 
     this.emitRaceState();
     if (!wasFinished && this.finished) this.maybeStartRematch();

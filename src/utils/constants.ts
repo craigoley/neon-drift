@@ -548,6 +548,12 @@ export const RAMP = {
   boostDuration: 2.0,
 } as const;
 
+export const RACE_BOOST = {
+  /** Seconds of over-cap speed from a race arrow. Keep at or below
+   *  RAMP.boostDuration - CAR_HOP.seconds to avoid triggering a hop. */
+  boostDuration: 1.0,
+} as const;
+
 /**
  * Collectible powerups. The four pickup kinds (erasable const-object, not a TS
  * enum — same style as Phase). Each has a config entry in `POWERUP_DEFS` below.

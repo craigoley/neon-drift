@@ -37,13 +37,14 @@ import {
   deploySlowMo,
   powerupScoreMultiplier,
   powerupTimeScale,
+  spendRaceBoost,
   tickEffects,
   updatePickups,
   type PowerupState,
 } from './Powerups';
 import { createBiomeState, updateBiome, type BiomeState } from './Biome';
 import { createMilestoneState, updateMilestones, type MilestoneState } from './Milestones';
-import { BIOME_CYCLE, MP_CRASH, POWERUPS, PowerupKind, RAMP, SLALOM, VEHICLE } from '../utils/constants';
+import { BIOME_CYCLE, MP_CRASH, POWERUPS, PowerupKind, RACE_BOOST, RAMP, SLALOM, VEHICLE } from '../utils/constants';
 
 /** Top-level run phase (erasable const-object, not a TS enum). */
 export const Phase = {
@@ -324,6 +325,11 @@ export function update(state: GameState, intent: InputIntent, dt: number): GameS
   if (state.lastEvents.rampBoosts && state.lastEvents.rampBoosts > 0) {
     state.score.score += RAMP.scoreBurst * state.lastEvents.rampBoosts;
     state.vehicle.boostTimer = RAMP.boostDuration;
+    state.vehicle.speed += VEHICLE.boostBonus;
+  }
+
+  if (state.mpRace && spendRaceBoost(effects)) {
+    state.vehicle.boostTimer = Math.max(state.vehicle.boostTimer, RACE_BOOST.boostDuration);
     state.vehicle.speed += VEHICLE.boostBonus;
   }
 

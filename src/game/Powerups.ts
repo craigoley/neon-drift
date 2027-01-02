@@ -195,9 +195,9 @@ function pickKindDet(seed: number, band: number): PowerupKind {
 }
 
 /**
- * MP SHARED-COURSE powerups (2P race only) — position-deterministic, like traffic.
- * The magnet PULL is skipped in MP (it mutates a pickup toward THIS car → would
- * diverge the shared field); the magnet effect still applies on pickup. SP untouched.
+ * Shared-course powerups for races against a friend or the computer. Roll the
+ * usual kinds, then put an arrow wherever a magnet would have spawned so the
+ * pickups stay in the same places for both cars.
  */
 function updatePickupsShared(state: PowerupState, seed: number, playerDistance: number): PowerupState {
   const cullLine = playerDistance - POWERUPS.cullBehind;
@@ -219,7 +219,8 @@ function updatePickupsShared(state: PowerupState, seed: number, playerDistance: 
         const spread = ROAD.halfWidth * POWERUPS.lateralSpread;
         slot.active = true;
         slot.id = state.nextId++;
-        slot.kind = pickKindDet(seed, b);
+        const kind = pickKindDet(seed, b);
+        slot.kind = kind === PowerupKind.Magnet ? PowerupKind.ScoreBoost : kind;
         slot.distance = d + pBandHash01(seed, b, 2) * MP_SPAWN.powerupBandWidth;
         slot.laneOffset = (pBandHash01(seed, b, 4) * 2 - 1) * spread;
         slot.lateral = resolveLateral(slot, seed);
@@ -382,6 +383,13 @@ export function powerupScoreMultiplier(effects: PowerupEffects): number {
 export function consumeShield(effects: PowerupEffects): boolean {
   if (!effects.shield) return false;
   effects.shield = false;
+  return true;
+}
+
+/** Spend a collected arrow on a race speed boost. */
+export function spendRaceBoost(effects: PowerupEffects): boolean {
+  if (effects.scoreBoostTimer <= 0) return false;
+  effects.scoreBoostTimer = 0;
   return true;
 }
 

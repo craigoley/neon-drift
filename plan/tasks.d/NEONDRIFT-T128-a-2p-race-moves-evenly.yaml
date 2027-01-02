@@ -1,0 +1,100 @@
+- id: NEONDRIFT-T128
+  title: "A 2P race moves evenly on every screen, as the other modes do"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the clock of the 2P race and the main loop must agree on one moment to draw (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/net/MpRace.ts
+    - src/main.ts
+    - src/net/__tests__/mp_race_drawn.test.ts
+  design: |
+    NEONDRIFT-T117 draws the road between two steps of the game, so it glides on every screen. The 2P race was left out: it still draws whole steps.
+    On a 90 or 120 Hz phone many pictures repeat the last one. On every phone, a message that comes late gives one picture without a step and then
+    one with two. A step in a 2P race comes when the friend's input is there, so the accumulator can't say how far the next one is. This can:
+    1. src/net/MpRace.ts:
+       a. A private field `undrawn = 0`: seconds of simulated driving that the picture hasn't shown yet.
+       b. In tick(), once the steps of this call are done, with their number in `steps`:
+          `this.undrawn = clamp(this.undrawn - elapsed + steps * TIMESTEP, 0, TIMESTEP);`, with clamp() of src/utils/math.ts.
+          It must be clamped after the sum and not before it. Otherwise a 90 Hz screen stays uneven.
+       c. `stepShare(): number` is `1 - this.undrawn / TIMESTEP`. While no step comes it reaches 1 and stays there, so the cars stand still and don't shake.
+          When messages come up to one step late, it settles by itself so that each picture still has something to show.
+       d. tick() takes a third, optional `beforeStep?: () => void` and calls it right before each pair of update() calls, as BotRace.tick() does.
+       e. During the count no step comes, so the share is 1. maybeStartRematch() sets undrawn to 0 with the other values of a race.
+    2. src/main.ts:
+       a. beforeBotStep() becomes beforeRaceStep() and serves both races: drawn.before(game), then drawnRival.before() with the rival of the race that is
+          on, mpRace?.remoteGame or botRace?.rivalGame.
+       b. `mpRace!.tick(controls.intent, performance.now(), beforeRaceStep);`.
+       c. The share while playing is `mpRace!.stepShare()` in a 2P race, botRace!.stepShare() against the computer and the accumulator in a solo run.
+    The picture is at most one step (1/60 s) behind the simulation. Steering, messages, the result and the desync check don't change.
+    Nothing is added to the screen, so nothing has to leave it, and less motion changes nothing.
+    NOT IN SCOPE: NET, Lockstep.ts, PeerConnection.ts, the delay of the steering, a guess of what the friend will do, the strip "waiting for opponent…",
+    the HUD and the sounds, which still read the game, DrawnGame.ts, BotRace.ts, Zen and anything in src/game/.
+    src/net/__tests__/mp_race_drawn.test.ts, new. Link two MpRace objects as pair() in mp_race_clock.test.ts does, with a clock fine enough for 60, 90, 120
+    and 144 Hz and a delivery time that the test can change. Draw the host's game and its remoteGame with two DrawnGame objects, as main.ts does.
+    Exact titles:
+    "NEONDRIFT-T128 a 2P race is drawn evenly at 60, 90, 120 and 144 pictures a second" (the friend at 60. From the second second on, the number of steps
+    plus stepShare() grows in each picture by the time of that picture divided by TIMESTEP, and both drawn cars lie between their last two steps),
+    "NEONDRIFT-T128 messages that come up to one step late don't make the picture jump" (60 Hz, every second message later by one step: the host gets 0 and
+    2 steps in turn. After the first second each picture moves on by one step),
+    "NEONDRIFT-T128 the cars stand still while a 2P race waits for the friend" (no message for a second: the share reaches 1 within one step of time and
+    both drawn cars keep their place. Then the messages come back, and no drawn distance ever gets smaller),
+    "NEONDRIFT-T128 a 2P race calls back before each step" (one call per step, before either distance changes, none in the count),
+    "NEONDRIFT-T128 the finish and the count of a rematch are drawn where the cars are" (the share is 1 once a step of time has passed after the finish. Both
+    sides call askRematch(): share 1 and drawn distance 0 through the count).
+    INVARIANT same-race-on-both: two phones with different screens finish the same race with the same result.
+    INVARIANT computer-race-kept: the race against the computer is drawn between two steps as before.
+    INVARIANT moments-kept: a 2P race reports the same close passes, pickups, ramps and shield saves.
+  acceptance:
+    - claim: "In a 2P race both cars and the road move on by an even amount in every picture, at 60, 90, 120 and 144 Hz."
+      proof: "unit test: NEONDRIFT-T128 a 2P race is drawn evenly at 60, 90, 120 and 144 pictures a second"
+    - claim: "Messages that arrive up to one step late no longer make the picture stop and jump."
+      proof: "unit test: NEONDRIFT-T128 messages that come up to one step late don't make the picture jump"
+    - claim: "The 2P race calls back before each step, so that both cars are drawn from the same moment."
+      proof: "unit test: NEONDRIFT-T128 a 2P race calls back before each step"
+    - claim: "The game draws a 2P race with the share that the race reports."
+      proof: "grep: mpRace!.stepShare() in src/main.ts"
+    - claim: "The game remembers both cars of a 2P race before each step."
+      proof: "grep: performance.now(), beforeRaceStep in src/main.ts"
+    - claim: "While the race waits for the friend the cars stand still, and they never move back."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T128 the cars stand still while a 2P race waits for the friend"
+    - claim: "After the finish and in the count of a rematch the cars are drawn where they are."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T128 the finish and the count of a rematch are drawn where the cars are"
+    - claim: "invariant:same-race-on-both two phones with different screens finish the same race with the same result."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T38 two phones with different screens finish the same race"
+    - claim: "invariant:computer-race-kept the race against the computer is drawn between two steps as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T117 a computer race calls back before each step and says how far the next one is"
+    - claim: "invariant:moments-kept a 2P race reports the same close passes, pickups, ramps and shield saves."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T43 a 2P tick reports the close passes, pickups, ramps and shield saves of this phone's car"
+  rationale: |
+    Roadmap goal 1 (decided): "the frame rate holds on a mid-range phone". The 2P race is the one racing mode where the picture still hitches, and it is the
+    mode that is played on phones.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in a race against a friend the road, the traffic and both cars glide, as they do in every other mode. Today they
+    stutter on a fast screen, and on any screen when the connection is a little uneven.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T117 lists the 2P race as not in scope and says "a later task can give it a share of
+    its own". No later shard does.
+    Settled by lookup: does the 2P race really draw whole steps? -> yes; frame() in src/main.ts keeps share at 1 while mpActive is true.
+    Settled by lookup: when does a step come? -> drain() in src/net/Lockstep.ts gives each frame for which both inputs are there. So the steps follow the
+    phone's own clock or the arrival of messages, whichever is later. The channel is unordered and sends nothing twice (PeerConnection.ts).
+    Settled by lookup: is it big enough to see? -> yes; a step is up to 3.9 units at VEHICLE.maxSpeedCap, and the car is 4 units long.
+    Settled by lookup: why did T117 not do it? -> with the accumulator the cars would shake while the race waits. A share that only counts steps that were
+    made ends at 1 and stays there.
+    Settled by lookup: is one step of room enough? -> for messages up to one step late, yes. A longer gap still shows as a stop, as today. More room
+    would need more remembered steps and a later picture.
+    Settled by lookup: does the result, a recorded run or "how the car handles" change? -> no; update() gets the same intents in the same order (goal 4).
+    Settled by lookup: which existing tests change? -> none; tick() gets one more optional argument. The browser tests open the lobby only.
+    Settled by lookup: does it collide with open work? -> #482 (NEONDRIFT-T126) edits src/game/, constants.ts and older tests, among them
+    mp_race_clock.test.ts, so this task has a test file of its own. NEONDRIFT-T127 edits other lines of src/main.ts. NEONDRIFT-T129 edits
+    RaceHud.ts and MpRaceUI.ts. None needs another.
+    Not settled by lookup: how uneven messages are between two real phones. Nothing was played in this pass. The numbers come from the code.

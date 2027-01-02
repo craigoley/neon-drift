@@ -1328,6 +1328,23 @@ export const SCENERY = {
 
 export type SceneryLayer = (typeof SCENERY.layers)[number];
 
+/** Entrance arches at racing world boundaries. */
+export const WORLD_ARCH = {
+  halfWidth: 12,
+  postHeight: 12,
+  thickness: 0.8,
+  depth: 0.8,
+  opacity: 0.55,
+  showFrom: 420,
+  behind: 30,
+  colors: [
+    0xff66ff, // Sunset
+    0x6688ff, // Midnight
+    0x88ff66, // Toxic
+    0xffb3e6, // Dawn
+  ],
+} as const;
+
 /**
  * BIOMES — environmental variety so long runs feel like progress. A biome is a
  * pure palette + environment override; which one is active is driven by distance

@@ -7,13 +7,25 @@
  * follow from the seed of the day, so one date gives one road. Spacing and opening
  * width are never touched — only `laneOffset` of a gate that is already configured.
  *
- * Only TYPES are taken from Traffic.ts, so the two files do not import each other at run time.
+ * Traffic.ts imports this file; this file imports nothing from Traffic.ts (structural types below).
  */
 
 import { detSin } from '../utils/detmath';
 import { GATE, ObstacleKind, ROAD, SLALOM_COURSE } from '../utils/constants';
 import { hashNoise } from '../utils/rng';
-import type { Obstacle, TrafficState } from './Traffic';
+
+/** The few fields of a gate this file reads. Declared here (not imported from Traffic.ts) so the two files form no cycle. */
+export interface CourseGate {
+  id: number;
+  laneOffset: number;
+  openingHalfWidth: number;
+}
+interface CuedGate extends CourseGate {
+  active: boolean;
+  passed: boolean;
+  kind: ObstacleKind;
+  distance: number;
+}
 
 export type SlalomStretch = 'open' | 'zigzag' | 'weave';
 
@@ -43,7 +55,7 @@ export function slalomStretch(seed: number, gate: number): SlalomStretch {
  * Move a freshly configured gate to its place in the course. `slot.id` is the gate
  * number (the Daily seeds no opening obstacle, so ids count the gates from 0).
  */
-export function placeGate(slot: Pick<Obstacle, 'id' | 'laneOffset' | 'openingHalfWidth'>, seed: number): void {
+export function placeGate(slot: CourseGate, seed: number): void {
   const stretch = slalomStretch(seed, slot.id);
   if (stretch === 'open') return;
   const room = ROAD.halfWidth - slot.openingHalfWidth;
@@ -71,7 +83,7 @@ export function placeGate(slot: Pick<Obstacle, 'id' | 'laneOffset' | 'openingHal
  * once: when its first gate comes within `cueLookahead` of the car between `from` and `to`.
  * null when `to <= from` (a restart), and for an open stretch.
  */
-export function slalomCue(traffic: TrafficState, seed: number, from: number, to: number): 'zigzag' | 'weave' | null {
+export function slalomCue(traffic: { pool: readonly CuedGate[] }, seed: number, from: number, to: number): 'zigzag' | 'weave' | null {
   if (to <= from) return null;
   for (const gate of traffic.pool) {
     if (!gate.active || gate.passed || gate.kind !== ObstacleKind.Gate) continue;

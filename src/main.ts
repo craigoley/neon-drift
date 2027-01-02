@@ -80,7 +80,7 @@ import { lerp } from './utils/math';
 import { isBigMilestone } from './utils/milestoneMoment';
 import { bestToBeat, crossedBest } from './utils/newBest';
 import { objectiveDoneText } from './utils/objectiveDone';
-import { pickupMoment, SHIELD_SAVED_TEXT } from './utils/pickupMoment';
+import { boostCount, pickupMoment, SHIELD_SAVED_TEXT } from './utils/pickupMoment';
 import { raceFanfare, type RaceFanfare } from './utils/raceFanfare';
 import { rivalOpacity } from './utils/rivalFade';
 import { slowMoStarted, slowMoState } from './utils/slowMoState';
@@ -1117,9 +1117,14 @@ function frame(now: number): void {
     // Biome-aware tone: glide the engine voicing between the current → next biome.
     audio.setBiomeTone(lerp(BIOMES[game.biome.from].audioTone, BIOMES[game.biome.to].audioTone, game.biome.blend));
     if (nearMisses > 0) audio.playNearMiss(JUICE.nearMissPitch[nmTier]); // riser scales with tier
-    const pickup = pickupMoment(collectedKind !== null, shieldBlocked, rampBoosts);
-    if (pickup === 'shieldSave') audio.playShieldSave();
-    else if (pickup === 'pickup') audio.playPickup();
+    const moment = pickupMoment(
+      collectedKind !== null,
+      shieldBlocked,
+      boostCount(rampBoosts, collectedKind, raceActive),
+    );
+    if (moment === 'shieldSave') audio.playShieldSave();
+    else if (moment === 'boost') audio.playBoost();
+    else if (moment === 'pickup') audio.playPickup();
     if (crashed) audio.playCrash();
     // A non-fatal slalom miss plays the crash sound too (the sting) — `gateMissed`
     // and `crashed` are mutually exclusive (survived vs fatal), so never both.

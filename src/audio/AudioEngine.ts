@@ -293,6 +293,27 @@ export class AudioEngine {
     osc.stop(t + AUDIO.slowMoStop);
   }
 
+  /** A rising roar and a rush of air when the car boosts. */
+  playBoost(): void {
+    if (!this.started) return;
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(AUDIO.boostStartHz, t);
+    osc.frequency.exponentialRampToValueAtTime(AUDIO.boostEndHz, t + AUDIO.boostClimb);
+    filter.type = 'lowpass';
+    filter.frequency.value = AUDIO.boostLowpassHz;
+    gain.gain.setValueAtTime(AUDIO.boostGain, t);
+    gain.gain.linearRampToValueAtTime(0, t + AUDIO.boostFade);
+    osc.connect(filter).connect(gain).connect(this.master!);
+    osc.start(t);
+    osc.stop(t + AUDIO.boostStop);
+    this.whoosh(AUDIO.boostRushPitch, AUDIO.boostRushSweep);
+  }
+
   /** Milestone reached: a three-note ascending fanfare (a bigger "achievement"
    *  than a pickup). Respects the sound toggle via the muted master bus. */
   playMilestone(delay = 0): void {

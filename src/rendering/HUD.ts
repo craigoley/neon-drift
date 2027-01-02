@@ -38,7 +38,7 @@ export interface BestDisplay {
   score: number;
 }
 
-type Hint = PowerupKind | 'ramp' | 'closePass';
+type Hint = PowerupKind | 'ramp' | 'closePass' | 'gateCenter';
 
 export class HUD {
   private readonly parent: HTMLElement;
@@ -184,7 +184,7 @@ export class HUD {
     this.showCue(text, cue === 'clear' ? '' : CSS_PALETTE.accent, cue);
   }
 
-  private showCue(text: string, color: string, cue: 'heavy' | 'clear' | 'gate' | 'pickup' | 'ramp' | 'closePass'): void {
+  private showCue(text: string, color: string, cue: 'heavy' | 'clear' | 'gate' | 'pickup' | 'ramp' | 'closePass' | 'gateCenter'): void {
     this.roadCue.textContent = text;
     this.roadCue.style.color = color;
     this.roadCue.dataset.cue = cue;
@@ -254,6 +254,9 @@ export class HUD {
       } else if (!slalom && !this.toldHints.has('closePass') && game.score.combo > SCORING.baseCombo) {
         this.showCue('CLOSE PASS · MORE POINTS', CSS_PALETTE.cyan, 'closePass');
         this.activeHint = 'closePass';
+      } else if (slalom && game.slalomScore.gatesThreaded > 0 && !this.toldHints.has('gateCenter')) {
+        this.showCue('AIM CENTER · MORE POINTS', CSS_PALETTE.cyan, 'gateCenter');
+        this.activeHint = 'gateCenter';
       } else {
         this.showPickupHint(game.powerups.effects, slalom);
       }

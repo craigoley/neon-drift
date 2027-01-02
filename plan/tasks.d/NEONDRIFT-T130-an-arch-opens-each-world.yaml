@@ -1,0 +1,93 @@
+- id: NEONDRIFT-T130
+  title: "An arch of light stands over the road where each new world begins"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the drawn arch, the tuning table and the main loop must agree with the place where the game changes the world (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/WorldArch.ts
+    - src/utils/constants.ts
+    - src/main.ts
+    - src/rendering/__tests__/world_arch.test.ts
+  design: |
+    Every 2600 units a new world begins. The colors change slowly over the last 700 units, and then a name flashes up. Nothing on the road marks the
+    place, so the player doesn't see a world coming and doesn't drive into it. Put an arch of light over the road there.
+    1. src/rendering/WorldArch.ts, new: `class WorldArch` with `constructor(scene: THREE.Scene)` and
+       `sync(drawn: Pick<DrawnGame, 'phase' | 'distance'>, seed: number, startBiome: number): void`. It only reads, and allocates nothing per frame.
+       a. One THREE.Mesh: two straight posts that carry a half circle. Build it as a flat THREE.Shape with the opening as its hole, and give it depth with
+          THREE.ExtrudeGeometry (no bevel). That is one draw call. The posts stand WORLD_ARCH.halfWidth to each side of the middle of the road and are
+          WORLD_ARCH.postHeight high. The half circle has the radius halfWidth and starts on top of them. The band is WORLD_ARCH.thickness wide.
+       b. Material: MeshBasicMaterial, transparent, opacity WORLD_ARCH.opacity, fog on, no depthWrite. So the arch comes out of the haze by itself.
+       c. Worlds begin at k * BIOME_CYCLE.span for k = 1, 2, 3 and so on. Draw the nearest one that is at most WORLD_ARCH.behind units behind the car and
+          less than WORLD_ARCH.showFrom ahead. Its z is -(k * span - drawn.distance), and its x is roadCenterAt(seed, k * span). There is never more than one.
+       d. Its color is WORLD_ARCH.colors[(k + startBiome) % BIOMES.length], the world that the player enters there.
+       e. It is invisible with Phase.Menu, where MenuDrive moves the road but the world stays the same.
+    2. src/utils/constants.ts, after the type SceneryLayer: `WORLD_ARCH` with halfWidth 12, postHeight 12, thickness 0.8, depth 0.8, opacity 0.55,
+       showFrom 420, behind 30 and colors [0xff66ff, 0x6688ff, 0x88ff66, 0xffb3e6] in BIOMES order, each with a comment. None is orange, red or the cyan of
+       the player. The opacity keeps it quieter than the traffic.
+    3. src/main.ts: `const worldArch = new WorldArch(scene.scene);` after the line scenery.setNeon(, and right after the call of scenery.update() the line
+       `worldArch.sync(drawn, game.seed, game.startBiome);`.
+    It shows in every mode that has worlds: Classic, the Daily and both races, in LOW quality too.
+    When it leaves: the car drives through it, it passes over the camera and is gone. In a pause and after a crash it stands still with the road. The
+    menu shows none. It doesn't blink, turn or grow, so less motion changes nothing.
+    NOT IN SCOPE: the name of the world, its sound and its timing, the change of the colors, the roadside and the horizon, where worlds begin, the finish
+    line, ring and arch of Zen, a reward for driving through, and anything in src/game/, which is only read.
+    src/rendering/__tests__/world_arch.test.ts, new (a THREE.Scene needs no browser), exact titles:
+    "NEONDRIFT-T130 an arch stands where the next world begins" (for each start world drive from 0 past two borders in small steps. The arch is at the border
+    and over the middle of the road there. updateBiome() at the border gives the world whose color it has. It comes into view once for each border, moves
+    evenly toward the car, and is gone once it is `behind` units behind it),
+    "NEONDRIFT-T130 the arch leaves the road and the view over it free" (THREE.Raycaster along -z: for every x on the road with the half width of the car added,
+    and every height from the road to CAMERA.offsetUp + 2, nothing is hit. At the posts and at the top of the arch something is),
+    "NEONDRIFT-T130 no arch has the color of danger or of the player" (one color for each world, all different. Read the hue with getHSL() and SRGBColorSpace:
+    each is more than 25 degrees away from OBSTACLE_COLORS.static, OBSTACLE_COLORS.mover and PALETTE.cyan),
+    "NEONDRIFT-T130 the menu and the start of a run show no arch" (Phase.Menu right before a border, and a run at 0. A pause and a crash before a border keep
+    the arch where it is).
+    Look at the pictures of `npm run play`, which goes on into the second world, before you open the pull request.
+    INVARIANT roadside-kept: the shapes beside the road stay off it, as today.
+    INVARIANT same-run-kept: the same seed and the same steering give the same run.
+  acceptance:
+    - claim: "An arch in the color of the next world stands over the road at the place where that world begins."
+      proof: "unit test: NEONDRIFT-T130 an arch stands where the next world begins"
+    - claim: "The car, the traffic and the camera have free room under the arch over the whole width of the road."
+      proof: "unit test: NEONDRIFT-T130 the arch leaves the road and the view over it free"
+    - claim: "Each world has its own arch color, and none can be taken for danger or for the player's car."
+      proof: "unit test: NEONDRIFT-T130 no arch has the color of danger or of the player"
+    - claim: "The game draws the arch from the run that it shows."
+      proof: "grep: worldArch.sync(drawn, game.seed, game.startBiome) in src/main.ts"
+    - claim: "The menu and the start of a run show no arch."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T130 the menu and the start of a run show no arch"
+    - claim: "invariant:roadside-kept the shapes beside the road stay off it, as today."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T22 each world's roadside prop stays off the road"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+  rationale: |
+    Roadmap goal 9 (decided): "Every world is a place." A place has an entrance. Each world has its roadside, its horizon and its name, but the step from one
+    into the next can't be seen on the road. The roadmap also asks for "better graphics, look, feel", and goal 10 wants the player to "see it coming".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: about half a minute into a run a blue arch comes out of the haze. They drive through it, and MIDNIGHT flashes up. The next arch is
+    something to reach: one more run to get through the green one.
+    Settled by lookup: is this already filed or built? -> no; T20 names a world, T21 gave it a horizon, T22 a roadside and T114 the name in a race. No shard
+    speaks of a mark at the border. The arches in src/zen/ belong to Zen only.
+    Settled by lookup: where does a world begin? -> updateBiome() in src/game/Biome.ts changes `from` at each multiple of BIOME_CYCLE.span, 2600. startBiome
+    adds whole spans, so the borders stay at the same distances in every run.
+    Settled by lookup: does the name come at the same place? -> yes; updateMilestones() reports the change of `from`, and main.ts shows the name then.
+    Settled by lookup: how often does a player meet one? -> a race of 10,000 units has three. The Daily drives 64 units a second and has one after 41
+    seconds.
+    Settled by lookup: can the camera hit it? -> no; the camera is 9.5 units high and stays over the road, which is 9 units wide to each side. The posts are 12 away
+    and the arch starts 12 units up.
+    Settled by lookup: can it be taken for a gate? -> no; a gate is two orange walls of 2.4 units on the road. The arch is 24 high, not orange and stands beside it.
+    Settled by lookup: does it cover the traffic? -> no; it frames the road, and the road beyond lies in its opening. The roadmap asks that nothing covers the traffic.
+    Settled by lookup: does a recorded run, the Daily road or a score change? -> no; the drawing only reads (goal 4).
+    Settled by lookup: which existing tests change? -> none; the class is new. The saved pictures show menus and the start of a run, where no arch is in view.
+    Settled by lookup: does it collide with open work? -> #486 (NEONDRIFT-T127) also edits src/main.ts, beside `const shards` and after vehicle.setVisible(, and
+    constants.ts after POWERUP_VIS. NEONDRIFT-T131 edits constants.ts after CAR_HOP. This task edits other lines and needs neither.
+    Settled by lookup: are goals 1 to 8 open? -> goal 8 has NEONDRIFT-T127 and NEONDRIFT-T131. This pass found no other gap in them.
+    Not settled by lookup: how bright the arch looks on a phone. Nothing was played in this pass. Opacity and colors are values to change.

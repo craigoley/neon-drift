@@ -726,6 +726,24 @@ export const POWERUP_VIS = {
   shieldRingFlashRate: 22,
 } as const;
 
+/** Countdown rings for active pickup effects. */
+export const EFFECT_RINGS = {
+  /** Number of segments in a full ring. */
+  segments: 64,
+  /** Inner edge of the ×2 ring, outside the shield. */
+  doubleInner: 2.9,
+  /** Outer edge of the ×2 ring. */
+  doubleOuter: 3.15,
+  /** Inner edge of the magnet ring, outside the ×2 ring. */
+  magnetInner: 3.4,
+  /** Outer edge of the magnet ring. */
+  magnetOuter: 3.65,
+  /** Height above the road. */
+  y: 0.07,
+  /** Additive opacity for both rings. */
+  opacity: 0.7,
+} as const;
+
 /** Camera + chase-cam tuning (rendering layer). */
 export const CAMERA = {
   fov: 70,

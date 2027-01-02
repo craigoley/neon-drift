@@ -33,6 +33,7 @@ import { PostProcessing } from './rendering/PostProcessing';
 import { SpeedLines } from './rendering/SpeedLines';
 import { CarTrail } from './rendering/CarTrail';
 import { CrashShards } from './rendering/CrashShards';
+import { EffectRings } from './rendering/EffectRings';
 import { ScreenFx } from './rendering/ScreenFx';
 import { HUD } from './rendering/HUD';
 import { DebugOverlay } from './rendering/DebugOverlay';
@@ -276,6 +277,7 @@ function applyCosmeticsToPreview(): void {
   storePreview.setGlow(glowCos ? glowCos.color : null);
 }
 const shards = new CrashShards(scene.scene);
+const effectRings = new EffectRings(scene.scene);
 const screenFx = new ScreenFx(app);
 const hud = new HUD(app);
 const debug = new DebugOverlay(app);
@@ -1230,6 +1232,7 @@ function frame(now: number): void {
     realDt,
   );
   vehicle.setVisible(game.phase !== Phase.Crashed);
+  effectRings.sync(drawn, isSlalom(game));
   if (game.phase === Phase.Crashed) shards.update(realDt);
   else shards.clear();
   screenFx.update(realDt);

@@ -1,0 +1,92 @@
+- id: NEONDRIFT-T136
+  title: "A ramp, and an arrow in a race, roar when they throw the car forward"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one sound that the audio engine, the rule for pickups, the tuning table and the main loop must agree on (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/audio/AudioEngine.ts
+    - src/utils/pickupMoment.ts
+    - src/utils/constants.ts
+    - src/main.ts
+    - src/utils/__tests__/pickup_moment.test.ts
+    - src/ui/__tests__/boost_sound.test.ts
+  design: |
+    A ramp makes the car hop, lights two jets and adds 55 to the speed. What the player hears is the small chime of a pickup. In a race the magenta arrow throws
+    the car forward with the same chime as a shield. Give the boost a sound of its own.
+    1. src/utils/pickupMoment.ts:
+       a. PickupMoment gets 'boost'. The third argument of pickupMoment() is now the number of boosts. The order is: 'shieldSave' when a shield took a hit,
+          'boost' when there was a boost, 'pickup' when something was collected, and else null. So one picture never starts two of these sounds.
+       b. New: `boostCount(rampBoosts: number, collected: PowerupKind | null, inRace: boolean): number`. It is rampBoosts, plus 1 when inRace is true and the
+          ScoreBoost arrow was collected. Outside a race the arrow doubles the score and is a pickup.
+    2. src/audio/AudioEngine.ts: `playBoost(): void`, which does nothing unless the context runs.
+       a. A deep saw tone that climbs: type sawtooth, from AUDIO.boostStartHz to AUDIO.boostEndHz in AUDIO.boostClimb seconds, through a lowpass at
+          AUDIO.boostLowpassHz. Its gain starts at AUDIO.boostGain, falls to silence by AUDIO.boostFade, and the tone stops at AUDIO.boostStop.
+       b. Over it the rush of air that is there already: this.whoosh(AUDIO.boostRushPitch, AUDIO.boostRushSweep).
+    3. src/utils/constants.ts, in AUDIO after slowMoStop: boostStartHz 90, boostEndHz 360, boostClimb 0.45, boostLowpassHz 1400, boostGain 0.16, boostFade 0.6,
+       boostStop 0.62, boostRushPitch 0.6 and boostRushSweep 4, each with a comment.
+    4. src/main.ts: where the sound of a pickup is chosen, pass `boostCount(rampBoosts, collectedKind, raceActive)` as the third argument, and call
+       `audio.playBoost()` for 'boost'. The glows stay as they are.
+    When it leaves: the sound ends by itself after 0.62 seconds. A second boost starts a second one. Sound off, a pause and a hidden page silence it, because it
+    goes through the same master gain as every sound.
+    NOT IN SCOPE: the sound of a pickup, of a saved shield and of a close pass, the engine and the music, a sound at the end of the boost, the boost of an arch in
+    Zen, the sound of a rival who takes a ramp, the green flash, the hop and the jets, and anything in src/game/.
+    src/utils/__tests__/pickup_moment.test.ts: the third test of T28 says that a ramp plays the pickup chime. Take its line about the ramp out, and give it the title
+    "NEONDRIFT-T136 a collected powerup still plays the pickup chime". The other three stay as they are. New:
+    "NEONDRIFT-T136 a ramp, and an arrow in a race, count as a boost" (boostCount() for a ramp, for the arrow in a race and outside one, for a shield in a race and for
+    nothing. pickupMoment() gives 'boost' with and without a pickup in the same picture, and 'shieldSave' when a shield took a hit too).
+    src/ui/__tests__/boost_sound.test.ts, new (jsdom, with a stub of AudioContext as race_lead_sound.test.ts has), exact titles:
+    "NEONDRIFT-T136 a boost climbs and ends by itself" (one saw tone that climbs by the values of AUDIO, its gain falls to silence before it stops, and one rush of
+    air that rises), and
+    "NEONDRIFT-T136 a boost makes no sound before the audio is awake" (a suspended context: nothing is made).
+    INVARIANT pickup-chime-kept: a collected powerup plays the two-note chime.
+    INVARIANT shield-save-first: a shield that saves the car plays its own sound, also when it comes together with a ramp.
+    INVARIANT slow-mo-sound-kept: the slow-mo tone falls and ends by itself.
+  acceptance:
+    - claim: "A ramp, and a magenta arrow in a race, are a boost and no longer a pickup."
+      proof: "unit test: NEONDRIFT-T136 a ramp, and an arrow in a race, count as a boost"
+    - claim: "The boost is a deep tone that climbs, with a rush of air, and it ends by itself."
+      proof: "unit test: NEONDRIFT-T136 a boost climbs and ends by itself"
+    - claim: "The game plays that sound when the car is thrown forward."
+      proof: "grep: audio.playBoost() in src/main.ts"
+    - claim: "The game counts ramps and race arrows by one rule."
+      proof: "grep: boostCount(rampBoosts, collectedKind, raceActive) in src/main.ts"
+    - claim: "Before the audio is awake a boost stays silent."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T136 a boost makes no sound before the audio is awake"
+    - claim: "invariant:pickup-chime-kept a collected powerup plays the two-note chime."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T136 a collected powerup still plays the pickup chime"
+    - claim: "invariant:shield-save-first a shield that saves the car plays its own sound, also when it comes together with a ramp."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T28 a shield that saves the car is its own moment, not a pickup"
+    - claim: "invariant:slow-mo-sound-kept the slow-mo tone falls and ends by itself."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T61 the slow-mo tone falls and ends by itself"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something", with a look and a sound for each. The boost got its look with the hop and the two jets. Its sound
+    is still borrowed from a pickup, and it is the strongest push that the game gives.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they hit a ramp, and a deep roar climbs while the car flies and the jets burn. In a race they hear that the arrow was the one that
+    pushes, without a look at the chips.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T118 lists "a new sound" and NEONDRIFT-T131 "a sound of its own" as not in scope.
+    NEONDRIFT-T28 put ramps and pickups under one chime, because its task was the shield.
+    Settled by lookup: what plays today? -> pickupMoment() in src/utils/pickupMoment.ts returns 'pickup' for a ramp, and src/main.ts then calls playPickup().
+    Settled by lookup: is the arrow in a race a boost? -> yes; update() in src/game/GameState.ts spends it at once through spendRaceBoost() (NEONDRIFT-T126). The HUD
+    shows no doubled score in a race.
+    Settled by lookup: doesn't the engine tell it already? -> hardly; its pitch follows normalizedSpeed(), which is limited to 1, so near top speed a ramp changes
+    nothing in it.
+    Settled by lookup: is it a redo of the soundtrack, which the roadmap rules out? -> no; the music and the engine stay as they are.
+    Settled by lookup: do players without sound miss something? -> no; the green flash, the hop and the jets show the boost.
+    Settled by lookup: does it reach both races? -> yes; collectedKind and rampBoosts come from the moments of the player's own car in both (NEONDRIFT-T39 and
+    NEONDRIFT-T43).
+    Settled by lookup: which existing tests change? -> one line and the title of one test in pickup_moment.test.ts, which is listed. race_moments.test.ts and
+    mp_race_clock.test.ts read the moments and no sound. No browser test listens.
+    Settled by lookup: does it collide with open work? -> #489 (NEONDRIFT-T130) edits other lines of constants.ts and main.ts. NEONDRIFT-T135 does too, and neither
+    needs the other.
+    Not settled by lookup: how the roar sits in the music on a phone speaker. Nothing was heard in this pass. Gain and pitch are values to change.

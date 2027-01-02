@@ -34,6 +34,7 @@ import { PostProcessing } from './rendering/PostProcessing';
 import { SpeedLines } from './rendering/SpeedLines';
 import { CarTrail } from './rendering/CarTrail';
 import { CrashShards } from './rendering/CrashShards';
+import { HitWrecks } from './rendering/HitWrecks';
 import { EffectRings } from './rendering/EffectRings';
 import { ScreenFx } from './rendering/ScreenFx';
 import { HUD } from './rendering/HUD';
@@ -279,6 +280,7 @@ function applyCosmeticsToPreview(): void {
   storePreview.setGlow(glowCos ? glowCos.color : null);
 }
 const shards = new CrashShards(scene.scene);
+const hitWrecks = new HitWrecks(scene.scene);
 const effectRings = new EffectRings(scene.scene);
 const screenFx = new ScreenFx(app);
 const hud = new HUD(app);
@@ -795,6 +797,7 @@ const drawnRival = new DrawnGame();
 
 function beforeRaceStep(): void {
   drawn.before(game);
+  hitWrecks.note(game, scene.lessMotion.matches);
   const rival = liveRaceOn() ? mpRace?.remoteGame : botRace?.rivalGame;
   if (rival) drawnRival.before(rival);
 }
@@ -887,6 +890,7 @@ function frame(now: number): void {
       // RECORD this sub-step's intent BEFORE update() consumes the deploy latch.
       if (liveStep) recordFrame(recBuf, controls.intent);
       drawn.before(game);
+      hitWrecks.note(game, scene.lessMotion.matches);
       // Keep sampling the ghost's pose after its recording ends.
       if (liveStep && ghostGame) drawnRival.before(ghostGame);
       update(game, controls.intent, TIMESTEP);
@@ -1173,8 +1177,10 @@ function frame(now: number): void {
   if (game.phase === Phase.Playing) {
     share = mpActive ? mpRace!.stepShare() : botActive ? botRace!.stepShare() : accumulator / TIMESTEP;
   }
+  hitWrecks.note(game, scene.lessMotion.matches);
   drawn.draw(game, share);
   menuDrive.apply(drawn, game, realDt, scene.lessMotion.matches);
+  hitWrecks.apply(drawn);
 
   // Visuals advance on real time (only the simulation slows in slow-mo).
   scene.updateCamera(drawn, realDt);
@@ -1243,6 +1249,7 @@ function frame(now: number): void {
   effectRings.sync(drawn, isSlalom(game));
   if (game.phase === Phase.Crashed) shards.update(realDt);
   else shards.clear();
+  hitWrecks.update(game.phase === Phase.Paused ? 0 : realDt, game.distance);
   screenFx.update(realDt);
   hud.sync(game, isSlalom(game) ? dailyTarget : leaderboard.bestRun());
   // Bank-collect cue: a slow-mo BANKS silently (no immediate effect), so pulse its

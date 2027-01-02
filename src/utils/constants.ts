@@ -1091,6 +1091,11 @@ export const GATE_LIGHT = {
   fullFrom: 180,
 } as const;
 
+export const HIT_WRECK = {
+  /** Share of the car's speed that the pieces keep. */
+  keepSpeed: 0.85,
+} as const;
+
 /** Horizon backdrop placement + wireframe mountains (procedural, fog-excluded). */
 export const ENV = {
   /** Distance ahead of the camera the horizon backdrop sits. */

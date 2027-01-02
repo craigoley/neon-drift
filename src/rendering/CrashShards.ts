@@ -3,6 +3,14 @@ import { CAR_VIS, JUICE } from '../utils/constants';
 
 const HALF_EDGE = JUICE.shardSize / 2;
 const THIRD_HEIGHT = HALF_EDGE / Math.sqrt(3);
+const CAR_BOX = { width: CAR_VIS.width, height: CAR_VIS.height, length: CAR_VIS.length, z: 0 };
+
+interface ShardBox {
+  width: number;
+  height: number;
+  length: number;
+  z: number;
+}
 
 export class CrashShards {
   private readonly pieces = Array.from({ length: JUICE.shardCount }, () => ({
@@ -48,15 +56,17 @@ export class CrashShards {
     scene.add(this.mesh);
   }
 
-  burst(x: number, colors: readonly number[], lessMotion: boolean): void {
+  burst(x: number, colors: readonly (number | THREE.Color)[], lessMotion: boolean, box: ShardBox = CAR_BOX): void {
     const speed = JUICE.shardSpeed * (lessMotion ? JUICE.shardLessMotion : 1);
+    const spreadX = Math.max(0, box.width - 2 * HALF_EDGE);
+    this.mesh.position.z = 0;
     for (let i = 0; i < this.pieces.length; i++) {
       const piece = this.pieces[i];
-      // Spawn flat and keep all three vertices inside the car's box.
+      // Spawn flat with room for the vertices, or centred on a narrow wall.
       piece.position.set(
-        x - CAR_VIS.width / 2 + HALF_EDGE + Math.random() * (CAR_VIS.width - 2 * HALF_EDGE),
-        Math.random() * CAR_VIS.height,
-        -CAR_VIS.length / 2 + THIRD_HEIGHT + Math.random() * (CAR_VIS.length - 3 * THIRD_HEIGHT),
+        x - spreadX / 2 + Math.random() * spreadX,
+        Math.random() * box.height,
+        box.z - box.length / 2 + THIRD_HEIGHT + Math.random() * (box.length - 3 * THIRD_HEIGHT),
       );
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.random() * Math.PI;
@@ -76,7 +86,7 @@ export class CrashShards {
 
       this.matrix.makeTranslation(piece.position.x, piece.position.y, piece.position.z);
       this.mesh.setMatrixAt(i, this.matrix);
-      this.mesh.setColorAt(i, this.color.setHex(colors[i % colors.length]));
+      this.mesh.setColorAt(i, this.color.set(colors[i % colors.length]));
     }
     this.mesh.instanceMatrix.needsUpdate = true;
     this.instanceColors.needsUpdate = true;
@@ -85,8 +95,13 @@ export class CrashShards {
     this.mesh.visible = true;
   }
 
+  setDrift(z: number): void {
+    if (this.life > 0) this.mesh.position.z = z;
+  }
+
   clear(): void {
     this.life = 0;
+    this.mesh.position.z = 0;
     this.mesh.material.opacity = 0;
     this.mesh.visible = false;
   }

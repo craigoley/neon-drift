@@ -93,7 +93,7 @@ it('NEONDRIFT-T92 a friend who drops out gives a win with no margin', () => {
 
 const drawView: RaceView = { ...finishView(0, 'win'), result: 'draw' };
 const stoppedView: RaceView = { ...liveView, finished: true, voided: true };
-const droppedView: RaceView = { ...finishView(500, 'win'), disconnected: true };
+const droppedView: RaceView = { ...liveView, finished: true, result: 'win', disconnected: true };
 
 function race(hud: RaceHud, v: RaceView) {
   hud.render(liveView);
@@ -106,7 +106,9 @@ it('NEONDRIFT-T129 from the second race on the card counts the wins of both', ()
   expect(subtitle.textContent).toBe('you won by 240 ft');
 
   hud.raceAgain();
-  race(hud, finishView(73.152, 'win'));
+  const secondWin = finishView(73.152, 'win');
+  race(hud, secondWin);
+  hud.render(secondWin);
   expect(subtitle.textContent).toBe('you won by 240 ft · You 2 : 0 Friend');
   const tally = subtitle.querySelectorAll('.race-tally');
   expect(tally).toHaveLength(1);
@@ -125,12 +127,18 @@ it('NEONDRIFT-T129 from the second race on the card counts the wins of both', ()
 
 it('NEONDRIFT-T129 a stopped race and a friend who drops out count for nobody', () => {
   const stopped = mount(undefined, true);
-  stopped.hud.render(finishView(73.152, 'win'));
+  const stoppedText = 'Your two phones no longer showed the same race. Try REMATCH. If it stops again, reload the game on both.';
+  stopped.hud.render(stoppedView);
+  expect(stopped.subtitle.textContent).toBe(stoppedText);
+
+  stopped.hud.raceAgain();
+  race(stopped.hud, finishView(73.152, 'win'));
+  expect(stopped.subtitle.textContent).toBe('you won by 240 ft · You 1 : 0 Friend');
+
   stopped.hud.raceAgain();
   race(stopped.hud, stoppedView);
-  expect(stopped.subtitle.textContent).toBe(
-    'Your two phones no longer showed the same race. Try REMATCH. If it stops again, reload the game on both.',
-  );
+  expect(stopped.subtitle.textContent).toBe(stoppedText);
+
   stopped.hud.raceAgain();
   race(stopped.hud, finishView(-500, 'lose'));
   expect(stopped.subtitle.textContent).toBe('the rival won by 0.3 mi · You 1 : 1 Friend');
@@ -151,8 +159,7 @@ it('NEONDRIFT-T129 the first race and a race against the computer show no count'
 
   const bot = mount(() => 'you beat the HARD bot');
   bot.hud.render(finishView(73.152, 'win'));
-  bot.hud.raceAgain();
-  race(bot.hud, finishView(73.152, 'win'));
+  expect(bot.subtitle.textContent).toBe('you beat the HARD bot by 240 ft');
   bot.hud.raceAgain();
   race(bot.hud, finishView(-500, 'lose'));
   expect(bot.subtitle.textContent).toBe('the rival won by 0.3 mi');

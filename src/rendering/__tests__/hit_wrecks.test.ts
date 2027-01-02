@@ -267,3 +267,175 @@ it('NEONDRIFT-T135 whatever can end the run is drawn', () => {
   draw();
   expect(mesh.visible).toBe(false);
 });
+
+function raceGame(distance = 0): GameState {
+  const game = startRun(createGameState(123), undefined, undefined, undefined, undefined, GameMode.Classic, undefined, true);
+  game.distance = distance;
+  return game;
+}
+
+function expectColors(mesh: ShardMesh, kind: ObstacleKind) {
+  const base = new THREE.Color(OBSTACLE_DEFS[kind].color);
+  const shaded = base.clone().multiplyScalar(TRAFFIC_VIS.bodyShade);
+  const color = new THREE.Color();
+  for (let i = 0; i < mesh.count; i++) {
+    mesh.getColorAt(i, color);
+    const expected = i % 2 === 0 ? base : shaded;
+    expect(color.r).toBeCloseTo(expected.r, 6);
+    expect(color.g).toBeCloseTo(expected.g, 6);
+    expect(color.b).toBeCloseTo(expected.b, 6);
+  }
+}
+
+// Where the middle of the pieces lies in the world, with the player's car at z = 0.
+function middleZ(mesh: ShardMesh): number {
+  return mesh.position.z + matrices(mesh).reduce((sum, { elements }) => sum + elements[14], 0) / mesh.count;
+}
+
+function rivalVan(rivalDistance: number) {
+  const scene = new THREE.Scene();
+  const wrecks = new HitWrecks(scene);
+  const mesh = scene.children[0] as ShardMesh;
+  const rival = raceGame(rivalDistance);
+  const van = plant(rival, ObstacleKind.Mover);
+  update(rival, intent, TIMESTEP);
+  expect(rival.lastEvents.mpCrashed).toBe(true);
+  wrecks.note(rival, false);
+  return { scene, wrecks, mesh, rival, van };
+}
+
+it("NEONDRIFT-T138 what the rival hits throws pieces at the rival's place", () => {
+  const player = raceGame();
+  for (const shield of [false, true]) {
+    for (const kind of [ObstacleKind.Mover, ObstacleKind.Gate]) {
+      const scene = new THREE.Scene();
+      const wrecks = new HitWrecks(scene);
+      const mesh = scene.children[0] as ShardMesh;
+      const rival = raceGame(60);
+      rival.powerups.effects.shield = shield;
+      const obstacle = plant(rival, kind);
+      if (kind === ObstacleKind.Gate) {
+        obstacle.openingHalfWidth = GATE.openingHalfWidthMin;
+        obstacle.laneOffset = 1;
+        rival.vehicle.lateral = obstacle.lateral + obstacle.laneOffset + obstacle.openingHalfWidth + 0.5;
+        rival.distance = obstacle.distance;
+        // A struck wall is noticed while the rival's game protects it, as after a hit.
+        rival.powerups.effects.invulnTimer = 1;
+      } else {
+        update(rival, intent, TIMESTEP);
+        expect(rival.lastEvents.mpCrashed || rival.lastEvents.shieldBlocked).toBe(true);
+      }
+      wrecks.note(rival, false);
+      expect(mesh.visible).toBe(true);
+      expect(mesh.count).toBe(JUICE.shardCount);
+      expectColors(mesh, kind);
+      if (kind === ObstacleKind.Mover) {
+        expectShardBox(mesh, kind, obstacle.lateral, rival.distance - obstacle.distance,
+          2 * TRAFFIC.halfWidth, TRAFFIC_VIS.meshHeight, 2 * TRAFFIC.halfLength);
+      }
+
+      wrecks.update(TIMESTEP, rival.distance, player.distance);
+      expect(mesh.visible).toBe(true);
+      // The obstacle lies ahead of the player at -(its distance - the player's).
+      expect(Math.abs(middleZ(mesh) + (obstacle.distance - player.distance))).toBeLessThan(8);
+    }
+  }
+});
+
+it("NEONDRIFT-T138 the rival's pieces come closer as the player drives up and fade", () => {
+  const random = vi.spyOn(Math, 'random');
+  const rivalSpeed = MP_CRASH.crashSpeed;
+  const playerSpeed = VEHICLE.maxSpeedCap;
+  for (const lessMotion of [false, true]) {
+    const rng = new Rng(123);
+    random.mockImplementation(() => rng.next());
+    const scene = new THREE.Scene();
+    const wrecks = new HitWrecks(scene);
+    const mesh = scene.children[0] as ShardMesh;
+    const rival = raceGame(60);
+    plant(rival, ObstacleKind.Mover);
+    update(rival, intent, TIMESTEP);
+    wrecks.note(rival, lessMotion);
+    const start = rival.distance;
+    wrecks.update(TIMESTEP, start, 0);
+    const frames = Math.ceil(JUICE.shardLifetime / TIMESTEP);
+    for (let frame = 1; frame < frames - 1; frame++) {
+      const before = middleZ(mesh);
+      const opacity = mesh.material.opacity;
+      const rivalAt = start + frame * TIMESTEP * rivalSpeed;
+      const playerAt = frame * TIMESTEP * playerSpeed;
+      wrecks.update(TIMESTEP, rivalAt, playerAt);
+      expect(middleZ(mesh)).toBeGreaterThan(before);
+      expect(mesh.material.opacity).toBeLessThan(opacity);
+      const pieces = matrices(mesh);
+      if (lessMotion) {
+        const rotation = new THREE.Matrix4();
+        const identity = new THREE.Matrix4();
+        for (const piece of pieces) expect(rotation.extractRotation(piece).equals(identity)).toBe(true);
+      }
+      const drift = mesh.position.z;
+      const still = mesh.material.opacity;
+      wrecks.update(0, rivalAt + 1, playerAt + 1);
+      expect(matrices(mesh)).toEqual(pieces);
+      expect(mesh.position.z).toBe(drift);
+      expect(mesh.material.opacity).toBe(still);
+    }
+    wrecks.update(TIMESTEP, start + (frames - 1) * TIMESTEP * rivalSpeed, (frames - 1) * TIMESTEP * playerSpeed);
+    expect(frames * TIMESTEP).toBeLessThan(1);
+    expect(mesh.visible).toBe(false);
+    expect(mesh.material.opacity).toBe(0);
+  }
+});
+
+it('NEONDRIFT-T138 a rival that is far away or gone shows no pieces', () => {
+  const range = HIT_WRECK.rivalRange;
+  // The rival ahead of the player, then behind.
+  for (const [rivalAt, playerAt] of [[range - 1, 0], [range + 1, 0], [0, range - 1], [0, range + 1]]) {
+    const { mesh, wrecks, rival } = rivalVan(rivalAt);
+    expect(mesh.visible).toBe(true);
+    wrecks.update(TIMESTEP, rival.distance, playerAt);
+    expect(mesh.visible).toBe(Math.abs(rivalAt - playerAt) <= range);
+    expect(mesh.material.opacity).toBeCloseTo(mesh.visible ? 1 - TIMESTEP / JUICE.shardLifetime : 0, 9);
+  }
+
+  const { mesh, wrecks, rival } = rivalVan(60);
+  wrecks.update(TIMESTEP, rival.distance, 0);
+  expect(mesh.visible).toBe(true);
+  wrecks.clear();
+  expect(mesh.visible).toBe(false);
+  expect(mesh.material.opacity).toBe(0);
+  expect(mesh.position.z).toBe(0);
+
+  const again = rivalVan(60);
+  again.wrecks.update(TIMESTEP, again.rival.distance, 0);
+  expect(again.mesh.visible).toBe(true);
+  startRun(again.rival);
+  again.wrecks.note(again.rival, false);
+  expect(again.mesh.visible).toBe(false);
+});
+
+it('NEONDRIFT-T138 a van that the rival hit can still be seen and hit by the player', () => {
+  const rival = raceGame(60);
+  const van = plant(rival, ObstacleKind.Mover);
+  const player = raceGame(rival.distance - 3);
+  Object.assign(player.traffic.pool[0], van);
+  player.traffic.nextId = rival.traffic.nextId;
+  player.vehicle.lateral = van.lateral;
+
+  const scene = new THREE.Scene();
+  const rivalWrecks = new HitWrecks(scene);
+  update(rival, intent, TIMESTEP);
+  expect(rival.lastEvents.mpCrashed).toBe(true);
+  rivalWrecks.note(rival, false);
+  expect((scene.children[0] as ShardMesh).visible).toBe(true);
+
+  // The rival's wrecks never apply(), so the player's picture keeps the van.
+  const drawn = new DrawnGame();
+  drawn.draw(player, 1);
+  expect(drawn.traffic.pool[0]).toMatchObject({ active: true, id: van.id });
+  expect(van.active).toBe(true);
+
+  for (let step = 0; step < 10 && !player.lastEvents.mpCrashed; step++) update(player, intent, TIMESTEP);
+  expect(player.lastEvents.mpCrashed).toBe(true);
+  expect(player.vehicle.speed).toBe(MP_CRASH.crashSpeed);
+});

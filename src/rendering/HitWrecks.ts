@@ -91,9 +91,23 @@ export class HitWrecks {
     }
   }
 
-  update(dt: number, distance: number): void {
+  /** Drop the pieces at once. */
+  clear(): void {
+    this.shards.clear();
+  }
+
+  /**
+   * `distance` is the hit car's; `viewDistance` is the car the camera follows. They differ for the
+   * rival, whose pieces lie at its place on the road and come closer as the view drives up.
+   */
+  update(dt: number, distance: number, viewDistance: number = distance): void {
+    // The pieces ignore the haze, so far away they would be dots in it.
+    if (Math.abs(distance - viewDistance) > HIT_WRECK.rivalRange) {
+      this.shards.clear();
+      return;
+    }
     if (dt === 0) return;
-    this.shards.setDrift((distance - this.hitDistance) * (1 - HIT_WRECK.keepSpeed));
+    this.shards.setDrift((distance - this.hitDistance) * (1 - HIT_WRECK.keepSpeed) + viewDistance - distance);
     this.shards.update(dt);
   }
 }

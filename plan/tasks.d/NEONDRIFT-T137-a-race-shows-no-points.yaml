@@ -1,0 +1,65 @@
+- id: NEONDRIFT-T137
+  title: "The top bar of a race shows the speed and no points"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  priority: 2
+  files:
+    - src/rendering/HUD.ts
+    - src/rendering/__tests__/hud_objectives.test.ts
+  design: |
+    In a race against the computer or a friend, the top bar reads "186 MPH 1.24 mi 9876 PTS x3.5 best 12000", as in a Classic run. The first car at the finish
+    wins, so the points, the multiplier and the best Classic score mean nothing there. Show only what a racer can use.
+    1. src/rendering/HUD.ts, sync(): with game.mpRace true, hide distEl, scoreEl, comboEl and bestEl with style.display 'none'. Else set their display to ''.
+       The elements are reused from run to run, so both values are set. speedEl always stays.
+    2. Keep writing the text of the hidden elements as today. ?debug=1 reads comboText(), and the next solo run finds them ready.
+    The distance goes too, because the race has its own readings below the bar: the place, the gap, "finish in 2.1 mi" and the progress bar.
+    When it leaves: the speed goes with the bar when the pause screen or the menu opens, as today. The next solo run shows all five readings again.
+    NOT IN SCOPE: the speed and its place, the held powerups, the readings of RaceHud.ts, the glow and the sound of a close pass in a race, a clock or a
+    saved time for a race, points or credits for a race, src/style.css, src/main.ts, and anything in src/game/.
+    src/rendering/__tests__/hud_objectives.test.ts, added to the existing tests, which stay as they are. It starts races and solo runs on one HUD already. Let
+    its first comment name the top bar too. Exact titles:
+    "NEONDRIFT-T137 a race shows the speed and no points" (startRun with mpRace true and a best of 12000: of the children of .hud-stats only the one that
+    ends in MPH is shown. It stays so after a raised combo and a later sync),
+    "NEONDRIFT-T137 a solo run after a race shows all its readings" (a race, then a Classic run, a race again and then a Daily run on the same HUD: no child
+    of .hud-stats is hidden in the two solo runs, and the texts are the ones of that mode).
+    INVARIANT classic-best-kept: a Classic run shows the best Classic score.
+    INVARIANT combo-text-kept: the combo and the clean streak read as before.
+    INVARIANT race-goals-hidden: a race lists no run goals, and the solo run after it does.
+  acceptance:
+    - claim: "In a race the top bar shows the speed, and no points, multiplier, best score or second distance."
+      proof: "unit test: NEONDRIFT-T137 a race shows the speed and no points"
+    - claim: "A Classic run and a Daily run after a race show all their readings."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T137 a solo run after a race shows all its readings"
+    - claim: "invariant:classic-best-kept a Classic run shows the best Classic score."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T99 a Classic run still shows the best Classic score"
+    - claim: "invariant:combo-text-kept the combo and the clean streak read as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T69 the combo number reads as before"
+    - claim: "invariant:race-goals-hidden a race lists no run goals, and the solo run after it does."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T41 a race lists no run goals, and the solo run after it does"
+  rationale: |
+    Roadmap goal 3 (decided): "Every mode on the start screen works." The roadmap also asks whoever plans to judge a round by "is it clear what to do". The
+    largest numbers of a race say "earn points and beat your best", and neither counts.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: in a race the top of the screen is calm. They read the speed, and below it the place, the gap and the way to the finish. On a
+    narrow phone the bar no longer wraps into a second line.
+    Settled by lookup: is this already filed or decided? -> no; NEONDRIFT-T41 hid the run goals in a race for the same reason and kept the readings from
+    lying over each other. It left the top bar as it was. No other shard speaks of the points in a race.
+    Settled by lookup: do points count in a race? -> no; decideWinner() in src/net/raceLogic.ts looks at the finish and the distance, endRace() in src/main.ts
+    pays by the result, and no race is saved as a score. Section 5 of MULTIPLAYER_DECISION.md says that a score "can be" a tiebreaker, in a proposal.
+    Settled by lookup: what does the HUD show today? -> sync() in src/rendering/HUD.ts has one branch for the Daily and one for everything else, so a race gets the
+    readings of Classic, with the best Classic run from src/main.ts.
+    Settled by lookup: does the multiplier do anything else in a race? -> it makes the glow and the note of a close pass stronger, and that stays.
+    Settled by lookup: does a recorded run, a seed or a race between two phones change? -> no; the HUD only reads (goal 4).
+    Settled by lookup: which existing tests change? -> none; hud_combo_funnel.test.ts, hud_daily_best.test.ts and e2e/flows.spec.ts read these elements in solo
+    runs. hud_objectives.test.ts only gains tests. The two race tests in e2e/hud_phone.spec.ts leave out boxes without a size. The saved pictures show no race.
+    Settled by lookup: does it collide with open work? -> no; #492 (NEONDRIFT-T136) edits the sound, and NEONDRIFT-T138 edits other files.
+    Settled by lookup: are goals 1 and 2 open? -> this pass read the main loop, the HUD, the menus and the race code and found no gap in them.
+    Not settled by lookup: whether a race clock would be welcome in the free place. That is a new reading, and the owner can ask for it.

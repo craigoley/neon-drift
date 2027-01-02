@@ -1,0 +1,90 @@
+- id: NEONDRIFT-T129
+  title: "After a rematch with a friend, the card says how many races each has won"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # one count on the shared result card that two phones must show alike and the computer race must not show (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/net/RaceHud.ts
+    - src/net/MpRaceUI.ts
+    - src/net/__tests__/race_margin.test.ts
+    - src/net/__tests__/mp_rematch.test.ts
+  design: |
+    Two friends can race again and again with REMATCH, but each card only knows the last race. Who is ahead this evening they must count themselves.
+    1. src/net/RaceHud.ts:
+       a. New option `countWins?: boolean`, with the comment: count the wins of both players over the rematches with one friend.
+       b. Three private numbers, all 0 at first: races shown, wins of this player and wins of the friend. showResult() adds 1 to the races for every card, and
+          1 to a player's wins for 'win' or 'lose'. A draw, a stopped race (voided) and a win because the friend dropped out count for nobody.
+       c. With countWins, on a card for 'win', 'lose' or 'draw', from the second race on and once somebody has a win: append to cardSub, after its text is set,
+          the text " · " and a span `You ${mine} : ${theirs} Friend`. The span has class race-tally, the color YOU, font-weight 800 and white-space nowrap.
+          So the card says "you won by 240 ft · You 2 : 1 Friend". The count is always written from the side of the player who reads it.
+       d. It stands in the line of the margin and not in one of its own, so the buttons stay where they are on a phone held sideways.
+    2. src/net/MpRaceUI.ts: pass `countWins: true` to RaceHud. BotRaceUI.ts passes nothing.
+    One RaceHud lives as long as the connection to one friend. So MENU forgets the count, and the next lobby starts at 0. Nothing is saved or sent.
+    When it leaves: with the card, when the rematch starts or on MENU and Esc. The next card writes its own. Nothing moves or blinks. If the friend leaves while
+    the card is open, the count stays on it beside "Your friend left."
+    NOT IN SCOPE: a count against the computer, a best of three, a list of past races, a saved record, names, the count on the screen during a race,
+    credits, sounds, MpRace.ts (NEONDRIFT-T128 edits it), src/main.ts and anything in src/game/.
+    src/net/__tests__/race_margin.test.ts, added to the existing tests, which stay as they are. Let mount() also take countWins. Exact titles:
+    "NEONDRIFT-T129 from the second race on the card counts the wins of both" (win, win, lose with raceAgain() between them: the whole text of the subtitle
+    each time, with "You 2 : 0 Friend" and then "You 2 : 1 Friend". The count never stands there twice. A draw leaves it as it is and shows it),
+    "NEONDRIFT-T129 a stopped race and a friend who drops out count for nobody" (the two texts are exactly the ones of today. After a stopped race the next win
+    shows the right count),
+    "NEONDRIFT-T129 the first race and a race against the computer show no count" (countWins with one race, and two races without the option).
+    src/net/__tests__/mp_rematch.test.ts, added to the existing tests, which stay as they are, with its pair() and finish():
+    "NEONDRIFT-T129 both phones show the same count from their own side" (the host wins, then the friend: "You 1 : 1 Friend" on both. Then the host again:
+    "You 2 : 1 Friend" and "You 1 : 2 Friend").
+    INVARIANT own-margin-kept: after a rematch the card shows the margin of that race.
+    INVARIANT drop-text-kept: a win because the friend dropped out says so, and nothing more.
+    INVARIANT next-race-kept: the card still says who is waiting, and each race reports its own result.
+  acceptance:
+    - claim: "From the second race with the same friend on, the card says how many races each has won."
+      proof: "unit test: NEONDRIFT-T129 from the second race on the card counts the wins of both"
+    - claim: "Both phones show the same count, each from the side of its own player."
+      proof: "unit test: NEONDRIFT-T129 both phones show the same count from their own side"
+    - claim: "The 2P race turns the count on."
+      proof: "grep: countWins: true in src/net/MpRaceUI.ts"
+    - claim: "A stopped race and a win by default add nothing to the count."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T129 a stopped race and a friend who drops out count for nobody"
+    - claim: "The first race and a race against the computer show no count."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T129 the first race and a race against the computer show no count"
+    - claim: "invariant:own-margin-kept after a rematch the card shows the margin of that race."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T92 a rematch shows its own margin"
+    - claim: "invariant:drop-text-kept a win because the friend dropped out says so, and nothing more."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T92 a friend who drops out gives a win with no margin"
+    - claim: "invariant:next-race-kept the card still says who is waiting, and each race reports its own result."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T48 the card says who is waiting, and the next race reports its own result"
+  rationale: |
+    Roadmap goal 7 (decided): "Another race is one tap away." The button is there, and the count gives a reason to tap it: a player who is behind 1 : 2
+    wants one more race. The product is for someone "who wants one more run".
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: after the third race with a friend the card says "the rival won by 40 ft · You 1 : 2 Friend", and the friend reads
+    "You 2 : 1 Friend". Today each card looks as if it was the first race.
+    Settled by lookup: is this already filed or decided? -> no; NEONDRIFT-T48 and NEONDRIFT-T92 list "a count of wins" as not in scope of their own
+    change. No ruling is against it.
+    Settled by lookup: do both phones agree? -> yes; both simulate both cars and decide the winner from the same step (decideWinner() in
+    src/net/raceLogic.ts). A race in which they don't agree is stopped by NEONDRIFT-T80 and counts for nobody.
+    Settled by lookup: how long does a RaceHud live? -> mountMpRaceUI() makes one for each visit to the lobby. raceAgain() keeps it for a rematch, and
+    leaveRace() removes it. After a friend has left, only MENU is offered.
+    Settled by lookup: is it saved progress, which stays with the owner, or an online record, which is refused? -> no; three numbers in memory, gone with
+    MENU. Nothing is stored or sent.
+    Settled by lookup: does it fit? -> yes; the longest text is about 50 letters and signs at 17 px. Held sideways that is one line, and on a phone 360 px wide
+    it wraps before or after the dot, because the count itself never breaks.
+    Settled by lookup: why not against the computer? -> there the level can change from race to race (NEONDRIFT-T112), so one count would mix them.
+    Settled by lookup: which existing tests change? -> none; no test that races twice with mountMpRaceUI() reads the subtitle, and the tests of
+    RaceHud alone don't set countWins.
+    Settled by lookup: does it collide with open work? -> no; #482 (NEONDRIFT-T126) lists none of these four files, and NEONDRIFT-T127 and
+    NEONDRIFT-T128 don't either.
+    Settled by lookup: are other goals open? -> goal 1 has NEONDRIFT-T128, goal 3 has NEONDRIFT-T126 and goal 8 has NEONDRIFT-T127. This pass found no
+    other gap in goals 1 to 6.
+    Not settled by lookup: how many players race the same friend more than once. The game sends nothing from the device.

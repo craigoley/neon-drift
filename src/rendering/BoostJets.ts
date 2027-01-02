@@ -11,11 +11,7 @@ import * as THREE from 'three';
 import { clamp } from '../utils/math';
 import { BASE_CAR_SHAPE, BOOST_JETS, CAR_VIS, type CarShape } from '../utils/constants';
 
-const SIDES = 8;
-/** Radius of the tip as a share of the radius at the start. */
-const TIP_SHARE = 0.1;
-/** Vertices of one jet: a ring at the start and a ring at the tip. */
-const RING = SIDES;
+const RING = BOOST_JETS.sides;
 const VERTICES_PER_JET = RING * 2;
 
 export class BoostJets {
@@ -31,8 +27,8 @@ export class BoostJets {
     const indices: number[] = [];
     for (let jet = 0; jet < 2; jet++) {
       const first = jet * VERTICES_PER_JET;
-      for (let side = 0; side < SIDES; side++) {
-        const next = (side + 1) % SIDES;
+      for (let side = 0; side < RING; side++) {
+        const next = (side + 1) % RING;
         const a = first + side;
         const b = first + next;
         indices.push(a, b, a + RING, b, b + RING, a + RING);
@@ -69,10 +65,10 @@ export class BoostJets {
     for (let jet = 0; jet < 2; jet++) {
       const x = jet === 0 ? -spread : spread;
       for (let ring = 0; ring < 2; ring++) {
-        const radius = ring === 0 ? BOOST_JETS.radius : BOOST_JETS.radius * TIP_SHARE;
+        const radius = ring === 0 ? BOOST_JETS.radius : BOOST_JETS.radius * BOOST_JETS.tipShare;
         const z = ring === 0 ? 0 : BOOST_JETS.length;
-        for (let side = 0; side < SIDES; side++) {
-          const angle = (side / SIDES) * Math.PI * 2;
+        for (let side = 0; side < RING; side++) {
+          const angle = (side / RING) * Math.PI * 2;
           this.positions.setXYZ(
             jet * VERTICES_PER_JET + ring * RING + side,
             x + Math.cos(angle) * radius,

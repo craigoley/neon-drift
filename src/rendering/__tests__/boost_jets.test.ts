@@ -5,8 +5,9 @@ import { createIntent } from '../../game/Input';
 import { roadCenterAt } from '../../game/Road';
 import { createVehicleState } from '../../game/Vehicle';
 import {
-  BASE_HANDLING, BOOST_JETS, CAR_VIS, CARS, carShape, ObstacleKind, PowerupKind, RAMP, RIVAL_FADE, TIMESTEP,
+  BASE_HANDLING, BOOST_JETS, CAR_VIS, CARS, carShape, ObstacleKind, PowerupKind, RACE_BOOST, RAMP, RIVAL_FADE, TIMESTEP,
 } from '../../utils/constants';
+import { DrawnGame } from '../DrawnGame';
 import { VehicleRenderer } from '../VehicleRenderer';
 
 const boostFrames = Math.ceil(RAMP.boostDuration / TIMESTEP) + 1;
@@ -53,31 +54,27 @@ function chassisOf(renderer: VehicleRenderer) {
 function driveBoost(game: GameState, renderer: VehicleRenderer, expectedTimer: number): void {
   const { group, mesh } = jetsOf(renderer);
   const chassis = chassisOf(renderer);
+  const drawn = new DrawnGame();
   const intent = createIntent();
-  let sawFull = false;
-  let sawEnd = false;
+  let previousLength = 1;
+  let sawShorten = false;
   for (let frame = 0; frame < boostFrames + 2; frame++) {
+    drawn.before(game);
     update(game, intent, TIMESTEP);
-    renderer.sync(game.vehicle);
+    drawn.draw(game, 0.5);
+    renderer.sync(drawn.vehicle);
     const timer = game.vehicle.boostTimer;
-    if (frame === 0) {
-      expect(timer).toBe(expectedTimer);
-      expect(group.visible).toBe(true);
-      expect(mesh.scale.z).toBe(1);
-    }
+    if (frame === 0) expect(timer).toBe(expectedTimer);
     expect(group.visible).toBe(timer > 0);
-    expect(mesh.scale.z).toBeLessThanOrEqual(1);
-    if (timer >= BOOST_JETS.fadeSeconds) {
-      expect(mesh.scale.z).toBe(1);
-      sawFull = true;
-    }
-    if (timer > 0 && timer < BOOST_JETS.fadeSeconds) expect(mesh.scale.z).toBeLessThan(1);
+    expect(mesh.scale.z).toBeLessThanOrEqual(previousLength);
+    expect(mesh.scale.z).toBeCloseTo(Math.min(1, timer / BOOST_JETS.fadeSeconds));
+    if (timer > 0 && mesh.scale.z < previousLength) sawShorten = true;
+    previousLength = mesh.scale.z;
     expect(group.position.toArray()).toEqual(chassis.position.toArray());
     expect(group.rotation.toArray()).toEqual(chassis.rotation.toArray());
-    if (timer === 0) sawEnd = true;
   }
-  expect(sawFull).toBe(true);
-  expect(sawEnd).toBe(true);
+  expect(sawShorten).toBe(true);
+  expect(game.vehicle.boostTimer).toBe(0);
   expect(group.visible).toBe(false);
 }
 
@@ -111,7 +108,7 @@ it('NEONDRIFT-T131 a boost lights two jets behind the car until it ends', () => 
   const race = startRace();
   const rival = new VehicleRenderer(new Scene(), CARS[1], 'simple');
   plantArrow(race);
-  driveBoost(race, rival, 1);
+  driveBoost(race, rival, RACE_BOOST.boostDuration);
 
   // With less motion the jets burn the same.
   vi.stubGlobal('window', { matchMedia: () => ({ matches: true }) });
@@ -124,10 +121,11 @@ it('NEONDRIFT-T131 a boost lights two jets behind the car until it ends', () => 
 it('NEONDRIFT-T131 the jets of every car start at its tail and point back', () => {
   for (const detail of ['hero', 'simple'] as const) {
     for (const car of CARS) {
-      const renderer = new VehicleRenderer(new Scene(), CARS[0], detail);
-      // Fit each car twice: as built, and after applyCar() from another car.
-      for (const fitted of [car, CARS[(CARS.indexOf(car) + 1) % CARS.length], car]) {
-        renderer.applyCar(fitted);
+      const renderer = new VehicleRenderer(new Scene(), car, detail);
+      // Check the constructor fit, then switch to a different car and check the new fit.
+      const nextCar = CARS[(CARS.indexOf(car) + 1) % CARS.length];
+      for (const fitted of [car, nextCar]) {
+        if (fitted !== car) renderer.applyCar(fitted);
         const shape = carShape(fitted);
         const { mesh } = jetsOf(renderer);
         const tail = CAR_VIS.length * shape.lengthMul / 2;
@@ -135,31 +133,25 @@ it('NEONDRIFT-T131 the jets of every car start at its tail and point back', () =
         const positions = mesh.geometry.getAttribute('position');
         const colors = mesh.geometry.getAttribute('color');
         const sides = { left: 0, right: 0 };
-        let tipLight = 0;
-        let startLight = 0;
         let start = Infinity;
         let end = -Infinity;
         for (let vertex = 0; vertex < positions.count; vertex++) {
           const x = positions.getX(vertex);
           const y = positions.getY(vertex) + mesh.position.y;
           const z = positions.getZ(vertex) + mesh.position.z;
-          expect(z, `${car.id} ${detail} ahead of the tail`).toBeGreaterThanOrEqual(tail - 1e-9);
+          expect(z, `${fitted.id} ${detail} ahead of the tail`).toBeGreaterThanOrEqual(tail - 1e-9);
           expect(Math.abs(x)).toBeLessThan(halfWidth);
           expect(y).toBeGreaterThan(0);
           if (x < 0) sides.left++;
           else sides.right++;
           start = Math.min(start, z);
           end = Math.max(end, z);
-          const light = colors.getX(vertex);
-          if (positions.getZ(vertex) === 0) startLight = Math.max(startLight, light);
-          else tipLight = Math.max(tipLight, light);
+          expect(colors.getX(vertex)).toBe(positions.getZ(vertex) === 0 ? 1 : 0);
         }
         expect(sides.left).toBe(sides.right);
         expect(sides.left).toBeGreaterThan(0);
         expect(start).toBeCloseTo(tail);
         expect(end).toBeCloseTo(tail + BOOST_JETS.length);
-        expect(startLight).toBe(1);
-        expect(tipLight).toBe(0);
       }
     }
   }

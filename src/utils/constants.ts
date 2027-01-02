@@ -866,13 +866,17 @@ export const BOOST_JETS = {
   opacity: 0.8,
   /** Radius of each jet where it leaves the tail, in world units. */
   radius: 0.2,
+  /** Tip radius as a share of the radius at the tail. */
+  tipShare: 0.1,
+  /** Number of sides around each jet. */
+  sides: 8,
   /** How far back each jet runs from the tail, in world units. */
   length: 3.4,
   /** Distance of each jet from the middle line, as a share of half the width of the car. */
   spread: 0.62,
   /** Height of the jets' axis above the road, in world units. */
   y: 0.35,
-  /** The jets draw in over the last this many seconds of the boost. */
+  /** Time in seconds over which the jets shorten as the boost ends. */
   fadeSeconds: 0.4,
 } as const;
 

@@ -39,7 +39,7 @@ export class VehicleRenderer {
     scene.add(this.group);
   }
 
-  /** Apply a car's cosmetic colours. Cheap — only colours change. */
+  /** Apply a car's colours and shape. */
   applyCar(car: CarDef): void {
     this.car.applyCar(car);
     this.jets.fit(carShape(car));

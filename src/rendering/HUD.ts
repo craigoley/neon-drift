@@ -173,18 +173,20 @@ export class HUD {
     );
   }
 
-  showRoadCue(cue: 'heavy' | 'clear' | 'gate'): void {
+  showRoadCue(cue: 'heavy' | 'clear' | 'gate' | 'zigzag' | 'weave'): void {
     this.rememberFinishedHint();
     this.activeHint = undefined;
     const text = {
       heavy: 'HEAVY TRAFFIC AHEAD',
       clear: 'CLEAR ROAD',
       gate: 'THREAD THE GAP',
+      zigzag: 'ZIGZAG AHEAD',
+      weave: 'FOLLOW THE CURVE',
     }[cue];
-    this.showCue(text, cue === 'clear' ? '' : CSS_PALETTE.accent, cue);
+    this.showCue(text, cue === 'clear' || cue === 'weave' ? '' : CSS_PALETTE.accent, cue);
   }
 
-  private showCue(text: string, color: string, cue: 'heavy' | 'clear' | 'gate' | 'pickup' | 'ramp' | 'closePass' | 'gateCenter'): void {
+  private showCue(text: string, color: string, cue: 'heavy' | 'clear' | 'gate' | 'zigzag' | 'weave' | 'pickup' | 'ramp' | 'closePass' | 'gateCenter'): void {
     this.roadCue.textContent = text;
     this.roadCue.style.color = color;
     this.roadCue.dataset.cue = cue;

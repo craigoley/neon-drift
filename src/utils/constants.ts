@@ -485,6 +485,30 @@ export const SLALOM = {
 } as const;
 
 /**
+ * DAILY SLALOM course (NEONDRIFT-T139): the Daily road alternates open stretches
+ * with a zigzag and a smooth curve, announced before the car reaches them. Only
+ * WHERE the gap lies changes — spacing and opening width stay as in SLALOM / GATE.
+ */
+export const SLALOM_COURSE = {
+  /** Gates in one stretch. Even stretches are open, odd ones are zigzag or curve. */
+  stretchGates: 10,
+  /** Swing of the first zigzag of a run, as a share of the room the gap has (0–1). */
+  zigzagStart: 0.5,
+  /** Extra swing for each later zigzag. */
+  zigzagStep: 0.1,
+  /** Widest swing a zigzag ever gets (a share of the room). Lower it if a car can't steer it. */
+  zigzagMax: 0.7,
+  /** How far the curve reaches to either side, as a share of the room. */
+  weaveReach: 0.7,
+  /** Turn of the curve from one gate to the next (radians); small so it stays smooth. */
+  weaveTurn: 0.5,
+  /** How much of the gate's own random place still shows through (share of the room). */
+  jitter: 0.08,
+  /** Distance ahead (world units, about four seconds) at which a stretch is announced. */
+  cueLookahead: 260,
+} as const;
+
+/**
  * DAILY SLALOM scoring (Daily Slalom PR 2). Per gate threaded:
  *   gatePoints = base × accuracyBonus × cleanMultiplier
  * where accuracyBonus = 1 + accuracyMaxBonus × centeredness (1.0 at the opening

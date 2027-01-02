@@ -38,6 +38,10 @@ export function isConsecutiveDay(prevKey: number, curKey: number): boolean {
   return dailyDateKey(next) === curKey;
 }
 
+/** Raise this when the same seed would give another Daily road (it gives every day a
+ *  new seed, so a Daily ghost of the old road is left out instead of driving into walls). */
+const COURSE_VERSION = 2;
+
 /**
  * The fixed road seed for a given date's daily challenge — a well-spread 32-bit
  * unsigned integer (matching the random-run seed range). The raw YYYYMMDD key
@@ -46,7 +50,7 @@ export function isConsecutiveDay(prevKey: number, curKey: number): boolean {
  * avalanches the key so adjacent dates yield completely different courses.
  */
 export function dailySeed(date: Date): number {
-  let h = dailyDateKey(date) >>> 0;
+  let h = (dailyDateKey(date) ^ Math.imul(COURSE_VERSION, 0x9e3779b1)) >>> 0;
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   h = (h ^ (h >>> 16)) >>> 0;

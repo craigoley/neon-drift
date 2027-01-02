@@ -56,6 +56,33 @@ it('NEONDRIFT-T24 the HUD road cue reads THREAD THE GAP in the danger orange', (
   expect(frames.every((frame) => frame.opacity !== undefined && frame.transform === undefined)).toBe(true);
 });
 
+it('NEONDRIFT-T139 the HUD says ZIGZAG AHEAD and FOLLOW THE CURVE and the line fades out', () => {
+  const parent = document.createElement('div');
+  const hud = new HUD(parent);
+  const cue = parent.querySelector<HTMLElement>('.hud-roadcue')!;
+  const animate = vi.fn((frames: Keyframe[], options: KeyframeAnimationOptions) => ({ frames, options, cancel: vi.fn() }));
+  Object.defineProperty(cue, 'animate', { value: animate });
+  const accent = document.createElement('span');
+  accent.style.color = CSS_PALETTE.accent;
+
+  hud.showRoadCue('zigzag');
+  expect(cue.textContent).toBe('ZIGZAG AHEAD');
+  expect(cue.dataset.cue).toBe('zigzag');
+  expect(cue.style.color).toBe(accent.style.color);
+
+  hud.showRoadCue('weave');
+  expect(cue.textContent).toBe('FOLLOW THE CURVE');
+  expect(cue.dataset.cue).toBe('weave');
+  expect(cue.style.color).toBe('');
+
+  expect(animate).toHaveBeenCalledTimes(2);
+  for (const [frames, options] of animate.mock.calls) {
+    expect(options.duration).toBe(ROAD_CUE.showMs);
+    expect(frames.every((frame) => frame.opacity !== undefined && frame.transform === undefined)).toBe(true);
+    expect(frames.at(-1)?.opacity).toBe(0);
+  }
+});
+
 it('NEONDRIFT-T26 the close-pass line sits under the powerup chips in one column', () => {
   const parent = document.createElement('div');
   new HUD(parent);

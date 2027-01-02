@@ -29,6 +29,7 @@ import {
   TRAFFIC,
 } from '../utils/constants';
 import { roadCenterAt } from './Road';
+import { placeGate } from './SlalomCourse';
 import { hashNoise, type Rng } from '../utils/rng';
 
 /** Fixed hash index used to derive the per-run pacing-wave phase from the seed
@@ -395,6 +396,8 @@ export function updateTraffic(
       slot.id = state.nextId++;
       const kind = slalom ? ObstacleKind.Gate : pickKind(rng, playerDistance);
       configureForKind(slot, kind, rng);
+      // Daily: the course decides where the gap lies (draws nothing from the rng).
+      if (slalom) placeGate(slot, seed);
       slot.distance = playerDistance + TRAFFIC.spawnAhead;
       slot.lateral = resolveLateral(slot, seed);
       slot.passed = false;

@@ -16,14 +16,16 @@
 import * as THREE from 'three';
 import type { VehicleState } from '../game/Vehicle';
 import { clamp } from '../utils/math';
-import { CAR_VIS, type CarDef, type CarDetail } from '../utils/constants';
+import { BASE_CAR_SHAPE, CAR_VIS, carShape, type CarDef, type CarDetail } from '../utils/constants';
 import { hopHeight, hopPitch, hopProgress } from './carHop';
+import { BoostJets } from './BoostJets';
 import { CarMesh } from './CarMesh';
 
 export class VehicleRenderer {
   readonly group: THREE.Group;
 
   private readonly car: CarMesh;
+  private readonly jets = new BoostJets();
   private readonly lessMotion: MediaQueryList | undefined;
 
   /** `detail` selects the silhouette: 'hero' (the full glowing supercar — the player)
@@ -32,12 +34,15 @@ export class VehicleRenderer {
     this.lessMotion = typeof window === 'undefined' ? undefined : window.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.car = new CarMesh(car, detail);
     this.group = this.car.group;
+    this.jets.fit(car ? carShape(car) : BASE_CAR_SHAPE);
+    this.group.add(this.jets.group); // the last child: the car's own parts come first
     scene.add(this.group);
   }
 
   /** Apply a car's cosmetic colours. Cheap — only colours change. */
   applyCar(car: CarDef): void {
     this.car.applyCar(car);
+    this.jets.fit(carShape(car));
   }
 
   /** Equip / clear a GLOW cosmetic override (PR2) — overrides the car's neon edge +
@@ -54,12 +59,14 @@ export class VehicleRenderer {
 
   setOpacity(share: number): void {
     this.car.setOpacity(share);
+    this.jets.setOpacity(share);
   }
 
   /** Re-style as the translucent rival ghost (PR: rival-ghost). Keeps the car's
    *  silhouette; overrides colours + opacity. */
   makeGhost(): void {
     this.car.applyGhostStyle();
+    this.group.remove(this.jets.group); // the rival ghost stays the pale shape that it is
   }
 
   /** Fade the ghost once its recording ends. */
@@ -88,5 +95,6 @@ export class VehicleRenderer {
     chassis.position.y = hopHeight(progress);
     chassis.rotation.x = hopPitch(progress);
     chassis.rotation.z = clamp(-state.lateralVel / CAR_VIS.rollReference, -1, 1) * CAR_VIS.maxRoll;
+    this.jets.sync(state.boostTimer, chassis);
   }
 }

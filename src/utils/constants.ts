@@ -858,6 +858,24 @@ export const CAR_HOP = {
   pitch: 0.12,
 } as const;
 
+/** The two jets of light that burn behind a car for as long as its boost lasts (render-only). */
+export const BOOST_JETS = {
+  /** Colour: the green of the ramp, "drive over this". */
+  color: OBSTACLE_COLORS.ramp,
+  /** Brightness of the jets at full strength (0..1). */
+  opacity: 0.8,
+  /** Radius of each jet where it leaves the tail, in world units. */
+  radius: 0.2,
+  /** How far back each jet runs from the tail, in world units. */
+  length: 3.4,
+  /** Distance of each jet from the middle line, as a share of half the width of the car. */
+  spread: 0.62,
+  /** Height of the jets' axis above the road, in world units. */
+  y: 0.35,
+  /** The jets draw in over the last this many seconds of the boost. */
+  fadeSeconds: 0.4,
+} as const;
+
 /**
  * Procedural player-car geometry (rendering only — the collision box is still
  * CAR_VIS.width × .length, see VEHICLE). The car is built as a low-poly group:

@@ -27,9 +27,9 @@ function finishView(gap: number, result: 'win' | 'lose'): RaceView {
   };
 }
 
-function mount(winSubtitle?: RaceHudOptions['winSubtitle']) {
+function mount(winSubtitle?: RaceHudOptions['winSubtitle'], countWins?: boolean) {
   const root = document.createElement('div');
-  const hud = new RaceHud(root, { onLeave() {}, winSubtitle });
+  const hud = new RaceHud(root, { onLeave() {}, winSubtitle, countWins });
   onTestFinished(() => hud.remove());
   const card = root.querySelector<HTMLElement>('.race-result')!;
   const subtitle = card.querySelector('p')!;
@@ -89,4 +89,72 @@ it('NEONDRIFT-T92 a friend who drops out gives a win with no margin', () => {
     disconnected: true,
   });
   expect(subtitle.textContent).toBe('opponent disconnected — win by default');
+});
+
+const drawView: RaceView = { ...finishView(0, 'win'), result: 'draw' };
+const stoppedView: RaceView = { ...liveView, finished: true, voided: true };
+const droppedView: RaceView = { ...finishView(500, 'win'), disconnected: true };
+
+function race(hud: RaceHud, v: RaceView) {
+  hud.render(liveView);
+  hud.render(v);
+}
+
+it('NEONDRIFT-T129 from the second race on the card counts the wins of both', () => {
+  const { hud, subtitle } = mount(undefined, true);
+  hud.render(finishView(73.152, 'win'));
+  expect(subtitle.textContent).toBe('you won by 240 ft');
+
+  hud.raceAgain();
+  race(hud, finishView(73.152, 'win'));
+  expect(subtitle.textContent).toBe('you won by 240 ft · You 2 : 0 Friend');
+  const tally = subtitle.querySelectorAll('.race-tally');
+  expect(tally).toHaveLength(1);
+  expect(tally[0].textContent).toBe('You 2 : 0 Friend');
+
+  hud.raceAgain();
+  race(hud, finishView(-500, 'lose'));
+  expect(subtitle.textContent).toBe('the rival won by 0.3 mi · You 2 : 1 Friend');
+  expect(subtitle.querySelectorAll('.race-tally')).toHaveLength(1);
+
+  hud.raceAgain();
+  race(hud, drawView);
+  expect(subtitle.textContent).toBe('a dead heat · You 2 : 1 Friend');
+  expect(subtitle.querySelectorAll('.race-tally')).toHaveLength(1);
+});
+
+it('NEONDRIFT-T129 a stopped race and a friend who drops out count for nobody', () => {
+  const stopped = mount(undefined, true);
+  stopped.hud.render(finishView(73.152, 'win'));
+  stopped.hud.raceAgain();
+  race(stopped.hud, stoppedView);
+  expect(stopped.subtitle.textContent).toBe(
+    'Your two phones no longer showed the same race. Try REMATCH. If it stops again, reload the game on both.',
+  );
+  stopped.hud.raceAgain();
+  race(stopped.hud, finishView(-500, 'lose'));
+  expect(stopped.subtitle.textContent).toBe('the rival won by 0.3 mi · You 1 : 1 Friend');
+
+  const dropped = mount(undefined, true);
+  dropped.hud.render(finishView(73.152, 'win'));
+  dropped.hud.raceAgain();
+  race(dropped.hud, droppedView);
+  expect(dropped.subtitle.textContent).toBe('opponent disconnected — win by default');
+  expect(dropped.subtitle.querySelector('.race-tally')).toBeNull();
+});
+
+it('NEONDRIFT-T129 the first race and a race against the computer show no count', () => {
+  const first = mount(undefined, true);
+  first.hud.render(finishView(73.152, 'win'));
+  expect(first.subtitle.textContent).toBe('you won by 240 ft');
+  expect(first.subtitle.querySelector('.race-tally')).toBeNull();
+
+  const bot = mount(() => 'you beat the HARD bot');
+  bot.hud.render(finishView(73.152, 'win'));
+  bot.hud.raceAgain();
+  race(bot.hud, finishView(73.152, 'win'));
+  bot.hud.raceAgain();
+  race(bot.hud, finishView(-500, 'lose'));
+  expect(bot.subtitle.textContent).toBe('the rival won by 0.3 mi');
+  expect(bot.subtitle.querySelector('.race-tally')).toBeNull();
 });

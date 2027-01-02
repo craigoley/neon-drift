@@ -151,6 +151,7 @@ export function mountMpRaceUI(parent: HTMLElement, opts: MpRaceUIOptions): () =>
       race.askRematch();
     },
     strip,
+    countWins: true,
   });
 
   const phase = (p: MpPhase, info?: string, code?: string) => {

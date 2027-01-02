@@ -77,6 +77,8 @@ export interface RaceHudOptions {
   winSubtitle?: (v: RaceView) => string;
   /** Mode status shown after the remaining distance. */
   strip?: HTMLElement;
+  /** Count the wins of both players over the rematches with one friend. */
+  countWins?: boolean;
 }
 
 export class RaceHud {
@@ -102,6 +104,9 @@ export class RaceHud {
   private readonly pendingWorldNames: string[] = [];
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private raceOver = false;
+  private racesShown = 0;
+  private myWins = 0;
+  private friendWins = 0;
   private readonly opts: RaceHudOptions;
   private readonly onKey: (e: KeyboardEvent) => void;
 
@@ -334,7 +339,21 @@ export class RaceHud {
       this.cardTitle.style.color = YOU;
       this.cardSub.textContent = 'a dead heat';
     }
+    this.appendTally(v);
     this.updateCardKeys();
+  }
+
+  /** Counts this card, and with countWins adds "You 2 : 1 Friend" to the line of the margin. */
+  private appendTally(v: RaceView): void {
+    this.racesShown += 1;
+    if (v.disconnected || v.voided) return;
+    if (v.result === 'win') this.myWins += 1;
+    else if (v.result === 'lose') this.friendWins += 1;
+    if (!this.opts.countWins) return;
+    if (this.racesShown < 2 || this.myWins + this.friendWins === 0) return;
+    const tally = el('span', `color:${YOU};font-weight:800;white-space:nowrap;`, `You ${this.myWins} : ${this.friendWins} Friend`);
+    tally.className = 'race-tally';
+    this.cardSub.append(' · ', tally);
   }
 
   private updateCardKeys(): void {

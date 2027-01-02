@@ -381,3 +381,30 @@ it("NEONDRIFT-T48 a friend who left can't be asked for a rematch", () => {
   expect(drop.join.status.hidden).toBe(true);
   expect(drop.join.result).toMatchObject({ result: 'win', disconnected: true });
 });
+
+it('NEONDRIFT-T129 both phones show the same count from their own side', { timeout: 20_000 }, () => {
+  const { host, join, advance, finish } = pair();
+  const subtitle = (driver: typeof host) => driver.card.querySelector('p')!.textContent;
+  const rematch = (round: number) => {
+    for (const driver of [host, join]) driver.rematch.click();
+    advance(ticksPerSecond, () => host.rounds.length === round && join.rounds.length === round);
+    expect(host.rounds).toHaveLength(round);
+    expect(join.rounds).toHaveLength(round);
+  };
+
+  finish();
+  expect(subtitle(host)).not.toContain('Friend');
+  expect(subtitle(join)).not.toContain('Friend');
+
+  rematch(2);
+  finish('join');
+  expect(subtitle(host)).toMatch(/ · You 1 : 1 Friend$/);
+  expect(subtitle(join)).toMatch(/ · You 1 : 1 Friend$/);
+
+  rematch(3);
+  finish('host');
+  expect(subtitle(host)).toMatch(/ · You 2 : 1 Friend$/);
+  expect(subtitle(join)).toMatch(/ · You 1 : 2 Friend$/);
+  expect(host.card.querySelectorAll('.race-tally')).toHaveLength(1);
+  expect(join.card.querySelectorAll('.race-tally')).toHaveLength(1);
+});

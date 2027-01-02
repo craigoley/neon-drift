@@ -22,6 +22,7 @@ import { Environment } from './rendering/Environment';
 import { BiomeView } from './rendering/BiomeView';
 import { Starfield } from './rendering/Starfield';
 import { ParallaxScenery } from './rendering/ParallaxScenery';
+import { WorldArch } from './rendering/WorldArch';
 import { RoadRenderer } from './rendering/RoadRenderer';
 import { VehicleRenderer } from './rendering/VehicleRenderer';
 import { FinishLine } from './rendering/FinishLine';
@@ -213,6 +214,7 @@ const environment = new Environment(scene.scene, game.seed);
 const stars = new Starfield(scene.scene, game.seed);
 const scenery = new ParallaxScenery(scene.scene);
 scenery.setNeon(!settings.get('lowFx')); // HIGH = detailed silhouettes; LOW = plain pillars
+const worldArch = new WorldArch(scene.scene);
 const road = new RoadRenderer(scene.scene);
 // Resolve the persisted car against the unlock state: a returning player whose
 // saved selection is now locked (re-gated since they last played) snaps back to
@@ -1187,6 +1189,7 @@ function frame(now: number): void {
     game.startBiome,
     game.phase === Phase.Menu && !scene.lessMotion.matches ? game.biome.from : undefined,
   );
+  worldArch.sync(drawn, game.seed, game.startBiome);
   biomeView.apply(game.biome); // environment palette + stars + traffic tint follow the active biome (self-throttled)
   road.setBands(!scene.lessMotion.matches);
   road.sync(game.seed, drawn.distance);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Which per-run goals and top-bar readings the HUD shows in each mode. A Daily course has only gates and powerups; a race shows only the speed. */
+/** Which per-run goals and top bar readings the HUD shows in each mode. */
 import { describe, expect, it } from 'vitest';
 import { HUD } from '../HUD';
 import { createGameState, GameMode, startRun, type GameState } from '../../game/GameState';
@@ -18,7 +18,9 @@ function shownGoals(parent: HTMLElement): string[] {
 }
 
 function shownReadings(parent: HTMLElement): string[] {
-  return Array.from(parent.querySelector<HTMLElement>('.hud-stats')!.children as HTMLCollectionOf<HTMLElement>)
+  const stats = parent.querySelector<HTMLElement>('.hud-stats')!;
+  if (stats.style.display === 'none') return [];
+  return Array.from(stats.querySelectorAll<HTMLElement>(':scope > *'))
     .filter((child) => child.style.display !== 'none')
     .map((child) => child.textContent ?? '');
 }
@@ -60,14 +62,13 @@ describe('HUD goals per mode', () => {
     const best = { distance: 0, score: 12000 };
 
     hud.sync(game, best);
-    expect(shownReadings(parent)).toHaveLength(1);
-    expect(shownReadings(parent)[0]).toMatch(/MPH$/);
+    expect(shownReadings(parent)).toEqual([expect.stringMatching(/^\d+ MPH$/)]);
 
     game.score.combo = 3.5;
     hud.sync(game, best);
+    expect(hud.comboText()).toBe('x3.5');
     hud.sync(game, best);
-    expect(shownReadings(parent)).toHaveLength(1);
-    expect(shownReadings(parent)[0]).toMatch(/MPH$/);
+    expect(shownReadings(parent)).toEqual([expect.stringMatching(/^\d+ MPH$/)]);
   });
 
   it('NEONDRIFT-T137 a solo run after a race shows all its readings', () => {
@@ -79,16 +80,16 @@ describe('HUD goals per mode', () => {
 
     hud.sync(race(), best);
     hud.sync(start(game, GameMode.Classic), best);
-    expect(shownReadings(parent)).toHaveLength(5);
-    expect(shownReadings(parent)[4]).toBe('best 12000');
+    expect(shownReadings(parent)).toEqual([
+      expect.stringMatching(/^\d+ MPH$/), '0 ft', '0 PTS', 'x1.0', 'best 12000',
+    ]);
 
     hud.sync(race(), best);
     expect(shownReadings(parent)).toHaveLength(1);
 
     hud.sync(start(game, GameMode.DailySlalom), { distance: 0, score: 800 });
-    const daily = shownReadings(parent);
-    expect(daily).toHaveLength(5);
-    expect(daily[1]).toMatch(/gates$/);
-    expect(daily[4]).toBe('today 800');
+    expect(shownReadings(parent)).toEqual([
+      expect.stringMatching(/^\d+ MPH$/), '0 gates', '0 PTS', 'CLEAN x1', 'today 800',
+    ]);
   });
 });

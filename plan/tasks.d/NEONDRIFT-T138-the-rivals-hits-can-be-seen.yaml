@@ -1,0 +1,98 @@
+- id: NEONDRIFT-T138
+  title: "Pieces fly when the rival hits something in a race"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the pieces, the tuning table and the main loop must show the hit that the rival's own game decided (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/HitWrecks.ts
+    - src/utils/constants.ts
+    - src/main.ts
+    - src/rendering/__tests__/hit_wrecks.test.ts
+  design: |
+    In a race the rival's car, driven by the computer or a friend, runs into vans and walls too and loses nearly all its speed. On the screen it glides
+    through the van and is suddenly slow. Let pieces fly where the rival hits something, as they do for the player since NEONDRIFT-T135.
+    1. src/rendering/HitWrecks.ts. What it does for the player's own car stays the same.
+       a. update() takes an optional third argument, `viewDistance: number = distance`, the distance of the car that the camera follows. The drift along z
+          is what it is today, plus viewDistance - distance. So the pieces lie on the road at the rival's place and come closer as the player drives up.
+       b. When distance and viewDistance are more than HIT_WRECK.rivalRange apart, update() clears the pieces. They ignore the haze, and far away they
+          would be orange dots in it.
+       c. New: `clear(): void` takes the pieces away at once.
+    2. src/utils/constants.ts, in HIT_WRECK after keepSpeed: rivalRange 300 with a comment (distance in world units within which the rival's hits show).
+    3. src/main.ts: a second instance `const rivalWrecks = new HitWrecks(scene.scene);` after hitWrecks.
+       a. In beforeRaceStep(), where the rival is drawn from: `rivalWrecks.note(rival, scene.lessMotion.matches);`, so no step is missed on a slow phone.
+       b. In the block that draws the rival, after drawnRival.draw(): note(rivalGame, scene.lessMotion.matches) once more, and then
+          `rivalWrecks.update(game.phase === Phase.Paused ? 0 : realDt, drawnRival.distance, drawn.distance);`.
+       c. Where that block hides the rival because no race is on: `rivalWrecks.clear();`.
+       d. Never call apply() for the rival. The player can still hit the same van, so it stays whole in the picture.
+    A shield of the rival that takes a hit shows pieces as well, because the same rule finds both.
+    When it leaves: the pieces fade and are gone after JUICE.shardLifetime, 0.9 seconds. They stand still while a race against the computer is paused. They go at
+    once when the race is left, and a rematch starts without any. With less motion they don't tumble and stay low.
+    NOT IN SCOPE: a sound, a flash or words for the rival's hit, what a hit costs, the rival's ring, its fade near the player, the ghost of a solo run, Zen,
+    CrashShards.ts, TrafficRenderer.ts, DrawnGame.ts, and anything in src/game/ and src/net/, which is only read.
+    src/rendering/__tests__/hit_wrecks.test.ts, added to the existing tests, which stay as they are. Exact titles:
+    "NEONDRIFT-T138 what the rival hits throws pieces at the rival's place" (a race game for the rival, 60 units ahead of the player, hits a van and a gate. After
+    note() and one update() with both distances the pieces are visible in the color of that obstacle, and in the world their middle is near the obstacle,
+    seen from the player. The same with a shield),
+    "NEONDRIFT-T138 the rival's pieces come closer as the player drives up and fade" (the player drives faster than the rival: their middle only moves toward the
+    camera. They are gone within a second. In steps of time 0 they stand still. With less motion none of them turns),
+    "NEONDRIFT-T138 a rival that is far away or gone shows no pieces" (a hit just inside HIT_WRECK.rivalRange shows pieces, and one just outside it shows none,
+    ahead and behind. clear() takes them away at once. A new race starts without any),
+    "NEONDRIFT-T138 a van that the rival hit can still be seen and hit by the player" (two race games on one seed: after the rival's hit the player's drawn slot is
+    active, and the player's car loses its speed there).
+    INVARIANT own-hits-kept: what slows the player's car in a race breaks, as today.
+    INVARIANT own-pieces-kept: the pieces of the player's hit fall behind the car and are gone within a second.
+    INVARIANT both-phones-agree: a race with the same inputs ends in the same state on both phones.
+  acceptance:
+    - claim: "Pieces in the color of the van or wall fly at the place where the rival hit it."
+      proof: "unit test: NEONDRIFT-T138 what the rival hits throws pieces at the rival's place"
+    - claim: "The pieces come closer as the player drives up, and they are gone within a second."
+      proof: "unit test: NEONDRIFT-T138 the rival's pieces come closer as the player drives up and fade"
+    - claim: "A rival that is far away shows no pieces, and leaving the race takes them away."
+      proof: "unit test: NEONDRIFT-T138 a rival that is far away or gone shows no pieces"
+    - claim: "The game watches the rival for hits in each step of a race."
+      proof: "grep: rivalWrecks.note(rival, scene.lessMotion.matches) in src/main.ts"
+    - claim: "The game draws the rival's pieces from the places of both cars."
+      proof: "grep: drawnRival.distance, drawn.distance in src/main.ts"
+    - claim: "The game takes the pieces away when no race is on."
+      proof: "grep: rivalWrecks.clear() in src/main.ts"
+    - claim: "A van that the rival hit is still drawn for the player and still slows the player's car."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T138 a van that the rival hit can still be seen and hit by the player"
+    - claim: "invariant:own-hits-kept what slows the player's car in a race breaks, as today."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T135 what slows the car in a race breaks too"
+    - claim: "invariant:own-pieces-kept the pieces of the player's hit fall behind the car and are gone within a second."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T135 the pieces fall behind the car and are gone within a second"
+    - claim: "invariant:both-phones-agree a race with the same inputs ends in the same state on both phones."
+      kind: guard
+      proof: "unit test: a scripted run through crashes replays to a byte-identical state"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something." In a race the rival's mistake is the moment in which the player gets past, and nothing on
+    the road shows it. The player's own hit has a flash, a shake, a sound and pieces.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: the rival is in front, slams into a wall, and orange pieces fly toward them while they close in. Today that car slides through the
+    wall and brakes for no visible reason.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T135 breaks what the player hits and lists "what the rival hits" as not in scope.
+    NEONDRIFT-T90 lists "a sound for the rival's crash" as not in scope. No other shard speaks of it.
+    Settled by lookup: does the screen know of the rival's hit? -> yes; the rival has its own GameState (rivalGame in src/net/BotRace.ts, remoteGame in
+    src/net/MpRace.ts) with its own traffic, and HitWrecks.note() needs only such a state.
+    Settled by lookup: how much does a hit cost the rival? -> its speed falls to MP_CRASH.crashSpeed, 18, where the limit is between 70 and 235.
+    Settled by lookup: does the computer hit things? -> yes; bot.test.ts checks that EASY crashes, and more often while it leads.
+    Settled by lookup: why does the van stay whole? -> both cars meet the same road, and each game keeps its own copy of it (updateTrafficShared() in
+    src/game/Traffic.ts). The player can still run into that van, and what can hurt must be drawn.
+    Settled by lookup: does a race between two phones, a seed or a recorded run change? -> no; the drawing only reads (goal 4).
+    Settled by lookup: does it break the color rule, cover the traffic or ignore less motion? -> no; the pieces are orange or red like the thing they come from,
+    0.9 units big and gone within a second. CrashShards has the calm form, and no flash or shake is added (goal 5).
+    Settled by lookup: does it cost a weak phone much? -> one more draw call, and only while pieces fly. The mesh is invisible the rest of the time.
+    Settled by lookup: which existing tests change? -> none; hit_wrecks.test.ts calls update() with two arguments, which keeps today's result, and it only gains tests.
+    `npm run play` plays no race.
+    Settled by lookup: does it collide with open work? -> #492 (NEONDRIFT-T136) also edits src/utils/constants.ts, in AUDIO, and src/main.ts, where the sound of a
+    pickup is chosen. This task edits other lines and needs neither. NEONDRIFT-T137 edits other files.
+    Not settled by lookup: how the pieces look from far behind on a phone. Nothing was played in this pass. rivalRange is one number to change.

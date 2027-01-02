@@ -789,9 +789,9 @@ const drawn = new DrawnGame();
 const menuDrive = new MenuDrive();
 const drawnRival = new DrawnGame();
 
-function beforeBotStep(): void {
+function beforeRaceStep(): void {
   drawn.before(game);
-  const rival = botRace?.rivalGame;
+  const rival = liveRaceOn() ? mpRace?.remoteGame : botRace?.rivalGame;
   if (rival) drawnRival.before(rival);
 }
 
@@ -863,13 +863,13 @@ function frame(now: number): void {
     // LIVE 2P lockstep: schedule + send local input, then step BOTH sims for every
     // frame whose inputs are known (stalls cleanly if the remote input is late).
     // controls.endFrame() below clears the deploy edge, same as the SP path.
-    mpRace!.tick(controls.intent);
+    mpRace!.tick(controls.intent, performance.now(), beforeRaceStep);
     moments = mpRace!.moments;
   } else if (botActive) {
     // vs-COMPUTER: step BOTH sims at the fixed timestep, generating the bot's intent
     // each sub-step from ITS OWN state (anti-rubber-band). Same deploy-latch handling
     // as SP (update consumes it; controls.endFrame() below clears it).
-    moments = botRace!.tick(controls.intent, realDt, beforeBotStep);
+    moments = botRace!.tick(controls.intent, realDt, beforeRaceStep);
   } else if (playing) {
     // Optional micro slow-mo after a near-miss: feed the sim scaled time.
     const simScale = slowmo > 0 ? JUICE.slowmoScale : 1;
@@ -1161,8 +1161,8 @@ function frame(now: number): void {
   prevPhase = game.phase;
 
   let share = 1;
-  if (!mpActive && game.phase === Phase.Playing) {
-    share = botActive ? botRace!.stepShare() : accumulator / TIMESTEP;
+  if (game.phase === Phase.Playing) {
+    share = mpActive ? mpRace!.stepShare() : botActive ? botRace!.stepShare() : accumulator / TIMESTEP;
   }
   drawn.draw(game, share);
   menuDrive.apply(drawn, game, realDt, scene.lessMotion.matches);

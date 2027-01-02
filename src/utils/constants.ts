@@ -1027,6 +1027,24 @@ export const TRAFFIC_VIS = {
   rampLipY: -0.3,
 } as const;
 
+/** Light on the road through a gate opening. */
+export const GATE_LIGHT = {
+  /** Spring green marks the route through the gate. */
+  color: OBSTACLE_COLORS.ramp,
+  /** Full additive intensity at the centre. */
+  strength: 0.35,
+  /** Fraction of the centre brightness at either edge. */
+  edgeShare: 0.4,
+  /** Length of the fade on the road before the near side of the walls. */
+  length: 26,
+  /** Height above the road to keep the surfaces from fighting for depth. */
+  y: 0.05,
+  /** Distance at which the light starts to appear. */
+  showFrom: 300,
+  /** Distance at which the light reaches full intensity. */
+  fullFrom: 180,
+} as const;
+
 /** Horizon backdrop placement + wireframe mountains (procedural, fog-excluded). */
 export const ENV = {
   /** Distance ahead of the camera the horizon backdrop sits. */

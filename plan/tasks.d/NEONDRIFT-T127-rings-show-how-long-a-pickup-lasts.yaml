@@ -1,0 +1,94 @@
+- id: NEONDRIFT-T127
+  title: "A ring around the car shows how long the ×2 and the magnet still last"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the drawn rings, the tuning table and the main loop must show the time that the game really has left (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/EffectRings.ts
+    - src/utils/constants.ts
+    - src/main.ts
+    - src/rendering/__tests__/effect_rings.test.ts
+  design: |
+    ×2 lasts 8 seconds and the magnet 6. While they last, only a small number in a chip at the top of the screen says so. The player looks at the
+    road and the car, so they don't know whether the next close pass still counts double. A held shield has its ring, and slow-mo its green glow.
+    1. src/rendering/EffectRings.ts, new: `class EffectRings` with `constructor(scene: THREE.Scene)` and
+       `sync(drawn: Pick<DrawnGame, 'phase' | 'vehicle' | 'powerups'>, slalom: boolean): void`. It only reads, and allocates nothing per frame.
+       a. Two flat rings on the road around the car, each a THREE.Mesh with a THREE.RingGeometry of EFFECT_RINGS.segments, turned to lie flat, so that
+          its first segment is in front of the car. The inner one is for ×2 and the outer one for the magnet, in the colors of POWERUP_DEFS.
+       b. Material: MeshBasicMaterial, additive, transparent, no depthWrite, no fog, DoubleSide and forceSinglePass, as CarTrail has.
+          frustumCulled is false. So a ring is light on the road and hides neither the car nor the traffic.
+       c. The length of the ring is the time left: geometry.setDrawRange(0, 6 * Math.ceil(share * segments)), where share is the timer divided by the
+          duration in POWERUP_DEFS, limited to 0..1. So it is full after the pickup and runs down. A second pickup fills it again.
+       d. A ring is visible only while its timer is above 0 and drawn.phase isn't Phase.Crashed, and its x is drawn.vehicle.lateral.
+       e. With slalom true the ring of ×2 stays away, because the Daily score never doubles. The ring of the magnet shows there.
+    2. src/utils/constants.ts, after POWERUP_VIS: `EFFECT_RINGS` with segments 64, doubleInner 2.9, doubleOuter 3.15, magnetInner 3.4,
+       magnetOuter 3.65, y 0.07 and opacity 0.7, each with a comment. The shield ring has radius 2.4, so the three can show at once.
+    3. src/main.ts: `const effectRings = new EffectRings(scene.scene);` beside `const shards`, and right after the line with vehicle.setVisible(
+       the line `effectRings.sync(drawn, isSlalom(game));`.
+    When it leaves: a ring is gone in the frame in which its effect ends. A crash takes it away with the car, and the menu and a new run start with
+    empty timers. In a pause it stands still, as the time does. It never blinks, grows or turns, so less motion changes nothing.
+    NOT IN SCOPE: the chips, the hints and the glow of a pickup, the shield ring, slow-mo, the rings of a rival or a ghost, a sound at the end, how long
+    an effect lasts, PowerupRenderer.ts, Zen and anything in src/game/.
+    src/rendering/__tests__/effect_rings.test.ts, new (a THREE.Scene needs no browser), exact titles:
+    "NEONDRIFT-T127 the ring of a pickup runs down with its time" (grantPowerup() for each of the two and then tickEffects() in steps of 1/60: full at the
+    start, half at half time, never longer than before, gone with the step that ends it. Another pickup fills it),
+    "NEONDRIFT-T127 both rings lie on the road around the car and apart from each other" (the first segment is ahead of the car, the whole box of the car is
+    inside, the shield ring and the two rings don't touch, the colors are those of the pickups, and a steering car takes them along),
+    "NEONDRIFT-T127 a crash takes the rings away" (also: visible in a pause, none after returnToMenu()),
+    "NEONDRIFT-T127 the Daily shows no ring for the double points" (the magnet has its ring there),
+    "NEONDRIFT-T127 without an effect no ring is drawn" (a fresh run, and one with only a shield or a banked slow-mo).
+    Look at the pictures of `npm run play` before you open the pull request.
+    INVARIANT shield-ring-kept: the ring of a shield shows and leaves as before.
+    INVARIANT same-run-kept: the same seed and the same steering give the same run.
+  acceptance:
+    - claim: "A ring around the car is full after the pickup of a ×2 or a magnet and runs down until the effect ends."
+      proof: "unit test: NEONDRIFT-T127 the ring of a pickup runs down with its time"
+    - claim: "The two rings lie on the road around the car in the colors of their pickups, and don't touch each other or the shield ring."
+      proof: "unit test: NEONDRIFT-T127 both rings lie on the road around the car and apart from each other"
+    - claim: "A ring leaves with the car in a crash, and stays during a pause."
+      proof: "unit test: NEONDRIFT-T127 a crash takes the rings away"
+    - claim: "The game feeds the rings with the run that it draws."
+      proof: "grep: effectRings.sync(drawn, isSlalom(game)) in src/main.ts"
+    - claim: "A Daily run shows no ring for double points that it doesn't give."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T127 the Daily shows no ring for the double points"
+    - claim: "A run without a ×2 or a magnet shows no new ring."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T127 without an effect no ring is drawn"
+    - claim: "invariant:shield-ring-kept the ring of a shield shows and leaves as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T54 the ring still leaves when the safe time is over"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+  rationale: |
+    Roadmap goal 8 (decided): a pickup has its "own look and sound", and "Players who asked for less motion or no sound still see everything that
+    happened". The moment of a pickup has both. The seconds in which it works have no look at the place where the player looks.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they take a ×2 and a magenta ring of light lies around the car. It runs down like a clock, and they squeeze in one more close
+    pass before it is gone. A green ring does the same for the magnet.
+    Settled by lookup: is this already filed or built? -> no; T73 did it for slow-mo and lists "the other pickups" as not in scope, T69 did it for the
+    combo in the top bar, and T62 explains a pickup once. No shard shows the time of ×2 or the magnet on the road.
+    Settled by lookup: what shows it today? -> only syncPowerups() in src/rendering/HUD.ts, a chip with text of 11 to 15 px. PowerupRenderer.ts draws a
+    ring for the shield alone.
+    Settled by lookup: do the two come up often? -> yes; they have 6 of 9 parts of the weight in POWERUP_DEFS, and a pickup comes every 2.5 to 5 seconds.
+    Settled by lookup: does the ring tell the truth? -> yes; tickEffects() takes real seconds off both timers, and a second pickup sets them to the full
+    duration again (applyEffect() in src/game/Powerups.ts).
+    Settled by lookup: is an effect in the Daily true? -> the magnet yes; ×2 no, because threadGate() in src/game/SlalomScore.ts never reads it. T62 made
+    the same choice for its hint.
+    Settled by lookup: does it break the color rule? -> no; magenta and green are the colors of these pickups, and orange and red stay danger.
+    Settled by lookup: does the ban on headlight beams forbid it? -> no; the rings are additive light around the car, like the glow under it, and not a
+    beam ahead of it.
+    Settled by lookup: does a recorded run, a score or saved progress change? -> no; the drawing only reads (goal 4).
+    Settled by lookup: which existing tests change? -> none; EffectRings is a new class, and the saved pictures show menus.
+    Settled by lookup: does it collide with open work? -> #479 (NEONDRIFT-T124) also edits src/main.ts, right after traffic.sync(), and constants.ts
+    after TRAFFIC_VIS. This task edits other lines. #480 (NEONDRIFT-T125) edits the HUD. NEONDRIFT-T126 takes both effects out of races and edits
+    constants.ts after RAMP. None needs another.
+    Settled by lookup: are goals 1 to 7 open? -> goal 3 has NEONDRIFT-T126. This pass found no other gap in them.
+    Not settled by lookup: how bright the rings look on a phone in daylight. Nothing was played in this pass. Opacity and width are values to change.

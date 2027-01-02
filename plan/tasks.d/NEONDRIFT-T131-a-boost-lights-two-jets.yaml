@@ -1,0 +1,95 @@
+- id: NEONDRIFT-T131
+  title: "Two jets of light burn behind the car while a boost lasts"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the drawn jets, the tuning table and the car renderer must show the boost that the game really gives (Rule 19)
+  band_meaning: span
+  priority: 2
+  files:
+    - src/rendering/BoostJets.ts
+    - src/rendering/VehicleRenderer.ts
+    - src/utils/constants.ts
+    - src/rendering/__tests__/boost_jets.test.ts
+  design: |
+    A ramp makes the car 55 units a second faster for 2 seconds, and an arrow in a race does it for 1. The picture shows a green flash of 0.3 seconds and, on a
+    ramp, a hop of half a second. After that nothing on the car says that it still flies. Give it two jets for as long as the boost lasts.
+    1. src/rendering/BoostJets.ts, new: `class BoostJets` with a public `group: THREE.Group` and
+       `fit(shape: CarShape): void`, `sync(boostTimer: number, chassis: THREE.Object3D): void`, `setOpacity(share: number): void`.
+       a. One THREE.Mesh in the group: two open cones side by side in one geometry, built once. Each starts with the radius BOOST_JETS.radius and runs back (+z)
+          for BOOST_JETS.length to a thin tip. The brightness is in the vertex colors: full at the start and 0 at the tip.
+       b. Material: MeshBasicMaterial in BOOST_JETS.color, vertexColors, additive, transparent, no depthWrite, no fog, DoubleSide and forceSinglePass, as CarTrail
+          has. frustumCulled is false.
+       c. fit() puts the start of the jets at the tail of the car (half of CAR_VIS.length times lengthMul) and spreads them with widthMul.
+       d. sync() sets the length to clamp(boostTimer / BOOST_JETS.fadeSeconds, 0, 1) of the full one. The jets are full at once, stay so, and draw in over the
+          last moment. At 0 the group is invisible. It copies position and rotation of the chassis, so the jets hop and lean with the car.
+       e. It allocates nothing per frame.
+    2. src/rendering/VehicleRenderer.ts: make one BoostJets and add its group to this.group as the last child, because tests look for the first mesh and the
+       first group there. Call fit(carShape(car)) in the constructor and in applyCar(), setOpacity() in setOpacity(), and at the end of sync() the line
+       `this.jets.sync(state.boostTimer, chassis);`. makeGhost() takes the jets away for good: the rival ghost stays the pale shape that it is.
+    3. src/utils/constants.ts, after CAR_HOP: `BOOST_JETS` with color (OBSTACLE_COLORS.ramp, the green of "drive over this"), opacity 0.8, radius 0.2, length 3.4,
+       spread 0.62 (share of half the width of the car), y 0.35 and fadeSeconds 0.4, each with a comment.
+    The player's car and the rival in both races are drawn by this class, so a rival that takes a ramp or an arrow lights up too. LOW quality has them as well.
+    When it leaves: with the step that ends the boost. A wipeout hides them with the car, a pause holds them, and a new run and the menu start without a boost.
+    They don't flicker, so less motion gets the same jets. Those players see no hop, and the jets tell them that the ramp worked.
+    NOT IN SCOPE: how fast and how long a boost is, a sound of its own, the green flash, the hop, the trail, the speed lines, the camera, ramps and arrows
+    themselves, the rival ghost, the car pictures in CARS and STORE, Zen, CarMesh.ts, src/main.ts and anything in src/game/.
+    src/rendering/__tests__/boost_jets.test.ts, new (set up as car_hop.test.ts does), exact titles:
+    "NEONDRIFT-T131 a boost lights two jets behind the car until it ends" (drive a run over a ramp and a race car over an arrow with update(): visible and full
+    in the first picture, never longer than before, and gone with the step in which boostTimer is 0. A second ramp makes them full again. With less motion the
+    same. In a hop they have the height and the pitch of the chassis),
+    "NEONDRIFT-T131 the jets of every car start at its tail and point back" (for all CARS, also after applyCar() and in both details: no point lies ahead of the
+    tail, one jet on each side and both inside the width of the car, above the road when the car stands on it, and the tip has no light),
+    "NEONDRIFT-T131 the jets of a see-through rival fade with it" (setOpacity(RIVAL_FADE.minOpacity) and back to 1),
+    "NEONDRIFT-T131 without a boost, and on the rival ghost, no jets show" (a fresh run, a run after returnToMenu(), and a ghost with a boost).
+    Look at the pictures of `npm run play` before you open the pull request.
+    INVARIANT hop-kept: a ramp still lifts the car and sets it down again.
+    INVARIANT ghost-look-kept: the rival ghost of a solo run keeps its colors and its see-through look.
+    INVARIANT same-run-kept: the same seed and the same steering give the same run.
+  acceptance:
+    - claim: "From the moment a ramp or an arrow throws the car forward until the boost ends, two jets burn behind it."
+      proof: "unit test: NEONDRIFT-T131 a boost lights two jets behind the car until it ends"
+    - claim: "On every car the jets start at the tail, point back and lose their light toward the tip."
+      proof: "unit test: NEONDRIFT-T131 the jets of every car start at its tail and point back"
+    - claim: "The jets of a rival turn see-through together with its car."
+      proof: "unit test: NEONDRIFT-T131 the jets of a see-through rival fade with it"
+    - claim: "The car renderer, which draws the player and the rivals, feeds the jets with the boost of the game."
+      proof: "grep: this.jets.sync(state.boostTimer, chassis) in src/rendering/VehicleRenderer.ts"
+    - claim: "A car without a boost and the rival ghost show no jets."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T131 without a boost, and on the rival ghost, no jets show"
+    - claim: "invariant:hop-kept a ramp still lifts the car and sets it down again."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T118 a ramp lifts the car and sets it down again"
+    - claim: "invariant:ghost-look-kept the rival ghost of a solo run keeps its colors and its see-through look."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T81 the rival ghost of a solo run looks as before"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something." A boost is what ramps are for and what most pickups of a race give, and for most of its time
+    it has no look. "Players who asked for less motion or no sound still see everything that happened": without the hop they see only the short flash.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: they take a ramp, land, and two green jets push the car down the road until the speed is gone. In a race the rival lights up and pulls
+    away, and the player sees why.
+    Settled by lookup: is this already filed or built? -> no; T118 drew the hop and T126 gave races the arrow. T127, in progress, shows the time of ×2 and the
+    magnet and not that of a boost. No shard speaks of a jet or a flame.
+    Settled by lookup: what shows a boost today? -> screenFx.pulsePickup() for JUICE.pickupFlash (0.3 s), the hop for CAR_HOP.seconds (0.5 s), and the number in
+    MPH. The trail and the speed lines follow the speed of every moment, with or without a boost.
+    Settled by lookup: do the jets tell the truth? -> yes; updateVehicle() in src/game/Vehicle.ts raises the limit of the speed exactly while boostTimer is above 0.
+    Only a ramp and an arrow of a race set it (src/game/GameState.ts).
+    Settled by lookup: does the drawn car know the timer? -> yes; DrawnGame.draw() copies the whole vehicle, for the player and for the rival.
+    Settled by lookup: does it cover the car or the traffic ahead? -> no; the jets lie behind the tail, between the car and the camera, and end 3.4 units behind it.
+    Settled by lookup: does it break the color rule or the ban on headlight beams? -> no; orange and red stay danger, green is the color of the ramp, and the
+    jets are additive light behind the car and not a beam ahead of it.
+    Settled by lookup: is it how the car handles, which the owner keeps? -> no; the renderer only reads. Recorded runs and race results stay the same (goal 4).
+    Settled by lookup: does the Daily change? -> no; its road has gates only, and nothing there sets a boost.
+    Settled by lookup: which existing tests change? -> none; car_hop.test.ts and rival_see_through.test.ts read the first parts of the car, and the jets are its
+    last child. The saved pictures show menus, and CARS and STORE draw CarMesh.ts alone.
+    Settled by lookup: does it collide with open work? -> #486 (NEONDRIFT-T127) edits src/utils/constants.ts after POWERUP_VIS, and NEONDRIFT-T130 after the type
+    SceneryLayer. This task edits it after CAR_HOP and leaves src/main.ts alone. None needs another.
+    Not settled by lookup: whether green jets look right behind a cyan car on a phone. Nothing was played in this pass. Color and length are values to change.

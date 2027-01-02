@@ -235,6 +235,11 @@ export class HUD {
     const playing = game.phase === Phase.Playing;
     const slalom = isSlalom(game);
     this.stats.style.display = playing ? 'flex' : 'none';
+    const soloReadingDisplay = game.mpRace ? 'none' : '';
+    this.distEl.style.display = soloReadingDisplay;
+    this.scoreEl.style.display = soloReadingDisplay;
+    this.comboEl.style.display = soloReadingDisplay;
+    this.bestEl.style.display = soloReadingDisplay;
     this.powerups.style.display = playing ? 'flex' : 'none';
     this.objectives.style.display = playing && !game.mpRace ? 'flex' : 'none';
     this.roadCue.style.display = playing ? '' : 'none';

@@ -27,6 +27,7 @@ import { VehicleRenderer } from './rendering/VehicleRenderer';
 import { FinishLine } from './rendering/FinishLine';
 import { CarPreview } from './rendering/CarPreview';
 import { TrafficRenderer } from './rendering/TrafficRenderer';
+import { GateLight } from './rendering/GateLight';
 import { PowerupRenderer } from './rendering/PowerupRenderer';
 import { PostProcessing } from './rendering/PostProcessing';
 import { SpeedLines } from './rendering/SpeedLines';
@@ -242,6 +243,7 @@ let raceResultOpen = false;
 // forward sim + its renderers are bypassed entirely (see the frame() branch below).
 let zen: import('./zen/ZenSession').ZenSession | null = null;
 const traffic = new TrafficRenderer(scene.scene);
+const gateLight = new GateLight(scene.scene);
 const powerups = new PowerupRenderer(scene.scene);
 traffic.setDetail(!settings.get('lowFx')); // HIGH = detailed obstacle silhouettes; LOW = plain boxes
 // Biome view drives the environment palette + star brightness + a faint traffic
@@ -1215,6 +1217,7 @@ function frame(now: number): void {
     realDt,
   );
   traffic.sync(drawn.traffic, drawn.distance);
+  gateLight.sync(drawn.traffic, drawn.distance);
   powerups.sync(drawn.powerups, drawn.distance, drawn.vehicle.lateral, realDt);
   // Speed lines only stream while actually playing — otherwise they keep
   // rushing on the frozen menu / pause / WIPEOUT screens (the cyan edge streak

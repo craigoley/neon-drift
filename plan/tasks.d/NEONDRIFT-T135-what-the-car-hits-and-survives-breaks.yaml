@@ -1,0 +1,109 @@
+- id: NEONDRIFT-T135
+  title: "A van or a wall that the car hits and survives breaks into pieces"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the pieces, the tuning table and the main loop must show the hit that the game really decided (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/rendering/HitWrecks.ts
+    - src/rendering/CrashShards.ts
+    - src/utils/constants.ts
+    - src/main.ts
+    - src/rendering/__tests__/hit_wrecks.test.ts
+  design: |
+    A hit does not always end the run: a shield takes it, a Daily run has three lives, and in a race the car only loses speed. Each time the car then drives
+    through a whole van or a whole wall, as if it was a picture. Let the thing that was hit break into pieces.
+    1. src/rendering/CrashShards.ts, which draws the pieces of a wipeout, gets two additions. What it does without them stays the same.
+       a. burst() takes an optional fourth argument, the box in which the pieces start: { width, height, length, z }. The default is the box of the car at z 0.
+          A box narrower than a piece puts the pieces on its middle line.
+       b. `setDrift(z: number): void` moves all pieces along the road (the z of the mesh). clear() and burst() put it back to 0.
+    2. src/rendering/HitWrecks.ts, new: `class HitWrecks` with `constructor(scene: THREE.Scene)`. It has one CrashShards of its own, remembers for each slot of
+       the traffic pool the id of a broken obstacle and, for a gate, the side, and allocates nothing per step.
+       a. `note(game: GameState, lessMotion: boolean): void` reads the game between two steps. An obstacle breaks when effects.invulnTimer is above 0 and the car
+          touches it: isCollision() for a van, a car or a barrier, gateBlocks() for a gate (both from src/game/Scoring.ts). A ramp never breaks. Each breaks
+          once: burst() in the box of the obstacle (the sizes that TrafficRenderer uses), in its color from OBSTACLE_DEFS and that color times
+          TRAFFIC_VIS.bodyShade. For a gate the box is the wall on the side of the car, seen from the middle of the opening.
+       b. An obstacle that the car still touches when invulnTimer is 0 is whole again, because it can hurt again. A slot with another id is whole. A new
+          game.vehicle object is a new run, as in DrawnGame: forget everything and clear() the pieces. Ids start at 0 in every run, so this matters.
+       c. `apply(drawn: DrawnGame): void` changes the drawn copy only. A broken van, car or barrier gets active = false. A broken gate loses the wall that
+          was hit: its opening now reaches to the edge of the road on that side, through lateral, laneOffset and openingHalfWidth. TrafficRenderer then
+          skips that wall, and the other one stands.
+       d. `update(dt: number, distance: number): void` moves the pieces and calls setDrift() with the way driven since the hit times
+          (1 - HIT_WRECK.keepSpeed). The car takes them along for a moment, and they fall back past the camera.
+    3. src/utils/constants.ts, after GATE_LIGHT: `HIT_WRECK` with keepSpeed 0.85 and a comment (share of the speed of the car that the pieces keep).
+    4. src/main.ts: make hitWrecks beside shards. Call `hitWrecks.note(game, scene.lessMotion.matches)` in beforeRaceStep(), beside drawn.before(game) in the
+       loop of a solo run, and once per frame before drawn.draw(). So no step is missed on a slow phone. After menuDrive.apply() comes
+       `hitWrecks.apply(drawn);`, before traffic.sync(). Beside shards.update() comes hitWrecks.update(), with 0 for the time while the game is paused.
+    When it leaves: the pieces fade and are gone after JUICE.shardLifetime, 0.9 seconds. A second hit in that time starts them again at the new place. In a
+    pause they stand still, and a new run and the menu start without any. With less motion the pieces don't tumble and stay low, as in a wipeout.
+    LOW quality has them too.
+    NOT IN SCOPE: when a hit counts and what it costs, how long the car is safe, the flash, the shake, the sound, SHIELD SAVED! and MISS, the ring of the
+    shield, a wipeout (what ended the run stays whole, so the player sees it), what the rival hits, Zen, TrafficRenderer.ts, GateLight.ts, DrawnGame.ts, and
+    anything in src/game/, which is only read.
+    src/rendering/__tests__/hit_wrecks.test.ts, new (a THREE.Scene needs no browser), exact titles:
+    "NEONDRIFT-T135 a van that a shield takes on breaks and leaves the road" (drive a shielded run into a planted van, and the same with a mover and a barrier:
+    from the step of the hit on the drawn slot is not active, the slot of the game still is, and the pieces start in the box of the van in its color. It
+    breaks once, and the next van is drawn),
+    "NEONDRIFT-T135 a Daily miss breaks the wall that was hit and not the other" (a hit on the left and one on the right: TrafficRenderer draws one wall, at its
+    old place and with its old width. The pieces start in the wall that is gone. A gate that the car threads keeps both),
+    "NEONDRIFT-T135 what slows the car in a race breaks too" (a race with mpRace true: the same as for a shield),
+    "NEONDRIFT-T135 the pieces fall behind the car and are gone within a second" (from start speed to VEHICLE.maxSpeedCap their middle only moves back. In steps
+    of time 0 they stand still. With less motion none of them turns),
+    "NEONDRIFT-T135 whatever can end the run is drawn" (the van of a wipeout, a ramp during invulnTimer, a van that the car still touches when invulnTimer is over,
+    and the first obstacle of a new run, which has the id and the slot of a broken one).
+    Look at the pictures of `npm run play` before you open the pull request. It plays a Daily run too.
+    INVARIANT car-pieces-kept: in a wipeout the car breaks into pieces in its own colors.
+    INVARIANT shield-moment-kept: a shield that saves the car is its own moment and not a pickup.
+    INVARIANT same-run-kept: the same seed and the same steering give the same run.
+  acceptance:
+    - claim: "A van, a car or a barrier that the shield takes on breaks into pieces in its color and is gone from the road."
+      proof: "unit test: NEONDRIFT-T135 a van that a shield takes on breaks and leaves the road"
+    - claim: "A miss in the Daily breaks the wall that was hit, and the other wall of the gate stands."
+      proof: "unit test: NEONDRIFT-T135 a Daily miss breaks the wall that was hit and not the other"
+    - claim: "In a race the thing that slowed the player's car breaks too."
+      proof: "unit test: NEONDRIFT-T135 what slows the car in a race breaks too"
+    - claim: "The pieces fall back behind the car and are gone within a second, and with less motion they don't tumble."
+      proof: "unit test: NEONDRIFT-T135 the pieces fall behind the car and are gone within a second"
+    - claim: "The game takes broken things out of the picture before it draws the traffic."
+      proof: "grep: hitWrecks.apply(drawn) in src/main.ts"
+    - claim: "Everything that can still end the run is drawn, also in the next run."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T135 whatever can end the run is drawn"
+    - claim: "invariant:car-pieces-kept in a wipeout the car breaks into pieces in its own colors."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T123 the car breaks into pieces in its own colors"
+    - claim: "invariant:shield-moment-kept a shield that saves the car is its own moment and not a pickup."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T28 a shield that saves the car is its own moment, not a pickup"
+    - claim: "invariant:same-run-kept the same seed and the same steering give the same run."
+      kind: guard
+      proof: "unit test: CLASSIC: two runs of seed 123 over 600 steps are identical"
+  rationale: |
+    Roadmap goal 8 (decided): "Every moment feels like something", and "a rare one feels bigger than a common one". Of all hits only the one that ends the run has
+    a picture on the road. The others flash the edge of the screen while the car slides through a solid thing, which looks like a fault of the game.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: with a shield they smash through a van, and its pieces fly past them. In the Daily a miss knocks a wall out of the gate. In a race
+    the thing they ran into comes apart while they get going again. Today they drive through it and it stays whole.
+    Settled by lookup: is this already filed or built? -> no; NEONDRIFT-T123 breaks the player's car in a wipeout and lists "the thing that was hit (it stays
+    whole)" as not in scope. NEONDRIFT-T28 gave the saved car a text and a sound. No shard speaks of traffic or walls that break.
+    Settled by lookup: does the car really go through today? -> yes; update() in src/game/GameState.ts sets invulnTimer after a shield, a Daily miss and a race
+    crash and leaves the obstacle in the pool, and TrafficRenderer.sync() draws every active slot.
+    Settled by lookup: how often does it happen? -> up to two times in each Daily run, at each crash of a race, and with each shield that is used.
+    Settled by lookup: can a player hit something that isn't drawn? -> only if the car still touched it after the safe time, 1.2 seconds or 0.9 in a race. With a
+    slow-mo or behind a fast van that can happen, so step 2b draws it again at that moment.
+    Settled by lookup: does a recorded run, a race between two phones or a score change? -> no; only the drawn copy of DrawnGame.ts changes (goal 4). Each phone
+    breaks what its own player hits.
+    Settled by lookup: does it break the color rule? -> no; the pieces are orange or red like the thing they come from, lie at the car and fall behind it.
+    Settled by lookup: does it cover the traffic ahead? -> no; it takes something out of the way. The pieces are 0.9 units big and fade at once.
+    Settled by lookup: does it follow less motion (goal 5)? -> yes; CrashShards has the calm form from NEONDRIFT-T123, and no new flash or shake is added.
+    Settled by lookup: which existing tests change? -> none; crash_pieces.test.ts calls burst() with three arguments and expects one mesh for each CrashShards,
+    which stays so. The saved pictures show menus.
+    Settled by lookup: does it collide with open work? -> #489 (NEONDRIFT-T130) edits constants.ts after the type SceneryLayer and main.ts beside the scenery.
+    NEONDRIFT-T136 edits AUDIO and the sound of a pickup. This task edits other lines and needs neither.
+    Settled by lookup: are goals 1 to 7 open? -> this pass read the main loop, the HUD, the menus and the simulation and found no gap in them.
+    Not settled by lookup: how the pieces look at top speed on a phone. Nothing was played in this pass. keepSpeed is one number to change.

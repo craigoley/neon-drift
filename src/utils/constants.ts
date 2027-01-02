@@ -3061,6 +3061,24 @@ export const AUDIO = {
   slowMoGlide: 0.45,
   /** Slow-mo deploy tone stop time from onset (s). */
   slowMoStop: 0.47,
+  /** Boost tone starting pitch (Hz). */
+  boostStartHz: 90,
+  /** Boost tone ending pitch (Hz). */
+  boostEndHz: 360,
+  /** Boost tone pitch glide duration (s). */
+  boostClimb: 0.45,
+  /** Boost tone lowpass cutoff (Hz). */
+  boostLowpassHz: 1400,
+  /** Boost tone initial gain. */
+  boostGain: 0.16,
+  /** Boost tone fade to silence (s). */
+  boostFade: 0.6,
+  /** Boost tone stop time from onset (s). */
+  boostStop: 0.62,
+  /** Starting pitch multiplier for the boost's rush of air. */
+  boostRushPitch: 0.6,
+  /** Ending pitch multiplier relative to the start of the rush. */
+  boostRushSweep: 4,
   /** Milestone fanfare: a brighter THREE-note ascending arpeggio (a bigger
    *  "achievement" than a pickup). Frequencies (Hz), per-note gain, gap between
    *  notes (s), and note decay/stop (s). */

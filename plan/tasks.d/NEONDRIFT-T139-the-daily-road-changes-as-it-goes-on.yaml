@@ -1,0 +1,134 @@
+- id: NEONDRIFT-T139
+  title: "The Daily road has zigzags and smooth curves, and the player is told before each"
+  repo: neon-drift
+  type: implement
+  status: queued
+  attempts: 0
+  origin: architect
+  verify: auto
+  risk: high # the rule for the gates, the tuning table, the seed of the day, the HUD line and the main loop must agree on one road (Rule 19)
+  band_meaning: span
+  priority: 1
+  files:
+    - src/game/SlalomCourse.ts
+    - src/game/Traffic.ts
+    - src/utils/constants.ts
+    - src/utils/daily.ts
+    - src/rendering/HUD.ts
+    - src/main.ts
+    - src/game/__tests__/slalom_course.test.ts
+    - src/game/__tests__/daily_seed.test.ts
+    - src/game/__tests__/gamestate.test.ts
+    - src/rendering/__tests__/hud_road_cue.test.ts
+  design: |
+    In the Daily a gate comes every second, and each gap lies at a random place. The tenth gate asks the same as the hundredth. Give the road stretches
+    that differ, and say what comes before the car gets there. Speed, distance between gates and width of the gaps stay as they are.
+    1. src/utils/constants.ts, after SLALOM: `SLALOM_COURSE` with a comment for each value: stretchGates 10, zigzagStart 0.5, zigzagStep 0.1, zigzagMax 0.7,
+       weaveReach 0.7, weaveTurn 0.5 (radians from gate to gate), jitter 0.08, cueLookahead 260 (world units, about four seconds).
+    2. src/game/SlalomCourse.ts, new and pure. Take only the types from Traffic.ts, so the two files don't import each other at run time.
+       a. `slalomStretch(seed: number, gate: number): 'open' | 'zigzag' | 'weave'`. gate counts from 0, and n = floor(gate / stretchGates). An even n is 'open'.
+          The odd ones come in pairs (1 and 3, 5 and 7, and so on). Each pair has one zigzag and one weave, and hashNoise() of the seed and the pair
+          says which is first. So every run of 40 gates meets both.
+       b. `placeGate(slot: Pick<Obstacle, 'id' | 'laneOffset' | 'openingHalfWidth'>, seed: number): void`. slot.id is the number of the gate. 'open' changes nothing.
+          Otherwise let share = slot.laneOffset / (ROAD.halfWidth - slot.openingHalfWidth), which is the random place from -1 to 1 that the gate already has, and
+          span = ROAD.halfWidth - GATE.openingHalfWidthMax, so that every gap fits on the road.
+          zigzag: laneOffset = span * (side * swing + jitter * share). side changes with every gate, and the seed gives the first one. swing is zigzagStart
+          for the first zigzag of the run, zigzagStep more for each later one, and never above zigzagMax.
+          weave: laneOffset = span * (weaveReach * detSin(phase + weaveTurn * i) + jitter * share), where i is the gate within its stretch and the seed gives phase.
+          Use detSin() and no Math.sin. Draw nothing from the Rng.
+       c. `slalomCue(traffic: TrafficState, seed: number, from: number, to: number): 'zigzag' | 'weave' | null`. null when to <= from. Otherwise the kind of the stretch whose first
+          gate (id % stretchGates is 0) came within cueLookahead between the two distances: gate.distance - from > cueLookahead >= gate.distance - to.
+          Only active gates that are not passed count. 'open' gives null.
+    3. src/game/Traffic.ts, updateTraffic(): right after configureForKind(slot, kind, rng), `if (slalom) placeGate(slot, seed);`. configureForKind() and the
+       number of its draws stay as they are, so Classic and the races keep their road.
+    4. src/utils/daily.ts, dailySeed(): mix a constant COURSE_VERSION = 2 into the date key before the three mixing steps, with a comment: raise it when the same
+       seed would give another Daily road. So every day gets a new seed on the day of this update. A Daily ghost from before has the old seed, and
+       setupRunGhost() already leaves out a ghost of another seed. Without this it would drive into walls. SIM_MATH_VERSION stays 1, because raising
+       it would also throw away the Classic ghost, which is still valid.
+    5. src/rendering/HUD.ts: showRoadCue() and showCue() also take 'zigzag' ("ZIGZAG AHEAD", in CSS_PALETTE.accent as for heavy traffic) and 'weave' ("FOLLOW THE
+       CURVE", in the soft white of CLEAR ROAD).
+    6. src/main.ts: an else branch beside the block that calls roadAheadCue(): when playing and isSlalom(game), call
+       `slalomCue(game.traffic, game.seed, roadCueFrom, game.distance)` and hand a result to hud.showRoadCue(). It stands before the line that sets roadCueFrom.
+    When it leaves: the line fades out by itself after ROAD_CUE.showMs and goes at once on a pause, a crash or QUIT, as the other lines there do. It only changes
+    opacity, so players who ask for less motion get the same line.
+    NOT IN SCOPE: what a gate pays, CLEAN and the lives, the speed, the distance between gates and their width, pickups, a sound for a stretch, the words on the DAILY
+    screen, saved results, Classic, the races, Zen and how the car handles.
+    src/game/__tests__/slalom_course.test.ts, new, exact titles. Read the gates from updateTraffic() in Daily mode:
+    "NEONDRIFT-T139 a zigzag changes sides at every gate and later ones swing wider" (several seeds, up to zigzagMax),
+    "NEONDRIFT-T139 a smooth curve moves the gap only a little from gate to gate" (each step is below 3 units, and the whole stretch covers more than one step),
+    "NEONDRIFT-T139 each pair of special stretches has one zigzag and one curve" (many seeds. Both orders occur, and an open stretch lies between),
+    "NEONDRIFT-T139 a stretch is announced once, before the car reaches it" (small steps of distance: one cue for each special stretch, about cueLookahead before
+    its first gate, none for an open stretch, and null after a restart),
+    "NEONDRIFT-T139 every car can steer through a zigzag and a curve" (for each car in CARS and several seeds, a driver in the test aims for the next gap and eases off as
+    it comes near, such as steer = clamp(0.42 * offset - 0.06 * lateralVel, -1, 1). Set lives back to 3 in each step. It misses no gate of a special stretch after the first
+    one of that stretch. If a car can't do it, lower zigzagMax. Don't make the test easier),
+    "NEONDRIFT-T139 the gates of the Daily keep their distance and their width" (SLALOM.gateSpacing between gates up to one step of driving, each width within GATE, each gap wholly on
+    the road),
+    "NEONDRIFT-T139 a Daily run through both stretches replays exactly" (record with recordFrame() past gate 40 and replay with replayToEnd()),
+    "NEONDRIFT-T139 a Classic run keeps its road" (before the change, note kind, lane offset and width of the first obstacles of one seed, far enough to have
+    three gates, and write them into the test).
+    src/game/__tests__/daily_seed.test.ts: the pinned seed of 2026-05-31 gets its new value. The other tests stay as they are. Put the same number into
+    src/game/__tests__/gamestate.test.ts, where a comment calls it the seed of that date. Added to daily_seed.test.ts:
+    "NEONDRIFT-T139 one date keeps one seed until midnight" (the first and the last second of a day, over the end of a month and of a year, and the next day differs).
+    src/rendering/__tests__/hud_road_cue.test.ts, added to the existing tests, which stay as they are:
+    "NEONDRIFT-T139 the HUD says ZIGZAG AHEAD and FOLLOW THE CURVE and the line fades out" (text, color, data-cue, ROAD_CUE.showMs, last frame at opacity 0).
+    Look at the pictures of `npm run play`, which plays the Daily, before you open the pull request.
+    INVARIANT same-day-same-road: one date gives one road, also later that day.
+    INVARIANT daily-replays: a recorded Daily run replays to the same end.
+    INVARIANT gates-kept: the distance between gates and the width of their gaps stay.
+    INVARIANT classic-road-kept: a Classic run of a given seed has the same road as before.
+  acceptance:
+    - claim: "In a zigzag the gap changes sides at every gate, and later zigzags swing wider."
+      proof: "unit test: NEONDRIFT-T139 a zigzag changes sides at every gate and later ones swing wider"
+    - claim: "In a smooth curve the gap moves only a little from one gate to the next."
+      proof: "unit test: NEONDRIFT-T139 a smooth curve moves the gap only a little from gate to gate"
+    - claim: "Every run of 40 gates meets one zigzag and one smooth curve, with open stretches before and between them."
+      proof: "unit test: NEONDRIFT-T139 each pair of special stretches has one zigzag and one curve"
+    - claim: "Each special stretch is announced once, about four seconds before the car reaches it."
+      proof: "unit test: NEONDRIFT-T139 a stretch is announced once, before the car reaches it"
+    - claim: "A driver who aims for the gaps gets through both kinds of stretch with every car."
+      proof: "unit test: NEONDRIFT-T139 every car can steer through a zigzag and a curve"
+    - claim: "The HUD says ZIGZAG AHEAD or FOLLOW THE CURVE, and the line fades out by itself."
+      proof: "unit test: NEONDRIFT-T139 the HUD says ZIGZAG AHEAD and FOLLOW THE CURVE and the line fades out"
+    - claim: "The game looks for the next stretch while a Daily run is on."
+      proof: "grep: slalomCue(game.traffic, game.seed, roadCueFrom, game.distance) in src/main.ts"
+    - claim: "The day gets a new seed, so a Daily ghost of the old road is left out."
+      proof: "grep: COURSE_VERSION = 2 in src/utils/daily.ts"
+    - claim: "invariant:same-day-same-road one date gives one road, also later that day."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T139 one date keeps one seed until midnight"
+    - claim: "invariant:daily-replays a recorded Daily run replays to the same end."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T139 a Daily run through both stretches replays exactly"
+    - claim: "invariant:gates-kept the distance between gates and the width of their gaps stay."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T139 the gates of the Daily keep their distance and their width"
+    - claim: "invariant:classic-road-kept a Classic run of a given seed has the same road as before."
+      kind: guard
+      proof: "unit test: NEONDRIFT-T139 a Classic run keeps its road"
+  rationale: |
+    Roadmap goal 10 (decided): "The road asks for something different as a run goes on, such as a dense stretch, a calm one or a gap to thread, and the player
+    can see it coming. The daily course stays the same for everyone." Classic has that since NEONDRIFT-T23 and NEONDRIFT-T24. The Daily does not.
+    Source: https://github.com/craigoley/neon-drift/blob/HEAD/plan/roadmap.md
+    What the player notices: about 12 seconds into the Daily they read ZIGZAG AHEAD, and the gaps jump from side to side. Then the road opens again, and later
+    the gates bend into one long curve in which they can aim for the middle. Each day has its own order, and the next zigzag is wider.
+    Settled by lookup: is this already filed or decided? -> no; NEONDRIFT-T23 and NEONDRIFT-T24 cover Classic only, because the Daily "spawns gates on a fixed cadence". NEONDRIFT-T124
+    lights the gaps and NEONDRIFT-T125 says that the middle pays more. No shard changes where the gates stand.
+    Settled by lookup: does the Daily road vary today? -> no; updateTraffic() in src/game/Traffic.ts spawns gates at one distance, and
+    configureForKind() picks each place evenly over the road.
+    Settled by lookup: does the owner keep this choice? -> no; "Not now" keeps scoring, credits, saved progress and the handling of the car. Goal 4 allows a change to the
+    simulation if it says plainly which recorded runs it ends.
+    Settled by lookup: which recorded runs end? -> only the Daily ghost of the day on which the update arrives. A Daily ghost never outlives its day
+    (NEONDRIFT-T106). Classic ghosts and both races keep their road. On that one day the best score of the old road stays as the number to beat.
+    Settled by lookup: is the road the same for everyone? -> yes; the stretches follow from the seed of the day. Two people share it once both have the update.
+    Settled by lookup: is a zigzag fair? -> by calculation. At zigzagMax two gaps are at most 8.5 units apart. An open road can already ask for more than 12. A second of full
+    steering moves the first car about 17 units and the most sluggish one (lateralAccel 0.6) about 11. The test drives every car to prove it.
+    Settled by lookup: is the HUD line free then? -> yes; the line about the middle (NEONDRIFT-T125) comes after the first gate, near second 7, and the first stretch is announced near second
+    12. A hint that is cut short comes back by its own rule.
+    Settled by lookup: does the line fit a phone? -> yes; e2e/hud_phone.spec.ts checks that line with 25 letters at 360 px, and the longer one here has 16.
+    Settled by lookup: which existing tests change? -> the pinned number in daily_seed.test.ts, and its copy in gamestate.test.ts. The other tests of a Daily run compare two runs with each other,
+    place their own gates or end within the first open stretch. e2e/play follows the game's own rules and needs no edit.
+    Settled by lookup: does it collide with open work? -> no; #494 (NEONDRIFT-T137) edits sync() in HUD.ts, and #495 (NEONDRIFT-T138) edits the rival's lines in main.ts and HIT_WRECK in
+    constants.ts. This task edits other lines and needs neither.
+    Settled by lookup: are goals 1 to 9 open? -> this pass read the main loop, the HUD, the menus, the race and the Zen session and found no gap in them beyond the two open pull requests.
+    Not settled by lookup: how hard the zigzag feels under a thumb. Nothing was played in this pass. Swing, curve and length are values to change.

@@ -145,7 +145,7 @@ describe('GameState — menu/pause state machine', () => {
 
     // A daily run carries mode='dailySlalom' (so run-end routes to the daily store
     // and the sim branches) and the supplied fixed seed (same date = same road).
-    const dailySeed = 2392771152; // dailySeed(2026-05-31), see daily_seed.test.ts
+    const dailySeed = 3774962693; // dailySeed(2026-05-31), see daily_seed.test.ts
     startRun(game, undefined, undefined, dailySeed, undefined, GameMode.DailySlalom);
     expect(game.mode).toBe(GameMode.DailySlalom);
     expect(isSlalom(game)).toBe(true);

@@ -10,6 +10,7 @@
 import './style.css';
 import { createGameState, type GameState, GameMode, isSlalom, pause, Phase, resume, returnToMenu, startRun, update } from './game/GameState';
 import { gateAhead, roadAheadCue } from './game/RoadAhead';
+import { slalomCue } from './game/SlalomCourse';
 import { nearMissTier } from './game/Scoring';
 import { normalizedSpeed } from './game/Vehicle';
 import { Controls } from './input/Controls';
@@ -1173,6 +1174,10 @@ function frame(now: number): void {
       const roadCue = roadAheadCue(game.seed, roadCueFrom, game.distance);
       if (roadCue !== null) hud.showRoadCue(roadCue);
     }
+  }
+  if (playing && !mpActive && !botActive && isSlalom(game)) {
+    const courseCue = slalomCue(game.traffic, game.seed, roadCueFrom, game.distance);
+    if (courseCue !== null) hud.showRoadCue(courseCue);
   }
   roadCueFrom = game.distance;
   prevPhase = game.phase;

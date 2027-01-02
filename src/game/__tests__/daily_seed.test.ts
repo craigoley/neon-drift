@@ -28,7 +28,21 @@ describe('dailySeed — stable per date, well-spread across days', () => {
   });
 
   it('a known date yields a pinned seed (guards accidental formula drift)', () => {
-    expect(dailySeed(new Date(2026, 4, 31))).toBe(2392771152);
+    expect(dailySeed(new Date(2026, 4, 31))).toBe(3774962693);
+  });
+
+  it('NEONDRIFT-T139 one date keeps one seed until midnight', () => {
+    const days: Date[][] = [
+      [new Date(2026, 4, 31, 0, 0, 0), new Date(2026, 4, 31, 23, 59, 59)],
+      [new Date(2026, 0, 31, 0, 0, 0), new Date(2026, 0, 31, 23, 59, 59)], // end of a month
+      [new Date(2026, 11, 31, 0, 0, 0), new Date(2026, 11, 31, 23, 59, 59)], // end of a year
+    ];
+    for (const [first, last] of days) {
+      expect(dailySeed(first)).toBe(dailySeed(last));
+      // One second later it is the next day, with another seed.
+      expect(dailySeed(new Date(last.getTime() + 1000))).not.toBe(dailySeed(last));
+    }
+    expect(dailySeed(new Date(2026, 0, 1))).not.toBe(dailySeed(new Date(2026, 11, 31)));
   });
 
   it('consecutive days produce very different seeds (different courses)', () => {

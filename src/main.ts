@@ -281,7 +281,7 @@ function applyCosmeticsToPreview(): void {
 }
 const shards = new CrashShards(scene.scene);
 const hitWrecks = new HitWrecks(scene.scene);
-const rivalWrecks = new HitWrecks(scene.scene);
+const rivalWrecks = new HitWrecks(scene.scene, true);
 const effectRings = new EffectRings(scene.scene);
 const screenFx = new ScreenFx(app);
 const hud = new HUD(app);

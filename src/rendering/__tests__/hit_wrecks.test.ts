@@ -294,7 +294,7 @@ function middleZ(mesh: ShardMesh): number {
 
 function rivalVan(rivalDistance: number) {
   const scene = new THREE.Scene();
-  const wrecks = new HitWrecks(scene);
+  const wrecks = new HitWrecks(scene, true);
   const mesh = scene.children[0] as ShardMesh;
   const rival = raceGame(rivalDistance);
   const van = plant(rival, ObstacleKind.Mover);
@@ -309,7 +309,7 @@ it("NEONDRIFT-T138 what the rival hits throws pieces at the rival's place", () =
   for (const shield of [false, true]) {
     for (const kind of [ObstacleKind.Mover, ObstacleKind.Gate]) {
       const scene = new THREE.Scene();
-      const wrecks = new HitWrecks(scene);
+      const wrecks = new HitWrecks(scene, true);
       const mesh = scene.children[0] as ShardMesh;
       const rival = raceGame(60);
       rival.powerups.effects.shield = shield;
@@ -350,7 +350,7 @@ it("NEONDRIFT-T138 the rival's pieces come closer as the player drives up and fa
     const rng = new Rng(123);
     random.mockImplementation(() => rng.next());
     const scene = new THREE.Scene();
-    const wrecks = new HitWrecks(scene);
+    const wrecks = new HitWrecks(scene, true);
     const mesh = scene.children[0] as ShardMesh;
     const rival = raceGame(60);
     plant(rival, ObstacleKind.Mover);
@@ -423,7 +423,7 @@ it('NEONDRIFT-T138 a van that the rival hit can still be seen and hit by the pla
   player.vehicle.lateral = van.lateral;
 
   const scene = new THREE.Scene();
-  const rivalWrecks = new HitWrecks(scene);
+  const rivalWrecks = new HitWrecks(scene, true);
   update(rival, intent, TIMESTEP);
   expect(rival.lastEvents.mpCrashed).toBe(true);
   rivalWrecks.note(rival, false);
@@ -438,4 +438,31 @@ it('NEONDRIFT-T138 a van that the rival hit can still be seen and hit by the pla
   for (let step = 0; step < 10 && !player.lastEvents.mpCrashed; step++) update(player, intent, TIMESTEP);
   expect(player.lastEvents.mpCrashed).toBe(true);
   expect(player.vehicle.speed).toBe(MP_CRASH.crashSpeed);
+});
+
+it('NEONDRIFT-T138 a rival that passes a van while protected throws no new pieces', () => {
+  for (const shield of [false, true]) {
+    const scene = new THREE.Scene();
+    const wrecks = new HitWrecks(scene, true);
+    const mesh = scene.children[0] as ShardMesh;
+    const rival = raceGame(60);
+    rival.powerups.effects.shield = shield;
+    plant(rival, ObstacleKind.Mover);
+    update(rival, intent, TIMESTEP);
+    wrecks.note(rival, false);
+    wrecks.update(TIMESTEP, rival.distance, 0);
+    wrecks.update(TIMESTEP, rival.distance, 0);
+    const pieces = matrices(mesh);
+    const opacity = mesh.material.opacity;
+    expect(rival.powerups.effects.invulnTimer).toBeGreaterThan(0);
+
+    // Its protection lets it drive through a second van, and nothing is hit.
+    plant(rival, ObstacleKind.Mover, 0, 1);
+    update(rival, intent, TIMESTEP);
+    expect(rival.lastEvents.mpCrashed).toBe(false);
+    expect(rival.powerups.effects.invulnTimer).toBeGreaterThan(0);
+    wrecks.note(rival, false);
+    expect(matrices(mesh)).toEqual(pieces);
+    expect(mesh.material.opacity).toBe(opacity);
+  }
 });
